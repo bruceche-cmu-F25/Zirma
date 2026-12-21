@@ -20,8 +20,7 @@ import { Value } from "typebox/value";
 export { Type, type Static, type TSchema };
 
 /** What of the core a module may use: the world and its migrations, recording its own events, the shared areas of
- * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps, the
- * steps being carried out with the one running on the user's yes (`acceptedSteps`: steps that go in together),
+ * life, the user's language, the outbound queue for changes outside Zirma, amending its own proposed steps,
  * what the user said themself in the conversation a run is working in, which run is calling a tool, where a run it
  * started stands, the conversations its things are in (refs.ts: recording what it wrote, following a rename), which
  * of the user's long-running things something is part of (parts.ts: a todo hung on a goal, by refs, so no module
@@ -38,7 +37,7 @@ export {
   isArea, unknownArea, areaName, describeAreas,
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
-  getProposal, amendProposal, withdrawProposals, refusedSteps, acceptedSteps, ProposalStateError,
+  getProposal, amendProposal, withdrawProposals, refusedSteps, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
@@ -133,8 +132,11 @@ export interface ModuleOp<P extends TSchema = TSchema> {
   run(world: World, input: Static<P>): unknown;
   /** The same target cannot be selected twice for this operation in one decision. */
   uniqueBy?(input: Static<P>): string;
-  /** For proposals that must write one resource once. All selected steps must share this operation and key. */
-  batch?: {
+  /** The steps of one yes that go in together (several lines or changes to one file: one write). They are grouped by
+   * `key`, and each group is carried out by one `run` when its first step comes up; the rest of the group then have
+   * nothing left to do. Without it, each step runs by itself. A proposal may mix it with other operations and keys,
+   * and if any group fails, the whole yes rolls back. */
+  together?: {
     key(input: Static<P>): string;
     run(world: World, inputs: Static<P>[]): unknown;
   };
@@ -555,41 +557,51 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
   return runTool;
 }
 
-/** Check the whole selection before its first side effect, including proposals saved by an older version. */
-function proposalBatch(modules: readonly ZirmaModule[], steps: readonly ProposalStep[]) {
+/** Checks a whole selection before its first side effect, including proposals saved by an older version: every step
+ * names an operation, its input passes that operation's checks, and no target is chosen twice where that is refused
+ * (`uniqueBy`). */
+function checkSelection(modules: readonly ZirmaModule[], steps: readonly ProposalStep[]): void {
   const ops = modules.flatMap((module) => module.ops);
-  for (const candidate of ops) {
-    if (!candidate.uniqueBy) continue;
-    const used = new Set<string>();
-    for (const step of steps) {
-      if (step.op !== candidate.name) continue;
-      const key = candidate.uniqueBy(opInput(candidate, step.input));
-      if (used.has(key)) throw new Error(`Propose ${candidate.name} separately, at most once per item.`);
-      used.add(key);
-    }
+  const used = new Map<string, Set<string>>();
+  for (const step of steps) {
+    const op = ops.find((candidate) => candidate.name === step.op);
+    if (!op) throw new UnknownOpError(step.op);
+    const input = checked(op.input, step.input, `input for ${op.name}`);
+    if (!op.uniqueBy) continue;
+    const key = op.uniqueBy(input);
+    const seen = used.get(op.name) ?? new Set<string>();
+    if (seen.has(key)) throw new Error(`Propose ${op.name} separately, at most once per item.`);
+    used.set(op.name, seen.add(key));
   }
-  const op = ops.find((candidate) => candidate.batch && steps.some((step) => step.op === candidate.name));
-  if (!op?.batch) return null;
-  const batch = op.batch;
-  const separate = `Propose ${op.name} separately, one proposal per item.`;
-  if (steps.some((step) => step.op !== op.name)) throw new Error(separate);
-  const inputs = steps.map((step) => checked(op.input, step.input, `input for ${op.name}`));
-  const key = batch.key(inputs[0]);
-  if (inputs.some((input) => batch.key(input) !== key)) throw new Error(separate);
-  return (world: World) => batch.run(world, inputs);
 }
 
-/** Runs one proposal step as the device operation it is, with the same input checks as a click. Throws on failure
- * (including an operation that answers with `{ error }`), so the proposal's steps roll back together. */
+/** The steps of `steps` that go in together with `step` (`ModuleOp.together`): its operation's, under its key, in
+ * their order. */
+function groupOf(op: ModuleOp, together: NonNullable<ModuleOp["together"]>, steps: readonly ProposalStep[], step: ProposalStep): ProposalStep[] {
+  const keyOf = (one: ProposalStep) => together.key(checked(op.input, one.input, `input for ${op.name}`));
+  const key = keyOf(step);
+  return steps.filter((one) => one.op === op.name && keyOf(one) === key);
+}
+
+/** Runs one proposal step as the device operation it is, with the same input checks as a click. On a yes, the first
+ * step checks the whole selection first, and steps that go in together (`ModuleOp.together`) run as one when the
+ * first of them comes up. Throws on failure (including an operation that answers with `{ error }`), so the
+ * proposal's steps roll back together. */
 export function applyStep(world: World, modules: readonly ZirmaModule[], step: ProposalStep): unknown {
   const op = modules.flatMap((module) => module.ops).find((candidate) => candidate.name === step.op);
   if (!op) throw new UnknownOpError(step.op);
   const steps = coreContext()?.proposalSteps;
-  // The first step runs the entire batch. Other calls for it have already been checked and applied.
   if (steps && !steps.includes(step)) throw new Error("Step outside the accepted proposal");
-  if (steps && op.batch && step !== steps[0]) return;
-  const batch = steps && step === steps[0] && proposalBatch(modules, steps);
-  const result = batch ? batch(world) : op.run(world, checked(op.input, step.input, `input for ${op.name}`));
+  if (steps && step === steps[0]) checkSelection(modules, steps);
+  let result: unknown;
+  if (steps && op.together) {
+    const group = groupOf(op, op.together, steps, step);
+    // Carried out already, with the first of its group.
+    if (group[0] !== step) return undefined;
+    result = op.together.run(world, group.map((one) => checked(op.input, one.input, `input for ${op.name}`)));
+  } else {
+    result = op.run(world, checked(op.input, step.input, `input for ${op.name}`));
+  }
   if (result && typeof result === "object" && typeof (result as { error?: unknown }).error === "string") throw new Error((result as { error: string }).error);
   return result;
 }
@@ -691,7 +703,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
           steps.push({ op: pinned.op, input: pinned.input, preview, ...(pinned.detail ? { detail: pinned.detail } : {}) });
           subjects.push(...(pinned.subjects ?? []));
         }
-        try { proposalBatch(modules, steps); } catch (error) { return (error as Error).message; }
+        try { checkSelection(modules, steps); } catch (error) { return (error as Error).message; }
         const run = coreContext()?.run;
         const conversationId = run ? getRun(world, run.id).run.conversationId : null;
         const proposal = openProposal(world, { title: String(params.title ?? ""), summary: String(params.summary ?? ""), steps, subjects, conversationId, replaces: params.replaces === true });

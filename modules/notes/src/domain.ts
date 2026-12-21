@@ -1025,13 +1025,15 @@ function replaced(text: string, edit: Edit): string | null {
   return text.slice(0, at) + edit.replace + text.slice(at + edit.find.length);
 }
 
-/** One proposal, one page. Prepare every replacement against the previous one's result before touching the file.
- * Keep the separate history entries (one undo per mark) in the proposal transaction. A refused save throws so
- * none of those entries survive it. */
+/** The changes one yes makes to one page (`note.edit` groups them by page), as one write of it: each replacement is
+ * made on the one before's result before the file is touched, and each keeps its own history entry (one undo per
+ * mark), all in the proposal's transaction. A refused save throws, so none of those entries survive it, nor the
+ * other pages the yes changed. */
 export function applyProposedEdits(world: World, library: Library, edits: Edit[]): void {
   if (!world.inTx()) throw new Error("Proposed edits need the proposal transaction");
   const page = edits[0].id;
-  if (inZirma(page) || edits.some((edit) => edit.id !== page)) throw new Error("Edit one user page at a time");
+  if (edits.some((edit) => edit.id !== page)) throw new Error("Changes to one page at a time");
+  if (inZirma(page)) throw new Error("Zirma's own pages are not changed by a proposal");
   const read = library.read(page);
   if (!read) throw new LibraryError("not_found", `No page ${page}`);
   let text = read.text;

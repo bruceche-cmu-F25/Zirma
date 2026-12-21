@@ -11,12 +11,12 @@
  * - Each thing is what it says: a web address, a conversation of the user's (zirma://chat/<id>), a page that exists.
  * - Nothing already on the page, nothing said twice, nothing the user turned down here before.
  *
- * The yes is one change to the page (`bringStep`, `bringToPage`): every line kept goes in with one save of the file
- * and one entry in its history, or none does. A thing the page came to name while the offer waited is left out,
+ * The yes is one change to the page (`note.bring` goes in `together`, `bringToPage`): every line kept goes in with
+ * one save of the file and one entry in its history, or none does. A thing the page came to name while the offer waited is left out,
  * as it would have been when laid out.
  */
 import { createHash } from "node:crypto";
-import { acceptedSteps, actingTurn, checkedAgainst, conversationWords, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
+import { actingTurn, conversationWords, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
 import { chatAddress, chatLine, chatOf, chatOfLine } from "@zirma/protocol";
 import { pageResolver, type PageResolver } from "./domain.ts";
 import { inZirma, type Library } from "./library.ts";
@@ -126,19 +126,6 @@ export function offerToPage(world: World, library: Library, input: { page: strin
   const made = proposeChange(world, { title: input.title, summary: input.summary, steps, key: `${key}${newId()}`, ttlMs: OFFER_TTL_MS, quiet: true });
   if (!made.ok) return { ok: false, reason: "none", left };
   return { ok: true, id: made.id, laid: laid.map(({ kind, title }) => ({ kind, title })), left };
-}
-
-/** One `note.bring` step, carried out. The lines one yes brings to a page go in together, so the first of them writes
- * them all (those the user left out are not among them) and the rest have nothing left to do: one save of the file,
- * one entry in its history, or nothing at all. A step that is no part of a yes being carried out (a device's own
- * command) goes in by itself. */
-export function bringStep(world: World, library: Library, input: BringInput): PutAnswer {
-  const together = (acceptedSteps(world) ?? [])
-    .flatMap((step) => (step.op === "note.bring" ? [checkedAgainst(BRING_INPUT, step.input, "input for note.bring")] : []))
-    .filter((one) => one.id === input.id);
-  const place = together.findIndex((one) => one.mark === input.mark);
-  if (place > 0) return { ok: true, page: input.id, entry: null, added: 0 };
-  return bringToPage(world, library, { page: input.id, lines: place === 0 ? together : [input] });
 }
 
 /** Lines brought to a page as ONE change: the page is read once, each line is put in its place in memory (after the

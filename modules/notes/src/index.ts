@@ -37,7 +37,7 @@ import { MARK_MIGRATIONS } from "./marks.ts";
 import { CARD_MIGRATIONS, cardFile, lookUpCard, type ReadCard } from "./cards.ts";
 import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { appendToPage, putIntoPage, type PutAnswer } from "./put.ts";
-import { BRING_INPUT, bringStep, OFFER_MAX, offerToPage, type OfferAnswer } from "./offer.ts";
+import { BRING_INPUT, bringToPage, OFFER_MAX, offerToPage, type OfferAnswer } from "./offer.ts";
 import { REFS_MIGRATIONS, usedIn } from "./refs.ts";
 
 export * from "./types.ts";
@@ -132,6 +132,11 @@ function offerSaid(answer: OfferAnswer, page: string): string {
     case "other_page": return "Nothing laid out: only the page the user has open can be brought things from this question.";
     case "none": return `Nothing to lay out.${left} Say in a few words that you found nothing that fits (没找到合适的), without guessing more.`;
   }
+}
+
+/** Lines brought to a page, as the step's answer: an answer with an error fails the yes (module-kit applyStep). */
+function brought(answer: PutAnswer): PutAnswer | { error: string; code: string } {
+  return answer.ok ? answer : { error: `Not brought: ${answer.reason}`, code: answer.reason };
 }
 
 /** What a device or a tool learns when a library rule refuses something. */
@@ -499,14 +504,15 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
       defineOp({
         // One thing Zirma found, ticked on the 「Zirma 找来的」 card and said yes to (notes-links-chats.md §5, offer.ts):
         // its line after the cursor's block, else after the line brought before it, else at the end. Zirma's, marked,
-        // and under the step's mark, so the page can take it back. The lines of one yes are one write to the page
-        // (`bringStep`): one that cannot go in fails the yes as a whole, and then the file is as it was.
+        // and under the step's mark, so the page can take it back. The lines one yes brings to a page are one write of
+        // it (`together`, `bringToPage`): one that cannot go in fails the yes as a whole, and then the file is as it was.
         name: "note.bring",
         input: BRING_INPUT,
-        run: (world, input) => {
-          const answer = bringStep(world, ready(world).library, input);
-          return answer.ok ? answer : { error: `Not brought: ${answer.reason}`, code: answer.reason };
+        together: {
+          key: (input) => input.id,
+          run: (world, lines) => brought(bringToPage(world, ready(world).library, { page: lines[0].id, lines })),
         },
+        run: (world, input) => brought(bringToPage(world, ready(world).library, { page: input.id, lines: [input] })),
       }),
       defineOp({
         name: "note.delete",
@@ -702,10 +708,11 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
         },
       }),
       defineOp({
-        // Applies a proposed change (note_edit), once the user said yes.
+        // Applies a proposed change (note_edit), once the user said yes. The changes of one yes to a page are one write
+        // of it (`together`); a yes may change several pages, and then they all go in or none does.
         name: "note.edit",
         input: Type.Object({ id: PageId, find: Type.String({ minLength: 1, maxLength: 20_000 }), replace: Type.String({ maxLength: 20_000 }), mark: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })) }),
-        batch: {
+        together: {
           key: (input) => input.id,
           run: (world, edits) => applyProposedEdits(world, ready(world).library, edits),
         },
