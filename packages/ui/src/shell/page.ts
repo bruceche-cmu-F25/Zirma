@@ -138,8 +138,13 @@ export interface PageDef<S = unknown> {
    * notes). A question asked here says so (ViewContext.things): the thing keeps one list of conversations wherever it
    * is open, and its module's tools take "this page" as theirs. */
   things?: ModuleId;
-  /** Questions worth asking from this page, most useful first; the chips above the composer. */
-  suggestions?(snapshot: S, state: StateResponse): Key[];
+  /** What the line under the page says while it is empty: the page's job, drawn in Zirma's colour, then the rest
+   * (「**加一件待办**，或说一句…」, docs/design/one-line.md 7.4). None: the line's own 「问 Zirma」.
+   * `item`: what the address names on the page (Notes: the page being read). */
+  hint?(snapshot: S, state: StateResponse, item?: string | null): readonly [job: Key, rest: Key] | undefined;
+  /** What can be said from this page, over the line while it is empty: one thing to put in, one to keep right, one
+   * to understand (one-line.md 7.2). Tapped, one is put in the field to be changed or sent. */
+  suggestions?(snapshot: S, state: StateResponse, item?: string | null): Key[];
   render(props: PageProps<S>): ReactNode;
   /** The module's own part of Settings, drawn in the tab of its name (Notes: the folder its pages are in, the ways to
    * start a page), so Settings holds no module's code. */
@@ -147,7 +152,7 @@ export interface PageDef<S = unknown> {
 }
 
 /** What each of a page's lines gives when it throws: nothing to show. */
-const quiet = { badge: undefined, dot: false, summary: "", headline: "", open: undefined, suggestions: [] } as const;
+const quiet = { badge: undefined, dot: false, summary: "", headline: "", open: undefined, hint: undefined, suggestions: [] } as const;
 
 /** A module's page: its lines and its body get that module's snapshot, typed. The registry keeps every page as a plain
  * `PageDef`; the shell hands each page `state.modules[moduleOf(page)]`, which the key makes this module's.

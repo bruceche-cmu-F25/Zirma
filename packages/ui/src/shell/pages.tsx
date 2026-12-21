@@ -48,6 +48,9 @@ const PAGES: PageDef[] = [
       return new Date(y, m - 1, d).toLocaleDateString(intlLocale(), { month: "long", day: "numeric", weekday: "short" });
     },
     headline: (_, state) => todaySummary(state),
+    // Anything that comes to mind: Zirma tells a todo from an event (one-line.md 7.2).
+    hint: () => ["line.today.job", "line.today.rest"],
+    suggestions: () => ["sug.today.event", "sug.todo.add", "sug.todos.first"],
     render: ({ state, name, go, openConversation, line, focus, onFocused, told }) => <Today state={state} name={name} go={go} onOpenConversation={openConversation} line={line} focus={focus} onFocused={onFocused} told={told} />,
   },
   ...calendarPages,
@@ -147,6 +150,8 @@ export interface PageView {
   /** The page's own icon: before its name where a conversation opened beside it says so (conversation/TalkHead.tsx). */
   icon: IconName;
   headline?: string;
+  /** What the line under the page says while it is empty: the page's job, then the rest. */
+  hint?: { job: string; rest: string };
   suggestions: string[];
 }
 export function pageView(page: PageDef | undefined, state: StateResponse, item: string | null = null): PageView | undefined {
@@ -154,11 +159,13 @@ export function pageView(page: PageDef | undefined, state: StateResponse, item: 
   const snapshot = state.modules[moduleOf(page)];
   const summary = page.summary?.(snapshot, state, item);
   const open = page.open?.(snapshot, item, state);
+  const hint = page.hint?.(snapshot, state, item);
   return {
     context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}), ...(page.things ? { things: page.things } : {}) },
     title: page.title,
     icon: page.icon,
     headline: page.headline?.(snapshot, state),
-    suggestions: (page.suggestions?.(snapshot, state) ?? []).map((key) => t(key)),
+    ...(hint ? { hint: { job: t(hint[0]), rest: t(hint[1]) } } : {}),
+    suggestions: (page.suggestions?.(snapshot, state, item) ?? []).map((key) => t(key)),
   };
 }

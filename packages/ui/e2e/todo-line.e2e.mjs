@@ -1,9 +1,11 @@
 /** Run after npm run build:ui, with Chrome installed: node packages/ui/e2e/todo-line.e2e.mjs
  * A todo is typed in the line under the todo page (docs/design/one-line.md 2.2), on a real node with a stand-in model
  * that does what a model would, through the run's own tools. In Chinese on a desktop and English on a phone.
- * - The page has no field of its own to add a todo; the line says what it is for here.
+ * - The page has no field of its own to add a todo; the line says what it is for here, the page's job in Zirma's
+ *   colour (one-line.md 7.4). A saying tapped over it goes into the field, to be changed or sent; it is not said.
  * - Enter puts the sentence down at once, word for word, on today, saying Zirma is reading; the line is free for the
- *   next sentence while the first is still being read.
+ *   next sentence while the first is still being read. A computer keeps the cursor in it; on a phone the keyboard
+ *   goes down, so the todo is seen landing (7.5).
  * - Once read, the todo has its own name, day and hour, where it belongs; the line at the foot says where the todo
  *   went, and Undo takes it back.
  * - An event whose hour is a guess waits on its todo's row, saying so, and one tap says no. One whose day and hour
@@ -47,14 +49,14 @@ function standInGoogle() {
 
 const WORDS = {
   zh: {
-    hint: "加一件待办，或说一句…", brunch: "后天早上要去吃早茶，上午时间到1点留出来", brunchTitle: "吃早茶", parcel: "取快递", milk: "买牛奶", bought: "牛奶买了", boughtReply: "「买牛奶」勾掉了。",
+    hint: "加一件待办，或说一句…", job: "加一件待办", saying: "明天交报销单", brunch: "后天早上要去吃早茶，上午时间到1点留出来", brunchTitle: "吃早茶", parcel: "取快递", milk: "买牛奶", bought: "牛奶买了", boughtReply: "「买牛奶」勾掉了。",
     asked: "明天有什么安排？", answer: "明天上午十点有组会。", report: "明天交报告", reportTitle: "交报告", reading: "Zirma 在读", put: /「吃早茶」记在.+09:00/, parcelPut: "「取快递」记在今天",
     undone: "撤销了", said: "你说的：后天早上要去吃早茶，上午时间到1点留出来", area: "杂事", plants: "给花浇水", changed: "刚被别处改了",
     guess: "09:00 是估的", meeting: "明天下午3点和李雷开会", meetingTitle: "和李雷开会", written: /「和李雷开会」记在明天 15:00，也进了日历/, inCalendar: "已在日历",
     two: "明天下午3点评审，明天下午5点面试", review: "评审", interview: "面试", addBoth: "加上这 2 件", late: "后天交周报", lateTitle: "交周报", byHand: "等反馈再发终稿",
   },
   en: {
-    hint: "Add a todo, or say something…", brunch: "brunch the day after tomorrow in the morning, keep it free until 1", brunchTitle: "Brunch", parcel: "Pick up the parcel", milk: "Buy milk", bought: "got the milk",
+    hint: "Add a todo, or say something…", job: "Add a todo", saying: "Expense report due tomorrow", brunch: "brunch the day after tomorrow in the morning, keep it free until 1", brunchTitle: "Brunch", parcel: "Pick up the parcel", milk: "Buy milk", bought: "got the milk",
     boughtReply: "Ticked off “Buy milk”.", asked: "What is on tomorrow?", answer: "Group meeting at ten.", report: "hand in the report tomorrow", reportTitle: "hand in the report", reading: "Zirma is reading",
     put: /“Brunch” → .+09:00/, parcelPut: "“Pick up the parcel” → Today", undone: "Undone", said: "You said: brunch the day after tomorrow in the morning, keep it free until 1",
     area: "Errands", plants: "Water the plants", changed: "it was just changed elsewhere",
@@ -156,6 +158,15 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
     const field = page.locator(".ask-form [role=combobox]");
     await field.waitFor();
     assert.equal(await field.getAttribute("placeholder"), words.hint);
+    assert.equal(await page.locator(".ask-hint b").textContent(), words.job, "the page's job is drawn in Zirma's colour");
+    // A saying is put in the field, to be changed or sent with Enter; nothing is said to Zirma.
+    await field.focus();
+    await page.locator(".ask-chips .suggestion", { hasText: words.saying }).click();
+    assert.equal(await field.inputValue(), words.saying, "the saying is in the field");
+    assert.ok(await field.evaluate((el) => el === document.activeElement), "the cursor stays in the field");
+    assert.equal(await page.locator(".ask-hint").count(), 0, "the hint goes once there are words");
+    assert.equal(asked.length, 0, "nothing is said to Zirma by a tap");
+    await field.fill("");
     const type = async (text) => { await field.fill(text); await field.press("Enter"); };
 
     // Down at once, as typed, on today; and the line is free while Zirma reads.
@@ -163,6 +174,7 @@ for (const [locale, width] of [["zh", 1180], ["en", 390]]) {
     await type(words.brunch);
     await on(day(0), words.brunch).locator(".working-label", { hasText: words.reading }).waitFor();
     assert.equal(await field.inputValue(), "", "the line is cleared for the next sentence");
+    assert.equal(await field.evaluate((el) => el === document.activeElement), !phone, phone ? "on a phone the keyboard goes down" : "a computer keeps the cursor for the next line");
     assert.equal(await page.locator(".ask-take").count(), 0, "nothing is read over the line first");
     assert.equal(await page.locator(".ask-chips").count(), 0, "the suggestions stay away after a line is put down");
     await type(words.parcel);
