@@ -27,7 +27,7 @@
 
 | 文件 | 设计文档 |
 | --- | --- |
-| [one-line.html](one-line.html) | [one-line.md](../docs/design/one-line.md) |
+| [one-line.html](one-line.html)、[one-line-place.html](one-line-place.html)（那一行放在哪、边打边标）、[one-line-door.html](one-line-door.html)（电脑上每页一个按钮，领到那一行；手机上那一行自己就是门） | [one-line.md](../docs/design/one-line.md) |
 | [notes-links-chats-sketch.html](notes-links-chats-sketch.html) | [notes-links-chats.md](../docs/design/notes-links-chats.md) |
 | [today-tidy-sketch.html](today-tidy-sketch.html)、[today-messages-sketch.html](today-messages-sketch.html)、[plan.html](plan.html)（排一下今天） | [today-and-inbox.md](../docs/design/today-and-inbox.md) |
 | [talk-views-sketch.html](talk-views-sketch.html)（图在 `talk-views/`） | [talk-views.md](../docs/design/talk-views.md) |
