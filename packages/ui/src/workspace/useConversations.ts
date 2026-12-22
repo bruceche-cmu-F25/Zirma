@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Conversation, CoreEvent, FoundConversation, StateResponse } from "@zirma/protocol";
-import { ApiError } from "../api.ts";
+import type { Conversation, CoreEvent, FoundConversation, HandOff, StateResponse } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
+import { composerDraft } from "../conversation/composerDraft.ts";
+import type { DevProps } from "../shell/page.ts";
+import { ApiError } from "../api.ts";
 import { Explained } from "../failure.ts";
 import { t } from "../i18n/index.ts";
 import type { Arrangement } from "./useArrangement.ts";
@@ -29,12 +31,15 @@ function scrollToRun(runId: string) {
 
 export interface Conversations {
   /** A development session being started on the Code page, before it has a conversation. */
-  newSession: { projectId: string; key: number } | null;
+  newSession: DevProps["newSession"];
   /** The turns the user was just taken to. */
   highlighted: ReadonlySet<string>;
   highlight(runId: string): void;
   /** Opens a development session on the Code page. */
   openSession(id: string | null, projectId?: string): void;
+  /** Opens the new-session screen with work an everyday conversation handed over in its input, not sent. What the user
+   * already changed in it is kept when it is opened again. */
+  openHandOff(hand: HandOff & { id: string }): void;
   /** Opens a conversation where it lives: an everyday one in Zirma's panel, a development session on the Code page. */
   select(id: string | null): void;
   /** A conversation opened on the Chats page: it is the page there, so Zirma's panel stays as it was. */
@@ -89,6 +94,14 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
   const openSession = useCallback((id: string | null, projectId?: string) => {
     setNewSession((previous) => projectId ? { projectId, key: (previous?.key ?? 0) + 1 } : null);
     go({ page: DEV_PAGE, session: id, item: null });
+    revealPage();
+  }, [go, revealPage]);
+  const openHandOff = useCallback(({ id, project, brief }: HandOff & { id: string }) => {
+    const draft = `hand-off:${id}`;
+    const input = composerDraft(draft);
+    if (!input.snapshot().text) input.setText(brief);
+    setNewSession((previous) => ({ projectId: project ?? undefined, draft, key: (previous?.key ?? 0) + 1 }));
+    go({ page: DEV_PAGE, session: null, item: null });
     revealPage();
   }, [go, revealPage]);
   const inProject = useCallback((id: string | null) => !!id && !!conversations.find((conversation) => conversation.id === id)?.projectId, [conversations]);
@@ -151,5 +164,5 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
     refresh();
   }
 
-  return { newSession, highlighted, highlight, openSession, select, openHere, openInChats, arriving, arrived, openLinked, openFound, openConversation, openRun, archived, dismissArchive, archive, restore };
+  return { newSession, highlighted, highlight, openSession, openHandOff, select, openHere, openInChats, arriving, arrived, openLinked, openFound, openConversation, openRun, archived, dismissArchive, archive, restore };
 }

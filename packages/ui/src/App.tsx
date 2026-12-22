@@ -42,6 +42,7 @@ import { getScheme, setAppearance } from "./scheme.ts";
 import { failureWhy } from "./failure.ts";
 import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
+import { HandOffContext } from "./conversation/HandOff.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
 import { snapshotOf } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
@@ -277,6 +278,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   }, [askSlot, askHost]);
 
   return (
+    <HandOffContext.Provider value={chats.openHandOff}>
     <OpenChatContext.Provider value={chats.openLinked}>
     <KeepLinkContext.Provider value={keepLinks}>
     <BringLinksContext.Provider value={bringLinks.port}>
@@ -413,5 +415,6 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     </BringLinksContext.Provider>
     </KeepLinkContext.Provider>
     </OpenChatContext.Provider>
+    </HandOffContext.Provider>
   );
 }

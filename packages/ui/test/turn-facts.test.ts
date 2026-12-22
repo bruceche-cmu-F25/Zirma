@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CoreEvent, Run } from "@zirma/protocol";
 import { setLocale } from "@zirma/words/dict";
-import { compact, dollars, phase, spent, spentLines, steps, took } from "../src/conversation/turnFacts.ts";
+import { compact, dollars, handOffs, phase, spent, spentLines, steps, took } from "../src/conversation/turnFacts.ts";
 
 const event = (seq: number, kind: string, payload: Record<string, unknown>) => ({ id: `e${seq}`, seq, kind, payload } as unknown as CoreEvent);
 const run = (state: Run["state"], extra: Partial<Run> = {}) => ({ id: "r1", state, ...extra } as Run);
@@ -70,4 +70,11 @@ test("before its words or a step, the line says what the model is doing", () => 
   setLocale("zh");
   assert.equal(at({ kind: "waiting" }), "等模型回话");
   setLocale("en");
+});
+
+test("what a run handed over is listed one a project, the last brief written for it", () => {
+  assert.deepEqual(handOffs([
+    event(1, "run.handoff", { project: "p1", name: "Shop", brief: "first" }), event(2, "run.handoff", { project: null, name: null, brief: "somewhere" }),
+    event(3, "run.handoff", { project: "p1", name: "Shop", brief: "put right" }), event(4, "run.view", { module: "todo" }), event(5, "run.handoff", { project: "p2" }),
+  ]), [{ id: "e3", project: "p1", name: "Shop", brief: "put right" }, { id: "e2", project: null, name: null, brief: "somewhere" }]);
 });

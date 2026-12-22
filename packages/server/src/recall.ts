@@ -180,7 +180,7 @@ export function recallTools(world: World, of: Recallable): RunTool[] {
     description: [
       "List the user's development sessions (you working with them on code in one of their projects), latest first: the project, when each was last asked something, whether that is done, waiting for the user or failed, what was asked and how the answer starts.",
       "Use it when the user asks how work in a project or a session is going, or points at one by when it was (\"昨晚那个会话做到哪了\", \"did last night's session finish\", \"what did I do on the website this week\").",
-      "When they name what it was about, chat_search finds it by words. You can only look at a session: you cannot say anything in it, stop it or start one.",
+      "When they name what it was about, chat_search finds it by words. You can only look at a session: you cannot say anything in it or stop it, and new work goes to a new one, with session_handoff.",
     ].join(" "),
     parameters: {
       type: "object", additionalProperties: false,

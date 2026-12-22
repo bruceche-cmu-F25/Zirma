@@ -15,6 +15,7 @@ import { mailModule } from "@zirma/module-mail";
 import { linksModule } from "@zirma/module-links";
 import { aboutId, createNotesModule, openSuggestions, readKept, rememberSaid } from "@zirma/module-notes";
 import type { GoogleService } from "@zirma/module-kit";
+import type { HandOff } from "@zirma/protocol";
 import { openHome } from "../../packages/server/src/home.ts";
 import { readPdfPages } from "../../packages/server/src/pdf.ts";
 
@@ -27,6 +28,8 @@ export interface Seed {
   /** Conversations held before this one, each a list of [what the user said, what was answered], `daysAgo` days back.
    * `session`: a development session, in a project of its own (docs/design/memory.md 4.2). */
   chats?: Array<{ daysAgo: number; turns: Array<[string, string]>; session?: boolean }>;
+  /** Projects the user has, by name: empty folders, trusted. */
+  projects?: string[];
   /** Pages of the notes, by path ("手冲/V60 参数"), as Markdown. With any, the node has the notes module. */
   notes?: Array<{ page: string; text: string }>;
   /** Facts already on the notes' page about the user, one line each. With this (even empty), the node has the notes
@@ -68,6 +71,8 @@ export interface Result {
   tools: string[];
   asks: Array<{ question: string; options: string[]; answer: string }>;
   proposals: Array<{ title: string; summary: string; steps: Array<{ op: string; preview: string; input: unknown }> }>;
+  /** Work handed to a development session, for the user to open and send (docs/design/dev-mode.md §4.6). */
+  handed: HandOff[];
   calendar: CalendarStep[];
   todosAdded: Todo[];
   todosChanged: Array<{ before: Todo; after: Todo }>;
@@ -218,13 +223,18 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
   const home = openHome({ dataDir, engine, modules, log: () => {}, services: () => ({ google }) });
   const world = home.world;
   const started = Date.now();
-  const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], about: [], aboutAsked: [], pages: {}, ms: 0, saidMs: 0 };
+  const result: Result = { id: scenario.id, goal: [scenario.say].flat().join(" ⏎ "), state: "", reply: "", tools: [], asks: [], proposals: [], handed: [], calendar: [], todosAdded: [], todosChanged: [], todosGone: [], about: [], aboutAsked: [], pages: {}, ms: 0, saidMs: 0 };
   try {
     withCoreContext({ actor: "user" }, () => updateSettings(world, {
       locale: options.locale ?? "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null,
     }));
     seedTodos(world, scenario.seed ?? BASE_SEED);
     seedChats(world, scenario.seed ?? BASE_SEED, dataDir);
+    for (const name of (scenario.seed ?? BASE_SEED).projects ?? []) {
+      const path = join(dataDir, name);
+      mkdirSync(path, { recursive: true });
+      trustProject(world, addProject(world, { path, name }).id);
+    }
     const locale = (options.locale ?? "zh") === "zh" ? "zh" : "en";
     const library = notes?.library(world).library;
     // Written as if the user had said each one, by the same code a conversation uses.
@@ -275,6 +285,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
           for (const event of events) {
             const payload = event.payload as Record<string, unknown>;
             if (event.kind === "run.step" && payload.status === "started") result.tools.push(`${payload.tool}${payload.about ? `(${String(payload.about).slice(0, 60)})` : ""}`);
+            if (event.kind === "run.handoff") result.handed.push(payload as unknown as HandOff);
             if (event.kind === "run.usage") result.model = String(payload.model);
           }
           break;
