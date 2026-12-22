@@ -177,14 +177,17 @@ for (const [what, slow] of slowStarts) test(`${what} still lets Zirma's panel co
   assert.deepEqual(errors, []);
 });
 
-/** Every frame for `ms`: the shape the phone's sheet is cut to (its insets from the sheet's sides), the box of the edge
+/** Every frame of the movement, for at least `ms` and on until it is over (at most 5 s), so a slow machine, where it
+ * starts late or its frames come slowly, still sees all of it: the shape the phone's sheet is cut to (its insets from the sheet's sides), the box of the edge
  * under it, the middle of the head's figure, and whether the sheet and the dock can be used. */
 const shapes = (page, ms, press) => page.evaluate(async ({ ms, press }) => {
   const rows = [];
   const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
   document.querySelector(press).click();
-  for (const start = performance.now(); performance.now() - start < ms;) {
+  for (const start = performance.now(); ;) {
     await new Promise(requestAnimationFrame);
+    const elapsed = performance.now() - start, over = rows.length > 0 && !document.querySelector(".workspace").dataset.moving;
+    if (elapsed >= 5000 || (elapsed >= ms && over)) break;
     const sheet = document.querySelector(".workspace > .zirma");
     if (!sheet || !document.querySelector(".workspace").dataset.moving) continue;
     const cut = (getComputedStyle(sheet).clipPath.match(/inset\(([^)]*?)(?: round|\))/)?.[1] ?? "").split(" ").map(parseFloat);
@@ -219,7 +222,9 @@ for (const from of ["the ask bar", "Zirma's circle"]) test(`on a phone Zirma's s
   assert.ok(opening.every((row) => row.dockInert), "the dock under it can't be used");
   // The first frame seen may be a little on its way: it is still far nearer the bubble than the whole screen.
   assert.ok(size(opening[0]) < 390 * 844 * 0.5, `it starts at the bubble: ${JSON.stringify([home, opening[0]])}`);
-  assert.ok(near(opening.at(-1).shape, [0, 390, 844, 0], 3), `and ends over the whole screen: ${JSON.stringify(opening.at(-1))}`);
+  // Where it comes to rest, not the last frame seen on the way: on a slow machine that one can be well short of it.
+  const rest = await page.locator(".workspace > .zirma").evaluate((sheet) => { const box = sheet.getBoundingClientRect(); return { cut: getComputedStyle(sheet).clipPath, box: [box.top, box.right, box.bottom, box.left] }; });
+  assert.ok(rest.cut === "none" && near(rest.box, [0, 390, 844, 0], 3), `and ends over the whole screen: ${JSON.stringify([rest, opening.at(-1)])}`);
   assert.ok(opening.every(({ figure: [x, y], shape: [top, right, bottom, left] }) => x > left && x < right && y > top && y < bottom), "Zirma is inside it all the way");
   assert.equal(await page.locator(".dock").count(), 0);
 
