@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Proposal, Run } from "@zirma/protocol";
 import type { CalendarEvent, CalendarSource } from "@zirma/module-calendar/types";
+import { readingLines } from "../src/pages/calendar/model.ts";
 import { setLocale } from "@zirma/words/dict";
 import type { Item } from "../src/pages/todo/model.ts";
-import { landedTodo, NOTHING_SAID, plain, saidOf, slipWhen, toldText } from "../src/pages/todo/said.ts";
+import { landedTodo, NOTHING_SAID, plain, saidOf, slipWhen, toldText } from "../src/shell/said.ts";
 
 /** A Friday. */
 const TODAY = "2026-12-18";
@@ -142,7 +143,21 @@ test("a todo whose event is in the calendar, or on its way there, says so", () =
   ));
   assert.deepEqual([...said.inCalendar].sort(), ["a", "b"], "there or on its way; not one taken back, not the calendar's own todo, not a todo with no hour");
   setLocale("zh");
-  assert.equal(toldText([todos[0]], TODAY, true), "「和李雷开会」记在明天 15:00，也进了日历");
+  assert.equal(toldText([todos[0]], TODAY, { written: true }), "「和李雷开会」记在明天 15:00，也进了日历");
   setLocale("en");
-  assert.equal(toldText([todos[0]], TODAY, true), "“和李雷开会” → Tomorrow 15:00, and in the calendar");
+  assert.equal(toldText([todos[0]], TODAY, { written: true }), "“和李雷开会” → Tomorrow 15:00, and in the calendar");
+});
+
+test("the calendar puts the lines typed under it at the top of today while they are read, and no other page's", () => {
+  const onCalendar = { ...landed("a"), view: "calendar.week" };
+  const runs = [run("r1", "running", onCalendar), run("r2", "running", landed("b")), run("r3", "completed", { ...landed("c"), view: "calendar.week" })];
+  const todos = [todo("a"), todo("b"), todo("c")];
+  const lines = readingLines(runs, todos, saidOf(runs, [], todos).reading, TODAY);
+  assert.deepEqual(lines.map((line) => [line.title, line.startDate, line.reading]), [["a", TODAY, true]]);
+});
+
+test("on a page without todos, a line that was only a todo says it is in Todos", () => {
+  setLocale("zh");
+  assert.equal(toldText([todo("a", { title: "取快递", due: TODAY })], TODAY, { away: true }), "「取快递」记在今天，在待办里");
+  assert.equal(toldText([todo("a", { title: "开会", due: TODAY, at: "15:00" })], TODAY, { written: true, away: true }), "「开会」记在今天 15:00，也进了日历");
 });

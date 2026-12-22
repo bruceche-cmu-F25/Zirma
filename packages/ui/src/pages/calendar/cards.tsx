@@ -7,12 +7,13 @@ import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
 import { calendarName } from "../../calendarName.ts";
 import { calendarRefusal } from "../../shell/calendarRefusal.ts";
+import { slipReasons, type Slip } from "../../shell/said.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useDecisionProblem, useProblem } from "../../shell/Problem.tsx";
 
-export function EventCard({ event, proposal, onClose, onEdit, onDelete, onSay }: { event: Shown; proposal?: Proposal; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
+export function EventCard({ event, proposal, slip, onClose, onEdit, onDelete, onSay }: { event: Shown; proposal?: Proposal; slip?: Slip; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
   const api = useClient();
   const when = whenText(event);
   const [busy, setBusy] = useState(false);
@@ -49,7 +50,7 @@ export function EventCard({ event, proposal, onClose, onEdit, onDelete, onSay }:
       </p>
       {proposal && (
         <>
-          <p className="quiet">{t("cal.proposed")}</p>
+          <p className="quiet">{[t("cal.proposed"), ...(slip ? slipReasons(slip) : [])].join(" · ")}</p>
           <ProposalSteps steps={proposal.steps} />
           <div className="ev-foot">
             <span className={error ? "ev-error" : undefined} role={error ? "alert" : undefined}>{error}</span>

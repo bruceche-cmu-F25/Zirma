@@ -302,12 +302,21 @@ const hourText = (minute: number) => `${pad2(Math.floor(minute / 60))}:${pad2(mi
 const named = (title: string) => title.trim().toLowerCase();
 
 export function todayLine(model: TodayModel): TodayLine {
+  /** A todo and an event of the same name at the same hour (an event said in the line under a page has its todo): the
+   * event still to come is drawn as that todo, one row, with the event's way in. */
+  const eventOf = (day: Pick<TodayDay, "rows">, todo: Todo, at: string) =>
+    day.rows.find((other) => other.kind === "event" && !other.past && other.at === at && named(other.event.title) === named(todo.title));
   const rowsOf = (day: Pick<TodayDay, "date" | "allDay" | "rows" | "loose">) => ({
     allDay: day.allDay.map((event): LineRow => ({ key: `${day.date}:e:${event.account}:${event.id}`, kind: "event", event, past: false, now: false,
       ...(event.endDate > day.date ? { through: event.endDate } : {}) })),
-    timed: day.rows.map((row): LineRow => row.kind === "event"
-      ? { key: `${day.date}:e:${row.event.account}:${row.event.id}`, kind: "event", event: row.event, at: row.at, until: row.until, past: row.past, now: row.now }
-      : { key: `${day.date}:t:${row.todo.id}`, kind: "todo", todo: row.todo, k: row.k, at: row.at, late: row.past }),
+    timed: day.rows.flatMap((row): LineRow[] => {
+      if (row.kind === "event") {
+        const asTodo = day.rows.some((other) => other.kind === "todo" && eventOf(day, other.todo, other.at) === row);
+        return asTodo ? [] : [{ key: `${day.date}:e:${row.event.account}:${row.event.id}`, kind: "event", event: row.event, at: row.at, until: row.until, past: row.past, now: row.now }];
+      }
+      const block = eventOf(day, row.todo, row.at);
+      return [{ key: `${day.date}:t:${row.todo.id}`, kind: "todo", todo: row.todo, k: row.k, at: row.at, late: row.past && !block, ...(block?.kind === "event" ? { block: block.event } : {}) }];
+    }),
     loose: day.loose.map(({ todo, k }): LineRow => ({ key: `${day.date}:t:${todo.id}`, kind: "todo", todo, k, late: false })),
   });
   const over = (row: LineRow) => row.kind === "event" && row.past;
@@ -329,7 +338,7 @@ export function todayLine(model: TodayModel): TodayLine {
   // The rest get an hour suggested while the day has room: the first free half hours from now on.
   const minuteOfRow = (row: LineRow) => (row.kind === "event" || row.kind === "todo") && row.at ? toMinute(row.at) : -1;
   const busy: Array<[number, number]> = coming.flatMap((row): Array<[number, number]> => (row.kind === "event" && row.at ? [[toMinute(row.at), row.until && row.until > row.at ? toMinute(row.until) : 24 * 60]] : []));
-  for (const row of today.timed) if (row.kind === "todo" && row.at) busy.push([toMinute(row.at), toMinute(row.at) + SLOT]);
+  for (const row of today.timed) if (row.kind === "todo" && row.at) busy.push([toMinute(row.at), row.block?.end ? toMinute(localTime(row.block.end)) || 24 * 60 : toMinute(row.at) + SLOT]);
   let from = Math.max(GUESS_FROM, Math.ceil((minuteOf(model.now) + 10) / SLOT) * SLOT), guesses = 0;
   const placed = loose.map((row): LineRow => {
     if (model.turned || row.kind !== "todo" || row.at || guesses >= GUESSES) return row;

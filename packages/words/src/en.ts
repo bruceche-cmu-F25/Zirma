@@ -1729,6 +1729,7 @@ export const en: Record<keyof typeof zh, string> = {
   "said.put.n": "Put down {n}",
   "said.checkCalendar": "Todo saved. Check Calendar.",
   "said.written": "{put}, and in the calendar",
+  "said.inTodos": "{put}, in Todos",
   // A few words about one thing, in the bar (shell/say.ts)
   "say.open": "Say it…",
   "say.placeholder": "Change this: tomorrow, 3pm…",

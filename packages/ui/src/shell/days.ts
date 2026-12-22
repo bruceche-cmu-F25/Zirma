@@ -1,7 +1,7 @@
-/** Days on the todo page: dates as the home node writes them (`YYYY-MM-DD`, on its own calendar), and how they are
+/** Days as the todo page says them, and as the line under every daily page does (said.ts): dates as the home node writes them (`YYYY-MM-DD`, on its own calendar), and how they are
  * said. Weeks start on Monday. */
-import { t } from "../../i18n/index.ts";
-import { addDays, daysBetween, parseDay } from "../../time.ts";
+import { t } from "../i18n/index.ts";
+import { addDays, daysBetween, parseDay } from "../time.ts";
 
 export { addDays, parseDay as parse };
 

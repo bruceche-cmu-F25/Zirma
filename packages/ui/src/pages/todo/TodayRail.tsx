@@ -2,7 +2,7 @@
  * events. On a phone it folds under today's heading, which then carries the progress. */
 import { useState } from "react";
 import { t } from "../../i18n/index.ts";
-import { md, span, weekdayName } from "./days.ts";
+import { md, span, weekdayName } from "../../shell/days.ts";
 import { localTime, pad2 } from "../../time.ts";
 import { dueLabel, dueTime, ofToday, restOfToday, type Item } from "./model.ts";
 import type { ViewProps } from "./parts.tsx";

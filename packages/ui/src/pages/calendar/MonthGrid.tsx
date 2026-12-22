@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { intlLocale, t } from "../../i18n/index.ts";
-import { parse, inGrid, type Shown } from "./model.ts";
+import { ReadingChip } from "./agenda.tsx";
+import { parse, inGrid, noticeItem, type Shown } from "./model.ts";
 import { localTime } from "../../time.ts";
 
 const MONTH_HEAD = 32, MONTH_ROW = 22;
@@ -43,14 +44,14 @@ export function MonthGrid({ days, month, today, events, known, canAdd, onOpen, o
                 else if (canAdd(day)) onAdd(day);
               }}>
               <button type="button" className="mo-day" onClick={() => onDay(day)} aria-label={t("cal.openDay", { day: whole })}>{day.endsWith("-01") ? whole : parse(day).getDate()}</button>
-              {todays.slice(0, fits).map((event) => inGrid(event) ? (
+              {todays.slice(0, fits).map((event) => event.reading ? <ReadingChip key={event.id} event={event} /> : inGrid(event) ? (
                 <button type="button" key={event.id} className="mo-ev" data-k={event.k} data-declined={event.response === "declined" || undefined}
-                  data-pending={event.pending || undefined} data-draft={event.draft || undefined} data-proposed={!!event.proposed || undefined} onClick={() => onOpen(event)}>
+                  data-pending={event.pending || undefined} data-draft={event.draft || undefined} data-proposed={!!event.proposed || undefined} data-notice-item={noticeItem(event)} onClick={() => onOpen(event)}>
                   <span className="mark" data-k={event.k} /><time>{localTime(event.start!)}</time><span>{event.title}</span>
                 </button>
               ) : (
                 <button type="button" key={event.id} className="ev ev-chip" data-k={event.k} data-declined={event.response === "declined" || undefined}
-                  data-pending={event.pending || undefined} data-draft={event.draft || undefined} data-proposed={!!event.proposed || undefined} onClick={() => onOpen(event)}>{event.title}</button>
+                  data-pending={event.pending || undefined} data-draft={event.draft || undefined} data-proposed={!!event.proposed || undefined} data-notice-item={noticeItem(event)} onClick={() => onOpen(event)}>{event.title}</button>
               ))}
               {todays.length > fits && <button type="button" className="mo-more" onClick={() => onDay(day)}>{t("cal.more", { n: todays.length - fits })}</button>}
               <span className="mo-dots" aria-hidden="true">{[...new Set(todays.map((event) => event.k))].slice(0, 4).map((k) => <span key={k} className="mark" data-k={k} />)}</span>

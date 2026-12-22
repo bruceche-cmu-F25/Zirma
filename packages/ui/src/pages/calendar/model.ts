@@ -1,9 +1,10 @@
 /** The calendar page's words: days and hours as text, an event as the page draws it, the event being typed, and how
  * events sit side by side. No React here. */
-import type { Proposal } from "@zirma/protocol";
+import type { Proposal, Run } from "@zirma/protocol";
 import type { CalendarEvent, CalendarSource, CalendarWhen } from "@zirma/module-calendar/types";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { same, whenFields, withPending, type Shown } from "../../shell/calendarShown.ts";
+import { landedTodo } from "../../shell/said.ts";
 import { addDays, daysBetween, localDate, localTime, pad2, parseDay } from "../../time.ts";
 
 export { addDays, parseDay as parse };
@@ -37,6 +38,20 @@ export function proposedEvents(proposals: readonly Proposal[], sources: Calendar
     }];
   }));
 }
+
+/** The lines typed under this page that Zirma is still reading, at the top of today until each goes to its hour
+ * (docs/design/one-line.md 2.8). Only the ones typed here: a todo typed on another page is no business of this one. */
+export function readingLines(runs: readonly Run[], todos: readonly { id: string; title: string }[], reading: ReadonlySet<string>, today: string): Shown[] {
+  return runs.flatMap((run): Shown[] => {
+    const id = run.context?.view === "calendar.week" ? landedTodo(run) : null;
+    const todo = id && reading.has(id) ? todos.find((one) => one.id === id) : undefined;
+    return todo ? [{ id: `reading:${todo.id}`, account: "", calendarId: "", calendar: "", title: todo.title, attendees: 0, k: "zirma", editable: false, invited: false,
+      allDay: true, startDate: today, endDate: today, reading: true }] : [];
+  });
+}
+
+/** What Zirma's notices look for on the page: a proposal drawn in view is not also said (workspace/useNotices.ts). */
+export const noticeItem = (event: Shown) => (event.proposed ? `p:${event.proposed.id}` : undefined);
 
 /** An event being typed: a new one, or one of the user's being changed. Times are the fields' own text. */
 export interface Draft {

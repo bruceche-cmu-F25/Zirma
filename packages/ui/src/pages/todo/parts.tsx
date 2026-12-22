@@ -4,14 +4,13 @@ import { useState, type ReactNode } from "react";
 import type { Area } from "@zirma/protocol";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
 import type { TodoOp } from "@zirma/module-todo/types";
-import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { CheckMark } from "../../shell/CheckMark.tsx";
 import { useRun } from "../../shell/useRun.ts";
-import { slipWhen } from "./said.ts";
-import { useSaid } from "./useSaid.ts";
-import { between, md, span } from "./days.ts";
-import { localDate, localTime } from "../../time.ts";
+import { EventSlip } from "../../shell/EventSlip.tsx";
+import { useSaid } from "../../shell/useSaid.ts";
+import { between, md, span } from "../../shell/days.ts";
+import { localDate } from "../../time.ts";
 import { dueLabel, dueTime, notYet, originLong, originOf, originShort, repeatLabel, STALE_DAYS, streakOf, waited, type DayOff, type Item, type OnError, type Origin } from "./model.ts";
 
 /** What the list, the board and today's rail are all given. */
@@ -131,45 +130,10 @@ export function KeepDrop({ todo, onError }: { todo: Item; onError: OnError }) {
   );
 }
 
-/** The event Zirma proposes for a line typed under the page, on the row of its todo: when it is, what it runs into,
- * and one tap to put it in the calendar or not (docs/design/one-line.md 2.4). A proposal that is more than that one
- * event (several steps, or an event that repeats) lists every step it would do, as the home node words them, so the
- * yes and the no are about exactly what is shown. Nothing where no event waits. */
+/** The event Zirma proposes for a line typed under the page, on the row of its todo; nothing where none waits. */
 export function Slip({ todo, today, onError }: { todo: Item; today: string; onError: OnError }) {
   const slip = useSaid().slips.get(todo.id);
-  const api = useClient();
-  const [busy, setBusy] = useState(false);
-  if (!slip) return null;
-  const decide = (action: () => Promise<unknown>) => {
-    setBusy(true);
-    onError(null);
-    action().catch((problem: unknown) => onError(problem)).finally(() => setBusy(false));
-  };
-  const { steps } = slip.proposal;
-  return (
-    <span className="todo-slip" data-notice-item={`p:${slip.proposal.id}`} onClick={(event) => event.stopPropagation()}>
-      {slip.alone ? (
-        <span className="todo-slip-what">
-          <Icon name="cal" />{slipWhen(slip.when, today)}
-          {slip.start === "guessed" && "start" in slip.when && <span className="todo-slip-clash">{t("todo.slip.guessed", { time: localTime(slip.when.start) })}</span>}
-          {slip.clash.length > 0 && <span className="todo-slip-clash">{t("todo.slip.clash", { names: slip.clash.map((name) => t("todo.slip.name", { name })).join(t("todo.slip.and")) })}</span>}
-        </span>
-      ) : (
-        <ol className="todo-slip-all">
-          {/* biome-ignore lint/suspicious/noArrayIndexKey: a proposal's steps have no ids, and never change places */}
-          {steps.map((step, n) => <li key={n}>{step.preview}</li>)}
-        </ol>
-      )}
-      <span className="keep-drop">
-        {!slip.proposal.stale && (
-          <button type="button" className="keep" disabled={busy} onClick={() => decide(() => api.accept(slip.proposal))} aria-label={slip.alone ? t("todo.slip.addIt", { title: todo.title }) : undefined}>
-            {steps.length > 1 ? t("todo.slip.addN", { n: steps.length }) : t("todo.slip.add")}
-          </button>
-        )}
-        <button type="button" className="drop" disabled={busy} onClick={() => decide(() => api.decline(slip.proposal.id))} aria-label={slip.alone ? t("todo.slip.noIt", { title: todo.title }) : undefined}>{steps.length > 1 ? t("todo.slip.noN") : t("todo.slip.no")}</button>
-      </span>
-    </span>
-  );
+  return slip ? <EventSlip slip={slip} title={todo.title} today={today} onError={onError} /> : null;
 }
 
 /** A check, or the empty ring of what is only suggested. */

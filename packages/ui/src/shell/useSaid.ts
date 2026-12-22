@@ -1,26 +1,28 @@
-/** What is typed in the line under the todo page (docs/design/one-line.md 2.2): a sentence lands at once as a todo
+/** What is typed in the line under the todo page, Today and the calendar (docs/design/one-line.md 2.2, 2.8): a sentence lands at once as a todo
  * for today, word for word, and is then said to Zirma with that todo named; Zirma makes it right where it is (what it
  * is called, its day, its hour, its area), or proposes the event it is, or takes it back when the words were a
  * question after all. An event whose day and hour the words said outright, with nothing in the calendar then, is
  * written straight in from here (the window the words were typed in says the yes they amount to, 2.4); any other
- * waits on the todo's row for one tap. Meanwhile the row says Zirma is reading; when it is done, the line at the window's foot says
+ * waits for one tap where the page shows it. Meanwhile the row says Zirma is reading; when it is done, the line at the window's foot says
  * where the todo went, with a way to take the whole thing back.
  *
  * Nothing of this is kept on the todo: "being read" is a run still going whose message names the todo, so it shows on
  * every device and never sticks. A line typed with no model to read it stays as typed, on today (2.6). */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
-import type { Client } from "../../api.ts";
-import { useClient } from "../../client.tsx";
-import { opResult, quietly } from "../../failure.ts";
-import { t } from "../../i18n/index.ts";
-import type { PageLine } from "../../shell/about.ts";
-import { needsDetails } from "../../shell/ProposalSteps.tsx";
-import { standing } from "../../shell/ask.ts";
-import { lands, readLine } from "../../shell/read.ts";
-import { useTell } from "../../shell/Tell.tsx";
-import type { Item } from "./model.ts";
+import type { TodoSnapshot } from "@zirma/module-todo/types";
+import type { Client } from "../api.ts";
+import { useClient } from "../client.tsx";
+import { opResult, quietly } from "../failure.ts";
+import { t } from "../i18n/index.ts";
+import type { PageLine } from "./about.ts";
+import { needsDetails } from "./ProposalSteps.tsx";
+import { standing } from "./ask.ts";
+import { lands, readLine } from "./read.ts";
+import { useTell } from "./Tell.tsx";
 import { NOTHING_SAID, plain, saidOf, toldText, type CalendarSeen, type Said, type Slip } from "./said.ts";
+
+type Item = TodoSnapshot["todos"][number];
 
 const SaidContext = createContext<Said>(NOTHING_SAID);
 export const SaidProvider = SaidContext.Provider;
@@ -58,6 +60,8 @@ export interface SaidInput {
   today: string;
   /** The area being looked at: a line put down while it is picked goes into it. */
   area?: string;
+  /** The page shows no todos (the calendar): the foot says so of a line that turned out to be only a todo. */
+  away?: boolean;
 }
 
 /** Takes the line's plain words as todos, follows what Zirma makes of them, and answers what the rows show. */
@@ -119,7 +123,7 @@ export function useSaidLine(input: SaidInput): Said {
           ...written.flatMap((slip) => (slip.made ? [api.op("calendar.delete", slip.made).then(opResult)] : [])),
         ]).then(() => tell.say({ text: t("said.undone") }), (error: unknown) => tell.failed(error));
       };
-      const text = written.length < automatic.length ? t("said.checkCalendar") : toldText(added, now.current.today, written.length > 0);
+      const text = written.length < automatic.length ? t("said.checkCalendar") : toldText(added, now.current.today, { written: written.length > 0, away: now.current.away && !slips.length });
       tell.say({ text, undo });
     };
     for (const [runId, put] of mine.current) {
@@ -142,6 +146,6 @@ export function useSaidLine(input: SaidInput): Said {
   return useMemo(() => {
     const hidden = (slip: Slip) => plain(slip) && !refused.has(slip.proposal.id) && (writing.current.has(slip.proposal.id) || (!!slip.proposal.runId && mine.current.has(slip.proposal.runId)));
     const slips = new Map([...all.slips].filter(([, slip]) => !hidden(slip)));
-    return slips.size === all.slips.size ? all : { ...all, slips };
+    return slips.size === all.slips.size ? all : { ...all, slips, writing: new Set([...all.slips.values()].filter(hidden).map((slip) => slip.proposal.id)) };
   }, [all, refused]);
 }

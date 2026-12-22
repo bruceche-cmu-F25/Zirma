@@ -3,7 +3,7 @@
 import type { Area } from "@zirma/protocol";
 import { Linked } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
-import { weekdayOf } from "./days.ts";
+import { weekdayOf } from "../../shell/days.ts";
 import { dueLabel, type Item, type OnError } from "./model.ts";
 import { Check } from "./parts.tsx";
 
