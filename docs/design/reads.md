@@ -1,6 +1,6 @@
 # 快照以外的读，只写一遍
 
-> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「可以」：第 9 节各条都按建议）。R1–R5 未开始。
+> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「可以」：第 9 节各条都按建议）。R1 已做（`reads.ts`、`useRead.ts`，`useZirma` 喂给它，单元测试；见第 7 节下面的说明），R2–R5 未开始。
 > 起因：2026-12-20 的架构审查第 6 条，2026-12-22 复查时仍在。界面上的大部分东西来自一份快照，世界一变就整份重读。不在快照里的东西（打开的那一页、它的历史、回收站、设置里的几页、模型列表……），界面要另外去问。这样的读有几十处，每一处都自己写三件事：什么时候再读、晚到的旧回答别盖住新的、读不到怎么说。写法各不一样，有的漏了，就会显示过期的东西（1.3）。
 > 依据：代码 `packages/ui/src/{useZirma,api,stateMerge,share,client}.ts(x)`、`packages/ui/src/shell/{page,Problem,ReadFailed}.ts(x)`、`packages/ui/src/failure.ts`、`packages/server/src/snapshots.ts`，以 90b99f1d 为准。所有读的地方由一个只读的子代理逐个盘点；接口由三个子代理各按一个方向设计（接口最小；什么会让它过期由模块在服务端说；最常见的用法一行）。1.3 的前两条我自己核实过，第一条在浏览器里复现了。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
@@ -78,7 +78,8 @@ interface Read<T> {
   looked?: boolean;
 }
 function query<T>(name: `${ModuleId}.${string}`, input: object, more?: Partial<Read<T>>): Read<T>;
-function createReads(api: Client, clock: Clock): Reads;   // useZirma 把快照、事件、重连喂给它
+function createReads(api: Client, options?: { clock?: Clock; gatherMs?: number }): Reads;   // 测试时换钟
+function readsOf(api: Client): Reads;                       // 每个客户端一个；useZirma 把快照、事件、重连喂给它
 ```
 
 核心的几种读写在一张表里（`coreReads.ts`）：怎么读，跟着什么。比如 `models` 跟着窗口回来和重连，`remote` 跟着 `device.` 开头的事件，开发会话的改动跟着 `file.changed` 和运行结束。
@@ -102,7 +103,7 @@ const page = useRead<PageDetail>(at ? query("note.page", { id: at }) : null);
 // page.data：最新的回答；page.failed：手上没东西时为什么读不到；page.again()：自己操作以后再读
 ```
 
-- `useRead` 用 `useSyncExternalStore` 接在 `reads.ts` 上，十几行。`reads.ts` 和客户端一起建，放在 `ClientProvider` 里，所以模块页面直接用，不用传 props。
+- `useRead` 用 `useSyncExternalStore` 接在 `reads.ts` 上，十几行。每个客户端一个 `reads`（`readsOf(useClient())`），所以模块页面直接用，不用传 props。
 - 参数传 `null` 就是不读。
 
 ### 3.3 打开的那一页：正文和周围分开对待
@@ -167,6 +168,14 @@ const page = useRead<PageDetail>(at ? query("note.page", { id: at }) : null);
 
 每步一个 PR，单独能合。都只改界面，不动服务端，不加迁移。
 
+【R1 做成的样子】
+- `packages/ui/src/reads.ts`：`query()`、`createReads()`、`readsOf()`。不依赖 React，不碰 `window`；时间是 `Clock`，测试里手拨。第 3.1 节的六条规矩都在这一个文件里，开头的注释写了一遍。
+- `packages/ui/src/useRead.ts`：`useRead(read | null)` 给出 `{ data, failed, again }`。同一个键就是同一份读，每次渲染新建的 `query(...)` 不会多发请求。
+- `useZirma.ts` 喂它三样：读到的快照（`saw`）、每个事件（`heard`）、窗口回到前面和断线后重连（`looked`；第一次连上不算）。
+- `reads.ts` 没有按 `ClientProvider` 建，而是每个客户端一个（`readsOf`），`useZirma` 和组件拿到的是同一个，不用改 `ClientProvider`。
+- `coreReads.ts` 挪到 R3：它第一个用的地方是模型列表，R1 里没有谁用它。
+- 测试 `packages/ui/test/reads.test.ts`，第 6 节列的七条都在，另加：参数顺序不同还是同一份读；放开又马上拿住不多读；快照在请求路上变了，回来后还会补读；多个事件攒成一次；窗口和重连同时回来只读一次；没人拿着的读不跟着任何东西。
+
 ## 8. 没有选的做法
 
 - **让每个回答自己说什么会让它过期。** 回答里带一份「跟着什么」，事件多带一项「这次还动了哪几样」，模块按参数说得很准（只有链到 A 的那次保存才让 A 再读）。这样最准，可要改核心的事件表、协议、服务端，每一条写的路径都要说自己动了什么；漏说一处，就和今天一样悄悄过期。现在按版本号读，多读几次的代价很小（笔记页开着时，笔记每变一次多读一次那一页）。哪天批量导入时真的读多了，再加这一层，或者先加一个便宜的：回答没变就只回一句「和你手上的一样」。
@@ -182,6 +191,6 @@ const page = useRead<PageDetail>(at ? query("note.page", { id: at }) : null);
 
 ## 10. 批准以后要跟着改的文档
 
-- [errors.md](errors.md)：§4.4「手上有东西时读不到不说」改成指向本文的 `reads.ts`。
-- [workspace-architecture.md](workspace-architecture.md)：界面怎么拿东西，加一句「快照以外的读都经过 `reads.ts`」。
+- [errors.md](errors.md)：§4.4「手上有东西时读不到不说」改成指向本文的 `reads.ts`。（R1 已改）
+- [workspace-architecture.md](workspace-architecture.md)：界面怎么拿东西，加一句「快照以外的读都经过 `reads.ts`」。（R1 已改）
 - [README.md](README.md)：已加本文一行。
