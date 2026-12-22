@@ -41,7 +41,7 @@ import { failureWhy } from "./failure.ts";
 import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
-import { coverPages, snapshotOf } from "./modules.ts";
+import { coverPages, snapshotOf, thingPlace } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
 import { Wordmark } from "./brand/Wordmark.tsx";
 import { TalkFieldsContext } from "./workspace/talkFields.ts";
@@ -118,7 +118,9 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const pages = usePages(state, arrangement.revealPage);
   const { route, current, goPage, goTo, showItem } = pages;
   const selected = route.selected;
-  const frame = useFrame(arrangement, current);
+  // The Goals shelf has no rail. Keep the user's preferred rail width and visibility for the folder.
+  const shelf = !phone && current?.key === "goal.home" && !thingPlace(route.item).goal;
+  const frame = useFrame(shelf ? { ...arrangement, layout: { ...arrangement.layout, nav: "hidden" } } : arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
   const panelMotion = usePanelMotion(panelMode, current?.key);
   const workspace = useSheetFromDock(phone, panelMotion.moving);
@@ -176,7 +178,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const focusTalk = talk.focus;
   // Talking is the ask bar's: the palette gets out of its way.
   const talkFromKeys = useCallback(() => { setPalette(false); focusTalk(true); }, [focusTalk]);
-  useShortcuts({ off: firstRun, pages: pages.all, togglePalette, talk: talkFromKeys, toggleZirma: arrangement.toggleZirma, toggleNav, goPage });
+  useShortcuts({ off: firstRun, pages: pages.all, togglePalette, talk: talkFromKeys, toggleZirma: arrangement.toggleZirma, toggleNav: shelf ? () => {} : toggleNav, goPage });
 
   /** To the language named, or (a quick switch) to the next one. */
   const switchLanguage = useCallback((to?: Locale) => {
@@ -202,7 +204,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const commands: FindCommand[] = [
     ...newThings,
     { id: "zirma", label: t(panelMode === "closed" ? "cmd.openZirma" : "cmd.closeZirma"), icon: "panel", hint: `${MOD}.`, run: arrangement.toggleZirma },
-    ...(phone ? [] : [{ id: "nav", label: t(navMode === "full" ? "cmd.foldNav" : "cmd.unfoldNav"), icon: "rail" as const, hint: `${MOD}\\`, run: toggleNav }]),
+    ...(phone || shelf ? [] : [{ id: "nav", label: t(navMode === "full" ? "cmd.foldNav" : "cmd.unfoldNav"), icon: "rail" as const, hint: `${MOD}\\`, run: toggleNav }]),
     { id: "language", label: t("cmd.language"), icon: "chat", run: () => switchLanguage() },
     getScheme() === "dark"
       ? { id: "scheme", label: t("scheme.to.light"), icon: "sun" as const, run: () => setAppearance("light") }
@@ -282,7 +284,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         onTransitionEnd={panelMotion.onTransitionEnd}>
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
-        {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined}
+        {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={shelf ? undefined : toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined}
           heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
           more={{ onSearch: togglePalette, fresh: newThings, onSettings: navMode === "full" ? undefined : () => goPage("core.settings") }}
           zirma={{ open: panelMode === "open", toggle: solo ? undefined : arrangement.toggleZirma }} own={frame.setBarHost} held={frame.held} />}

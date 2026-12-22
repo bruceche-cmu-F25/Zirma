@@ -53,8 +53,8 @@ export const bare = (item: string) => { const hash = item.indexOf("#"); return h
  * empty desk; where it is, measured from the middle. */
 interface Drop { to: number | "beside" | "all"; label: Key; left: number; top: number; width: number; height: number }
 
-export function Desk({ scopeKey, next, thing, desk, named, where, notes, covers, hiddenPages, shared, flash, width, sized, lead, status, titles, titleOf, talkName, talk, line, keepOf, othersThan, foot, apply, moved, go, beside, holds, forNotes, room }: {
-  scopeKey: string; next: ReactNode;
+export function Desk({ scopeKey, thing, desk, named, where, notes, covers, hiddenPages, shared, flash, width, sized, lead, status, titles, titleOf, talkName, talk, line, keepOf, othersThan, foot, apply, moved, go, beside, holds, forNotes, room }: {
+  scopeKey: string;
   thing: GoalSummary;
   desk: OnDesk;
   /** What the address names, and the address itself: a page in use may be shown at a to-do on it. */
@@ -256,7 +256,6 @@ export function Desk({ scopeKey, next, thing, desk, named, where, notes, covers,
             onSet={(at) => { setDragged(null); setShare(at); keepShare(scopeKey, at); }} />}
         </section>
       </div>
-      {next}
     </div>
   );
 }

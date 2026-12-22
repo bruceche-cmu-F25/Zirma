@@ -712,6 +712,13 @@ for (const [locale, width] of [["zh", 1180], ["en", 760]]) {
   });
 }
 
+async function setNext(page, text) {
+  await page.locator(".gl-drow:has([aria-current]) .gl-manage").click();
+  await page.locator(".gl-edit-next").click();
+  await page.locator(".gl-name input").fill(text);
+  await page.locator(".gl-name input").press("Enter");
+}
+
 for (const locale of ["zh", "en"]) {
   test(`Saved desks (${locale}): edit, switch, reload, close all, restore and archive`, async (t) => {
     const { page, base, w, thing, found, shows, broke, shot, besideFromHome } = await open(t, locale, 1280);
@@ -731,27 +738,35 @@ for (const locale of ["zh", "en"]) {
     await shows([w.solution]);
     await besideFromHome(w.plan);
     await shows([w.solution, w.plan]);
-    await page.locator(".gl-next input").fill(w.sentence);
+    await setNext(page, w.sentence);
     await create(second);
     await shows([]);
     await found(w.material);
     await shows([w.material]);
-    assert.equal(await page.locator(".gl-next input").inputValue(), "");
+    assert.equal(await page.locator(".gl-next").count(), 0);
     const editor = page.locator(".dk-sheet [contenteditable=true]").first();
     await editor.pressSequentially("draft42");
     await tabs.first().click();
     await shows([w.solution, w.plan]);
-    assert.equal(await page.locator(".gl-next input").inputValue(), w.sentence);
+    assert.equal(await page.locator(".side-host .gl-next").textContent(), w.sentence);
+    assert.equal(await page.locator(".dk .gl-next").count(), 0);
+    await page.locator(".gl-next").click();
+    await page.locator(".gl-name input").press("Escape");
     await shot("saved");
     await page.reload();
     await shows([w.solution, w.plan]);
+    await page.locator(".gl-next").click();
+    assert.equal(await page.locator(".gl-name input").inputValue(), w.sentence);
+    await page.locator(".gl-name input").fill("");
+    await page.locator(".gl-name input").press("Enter");
+    assert.equal(await page.locator(".gl-next").count(), 0);
     await rows.last().click();
     await shows([w.material]);
     assert.match(await editor.textContent(), /draft42/);
     assert.deepEqual(await tabs.allTextContents(), [first, second]);
-    await page.locator(".gl-tab .nt-ib").last().click();
+    await page.locator(".gl-tab .nt-ib:last-child").last().click();
     await shows([w.solution, w.plan]);
-    await page.locator(".gl-tab .nt-ib").click();
+    await page.locator(".gl-tab .nt-ib:last-child").click();
     await page.locator(".hm").waitFor();
     assert.equal(await tabs.count(), 0);
     assert.equal(await rows.count(), 2);
@@ -802,7 +817,7 @@ test("Saved desks: copy shared originals, sort tabs separately, rename, search a
   await found(w.material);
   await page.locator(".gl-preview [data-half=main]").click();
   await shows([w.material]);
-  await page.locator(".gl-next input").fill("录一版开场");
+  await setNext(page, "录一版开场");
   await page.locator(".gl-fback").click();
   await page.locator(".gl-memo").waitFor();
   await page.waitForFunction(() => !document.documentElement.dataset.folder);
@@ -827,7 +842,7 @@ test("Saved desks: failed save blocks closing, preview can be cancelled and a si
   const editor = page.locator(".dk-sheet [contenteditable=true]").first();
   await page.route("**/api/notes/save", route => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
   await editor.pressSequentially("draft73");
-  await page.locator(".gl-tab .nt-ib").click();
+  await page.locator(".gl-tab .nt-ib:last-child").click();
   await page.getByText("笔记还没保存，已保留当前桌面。请重试。").first().waitFor();
   assert.match(await editor.textContent(), /draft73/);
   await page.unroute("**/api/notes/save");
@@ -883,6 +898,10 @@ test("The goal bar keeps desk controls together and the current tab visible as t
   await home.waitFor();
   assert.equal(await home.textContent(), w.name);
   await visible();
+  await page.locator(".gl-tab-next").click();
+  await page.locator(".gl-name input").fill("Check the latest draft");
+  await page.locator(".gl-name input").press("Enter");
+  assert.equal(await page.locator(".gl-tab-next").getAttribute("title"), "Check the latest draft");
   await home.click();
   await page.locator(".hm").waitFor();
   assert.equal(await page.locator(".gl-tab [aria-current]").count(), 0);
