@@ -63,7 +63,8 @@ interface JobRun {
   requestId: string;   // 这一趟的唯一名字：同一趟不会起两个 run
   goal: string;
   title: string;       // 这个 run 的对话标题；对话一开始就归档，不算用户的对话，但留着可查
-  started(runId: string): void;   // run 起了，模块记下
+  subject?: string | null;        // 为了哪一样东西（一页、一次存页）；同一样东西的新一趟让旧的单子作废
+  started(runId: string, ticket: string): void;   // run 起了，连同它的差事单，模块记下
   failed?(error: unknown): void;  // 没起成，模块收尾
 }
 
@@ -80,6 +81,7 @@ interface ModuleHost {
 - 主节点统一负责（`packages/server/src/module-host.ts`）：定时、按任务自己的能力档（`<模块>-<任务>`）起 run、对话标题和归档、出错写日志。
 - `note-compile.ts` 的判断（安静 5 分钟、每天一次、被叫到）进了笔记模块的 `jobs.compile.due`；`link-file.ts` 的进了链接模块的 `jobs.file.due`。server 里这两个文件删了。
 - `notes.ts` 里的文件监听进了笔记模块的 `start`。
+- 每一趟 run 起的时候，主节点在同一个事务里给它开一张差事单（[job-runs.md](job-runs.md)）。run 怎么停的，单子就怎么结；run 里的工具要写东西，先问 `ticketOf`；到点自己跑的任务没做成以后什么时候再试，问 `retryAt`。
 - 保存页面的专用地址还在 `server/src/notes.ts`，等第 5 节的路由表做了再挪成模块声明的 `routes`。
 
 和 v0.1 不一样的两处，以及为什么：

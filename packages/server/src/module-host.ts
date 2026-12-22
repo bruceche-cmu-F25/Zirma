@@ -9,7 +9,7 @@
  *
  * Nothing in this file knows a module by name.
  */
-import { onEvents, runState, submitRun, updateConversation } from "@zirma/core";
+import { onEvents, openTicket, runState, submitRun, updateConversation } from "@zirma/core";
 import { runIs } from "@zirma/protocol";
 import type { BridgeHost, JobClock, JobRun, ModuleBridge } from "@zirma/module-kit";
 import type { Home } from "./home.ts";
@@ -34,7 +34,8 @@ function clockAt(world: Home["world"], now: number): JobClock {
 
 /** Starts a run of a module's job: under the job's own profile (`<module>-<job>`), in a conversation of its own that
  * is archived from the start (not one of the user's chats, but kept, so what was read and written can be looked at
- * afterwards). The one way such a run is started, whether the clock found it due or the module asked for it now.
+ * afterwards). The one way such a run is started, whether the clock found it due or the module asked for it now. Its
+ * job ticket is opened with it (core job-tickets.ts).
  * If it cannot be started, the job is told (`failed`) and the error thrown on. */
 export function startJob(home: Pick<Home, "world" | "modules" | "kick">, module: string, name: string, due: JobRun, now = Date.now()): string {
   if (!home.modules.find((one) => one.id === module)?.jobs?.[name]) throw new Error(`Module ${module} has no job ${name}`);
@@ -44,7 +45,8 @@ export function startJob(home: Pick<Home, "world" | "modules" | "kick">, module:
     runId = world.tx(() => {
       const { run } = submitRun(world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
       updateConversation(world, run.conversationId, { title: due.title, archived: true, now });
-      due.started(run.id);
+      const ticket = openTicket(world, { module, job: name, subject: due.subject ?? null, run: run.id, now });
+      due.started(run.id, ticket.id);
       return run.id;
     });
   } catch (error) {

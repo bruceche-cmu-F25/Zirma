@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, finishRun, openWorld, submitRun, claimNextRun, getConversation, getRun, listConversations, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
+import { CORE_MIGRATIONS, finishRun, openWorld, submitRun, claimNextRun, getConversation, getRun, getTicket, listConversations, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
 import { assistantTools, moduleMigrations, defineBridge, defineModule, type JobClock, type ZirmaModule } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, taskChanges } from "@zirma/module-notes";
 import { addFromNote, calendarTodoBridge, completeTodo, listTodos, noteTodoBridge, todoModule, updateTodo, type CalendarView } from "@zirma/module-todo";
@@ -152,6 +152,26 @@ test("a wake-up error cannot undo registration of a committed job", () => {
       started: (id) => noted.push(id), failed: () => noted.push("failed"),
     }), /wake failed/);
     assert.deepEqual(noted, [claimNextRun(home.world, "worker")?.id]);
+  } finally {
+    home.close();
+  }
+});
+
+test("a job's run is started with its ticket: handed to the module with the run, kept when the start is asked again", async () => {
+  const demo = defineModule({ id: "demo", title: "Demo", migrations: [], ops: [], tools: [], jobs: { tidy: { instructions: "Tidy.", tools: [] } } });
+  const { home } = open([demo]);
+  const noted: Array<[string, string]> = [];
+  try {
+    const due = { requestId: "demo-tidy:1", goal: "Tidy", title: "Tidying", subject: "Kafka", started: (run: string, ticket: string) => noted.push([run, ticket]) };
+    const run = startJob(home, "demo", "tidy", due);
+    const [[noted1, ticket]] = noted;
+    assert.equal(noted1, run);
+    assert.deepEqual(getTicket(home.world, ticket), { ...getTicket(home.world, ticket)!, module: "demo", job: "tidy", subject: "Kafka", run, state: "open", ended: null });
+    assert.equal(startJob(home, "demo", "tidy", due), run);
+    assert.equal(noted[1][1], ticket, "the same start: the same ticket");
+    // The home node runs it (the engine here only replies): it ends without the module saying it did its thing.
+    for (let wait = 0; getTicket(home.world, ticket)?.state === "open" && wait < 200; wait++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(getTicket(home.world, ticket)?.ended, "no_result");
   } finally {
     home.close();
   }
