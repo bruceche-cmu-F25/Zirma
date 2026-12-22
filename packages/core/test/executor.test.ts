@@ -2,6 +2,9 @@
  * to go on, and goes by the world's clock. So these tests let time pass by moving the clock, and never write the
  * core's tables. The engine is a stand-in that waits until it is stopped, or asks the user. */
 import assert from "node:assert/strict";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   claimNextRun, CORE_MIGRATIONS, createRunDrain, getRun, heartbeatRun, openWorld, requestCancel, RUN_LEASE_MS, runState, submitRun, sweepRuns,
@@ -107,4 +110,28 @@ test("a run nobody is there for is never given a tool that needs the user, under
   submitRun(w, { requestId: "r2", goal: "away", profile: "away" });
   await createRunDrain(w, engine, { owner: "home", profiles: both }).kick();
   assert.deepEqual(given, { here: ["check_with_you", "todo_list"], away: ["todo_list"] });
+});
+
+test("a run asks before it reads Zirma's own data, though nobody passed the folder in (unattended-rules.md §3.4)", { timeout: 10_000 }, async (t) => {
+  const { w } = clocked();
+  // A world opened elsewhere, inside a temporary folder: everything else there is read freely.
+  const scratch = realpathSync(tmpdir());
+  const world = realpathSync(mkdtempSync(join(scratch, "zirma-world-")));
+  const before = process.env.ZIRMA_DATA_DIR;
+  process.env.ZIRMA_DATA_DIR = world;
+  t.after(() => {
+    if (before === undefined) delete process.env.ZIRMA_DATA_DIR; else process.env.ZIRMA_DATA_DIR = before;
+    rmSync(world, { recursive: true, force: true });
+  });
+  const went: boolean[] = [];
+  const engine: EnginePort = {
+    submit: async (request) => {
+      for (const path of [join(world, "world.sqlite"), join(scratch, "build.log")]) went.push((await request.external.before({ kind: "look", how: "read", path })).go);
+      return { reply: "ok" };
+    },
+  };
+  submitRun(w, { requestId: "r1", goal: "look around", profile: "away" });
+  // Nobody is there, so what would ask is refused; no protectedDirs are given.
+  await createRunDrain(w, engine, { owner: "home", profiles: { away: { instructions: "", tools: [], unattended: true } }, scratch: [scratch] }).kick();
+  assert.deepEqual(went, [false, true], "the world asks (and so is refused); the rest of the temporary folder is free");
 });

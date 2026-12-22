@@ -24,7 +24,7 @@ const home = join(base, "home");
 mkdirSync(join(home, ".ssh"), { recursive: true });
 const situation = (mode: SessionMode | null, extra: Partial<Situation> = {}): Situation => ({
   project: mode ? { root, mode, commands: [] } : null, others: [other], readable: [skills], files: [], unattended: false,
-  home, scratch: [], written: [], folders: [], tools: [], ...extra,
+  home, scratch: [], written: [], folders: [], tools: [], protectedDirs: [], ...extra,
 });
 const look = (path: string, how: "read" | "search" | "find" | "list" = "read"): ExternalCall => ({ kind: "look", how, path });
 const verdict = (call: ExternalCall, s: Situation) => decideCall(call, s).verdict;
@@ -135,8 +135,8 @@ test("sensitive places always ask, whatever else is allowed, and offer no folder
   assert.equal(verdict(look(join(base, "secrets", ".env")), situation(null, { files: [join(base, "secrets", ".env")] })), "free", "a file the user sent");
   assert.equal(verdict(look(join(root, ".env")), situation("ask")), "free", "the session's own project");
   assert.deepEqual(decideCall(look(key), situation(null, { unattended: true })), { verdict: "refuse", tell: GATE_TELL.denied });
-  assert.equal(sensitivePath(join(base, "docs", ".env.local"), home), true);
-  assert.equal(sensitivePath(join(base, "docs", "id_ed25519.pub"), home), false, "a public key");
+  assert.equal(sensitivePath(join(base, "docs", ".env.local"), home, []), true);
+  assert.equal(sensitivePath(join(base, "docs", "id_ed25519.pub"), home, []), false, "a public key");
 });
 
 test("「以后都允许」: a connector's tool offers its name as the grant, and once allowed runs freely, also unattended", () => {

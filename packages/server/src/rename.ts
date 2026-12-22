@@ -10,14 +10,9 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { currentStage, dataDirNamed, stageDataDir } from "@zirma/core/stage";
+import { currentStage, dataDirNamed, OLD_FOLDERS, stageDataDir } from "@zirma/core/stage";
 
 export interface Move { from: string; to: string }
-
-/** Production's folders before the renames, newest first. */
-const OLD_PRODUCTION = ["Isocline", "Alfred"];
-/** Development's, likewise. */
-const OLD_DEVELOPMENT = ["Isocline Dev"];
 
 /** The folders that changed name, old and new, on this platform, in the order to try them: for one new folder, the
  * first old one that exists is moved and the rest are left (the new one exists by then). */
@@ -25,9 +20,9 @@ export function renamedFolders(home: string = homedir(), env: NodeJS.ProcessEnv 
   if (env.ZIRMA_DATA_DIR || env.ISOCLINE_DATA_DIR || env.ALFRED_DATA_DIR) return [];
   const stage = currentStage(env);
   const world = stageDataDir(stage, env, platform, home);
-  const moves = (stage === "production" ? OLD_PRODUCTION : OLD_DEVELOPMENT).map((name) => ({ from: dataDirNamed(name, env, platform, home), to: world }));
+  const moves = OLD_FOLDERS[stage].map((name) => ({ from: dataDirNamed(name, env, platform, home), to: world }));
   if (platform === "darwin" && stage === "production") {
-    for (const name of OLD_PRODUCTION) moves.push({ from: join(home, "Library", "Logs", name), to: join(home, "Library", "Logs", "Zirma") });
+    for (const name of OLD_FOLDERS.production) moves.push({ from: join(home, "Library", "Logs", name), to: join(home, "Library", "Logs", "Zirma") });
   }
   return moves;
 }
