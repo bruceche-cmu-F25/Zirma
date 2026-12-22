@@ -53,7 +53,7 @@ export function recordAskedRefs(db: DatabaseSync, conversationId: string, contex
 export function recordRef(world: World, input: { conversationId: string; module: string; id: string; how: RefHow; now?: number }): void {
   if (!REF_HOWS.includes(input.how)) throw new Error("Invalid ref");
   const ref = refOf(input.module, input.id);
-  world.tx((db) => put(db, input.conversationId, ref, input.how, input.now ?? Date.now()));
+  world.tx((db) => put(db, input.conversationId, ref, input.how, input.now ?? world.now()));
 }
 
 /** The turn acting now, while one of its tools is called: its run, its conversation, whether that conversation is

@@ -4,7 +4,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { coreContext } from "./context.ts";
 import { iso, newId } from "./ids.ts";
-import type { World } from "./world.ts";
+import { nowOf, type World } from "./world.ts";
 import type { Actor, CoreEvent } from "@zirma/protocol";
 import { runIs } from "@zirma/protocol";
 
@@ -34,7 +34,7 @@ export function appendEvent(db: DatabaseSync, input: EventInput): CoreEvent {
   const context = coreContext();
   const event = {
     id: newId(),
-    at: iso(input.now ?? Date.now()),
+    at: iso(input.now ?? nowOf(db)),
     kind: input.kind,
     subject: input.subject ?? null,
     runId: input.runId !== undefined ? input.runId : context?.run?.id ?? null,
@@ -63,7 +63,7 @@ export function assertRunStillOwned(db: DatabaseSync, now: number): void {
  */
 export function recordDomainEvent(world: World, input: EventInput): CoreEvent {
   if (!world.inTx()) throw new Error("Domain events are recorded inside the domain's own transaction");
-  assertRunStillOwned(world.db, input.now ?? Date.now());
+  assertRunStillOwned(world.db, input.now ?? world.now());
   return appendEvent(world.db, input);
 }
 

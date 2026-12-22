@@ -21,7 +21,7 @@ import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
 import {
-  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, sweepRuns,
+  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, runState, sweepRuns, waitingRequest,
   type Run,
 } from "./runs.ts";
 import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
@@ -253,14 +253,17 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
 
   const context = { actor: ASSISTANT_ACTOR, run: { id: run.id, owner: options.owner } };
   const controller = new AbortController();
-  const heartbeat = setInterval(() => {
+  /** The one answer to "do I still hold this run, and should it stop": renews the lease, and stops the engine when the
+   * user asked to cancel or the lease went to someone else. On a timer, and at once when a cancel is asked here. */
+  const beat = () => {
     try {
       if (heartbeatRun(world, run.id, options.owner, { leaseMs }).cancelRequested) controller.abort(new Stop("cancel"));
     } catch (error) {
       if (error instanceof RunError && error.code === "lease") controller.abort(new Stop("lease"));
       else controller.abort(error);
     }
-  }, options.heartbeatMs ?? Math.floor(leaseMs / 3));
+  };
+  const heartbeat = setInterval(beat, options.heartbeatMs ?? Math.floor(leaseMs / 3));
   // A heartbeat alone never keeps the process alive.
   heartbeat.unref();
 
@@ -293,9 +296,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
         if (!kinds.has("conversation.mode_set")) return;
         const decision = currentDecision();
         if (!decision) return;
-        const pending = world.db.prepare(`SELECT 1 FROM core_runs WHERE id = ? AND state = 'waiting_permission'
-          AND json_extract(request, '$.id') = ?`).get(run.id, opened.id);
-        if (pending) answerRequest(world, run.id, { requestId: opened.id, answer: decision });
+        if (waitingRequest(world, run.id)?.id === opened.id) answerRequest(world, run.id, { requestId: opened.id, answer: decision });
       });
       const cleanup = () => { unsubscribe?.(); runAnswers.off("answer", onAnswer); controller.signal.removeEventListener("abort", onAbort); };
       runAnswers.on("answer", onAnswer);
@@ -421,8 +422,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     after: firing ? firing.after : runAfter(world, run),
     branched: firing ? true : runBranches(world, run),
     tools,
-    today: day?.date ?? localDate(),
-    now: localTime(),
+    today: day?.date ?? localDate(world.now()),
+    now: localTime(world.now()),
     timezone: day?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     locale: userLocale(world),
     assistant: assistantNameOf(getSettings(world)),
@@ -433,18 +434,13 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     }) : undefined,
     external: gate,
   };
-  // The local Stop action wakes this executor as soon as its transaction commits.
-  // The heartbeat still catches cancellation written by another connection.
-  const abortIfCancelled = () => {
-    const cancelled = world.db.prepare("SELECT 1 FROM core_runs WHERE id = ? AND lease_owner = ? AND state = 'cancelling'")
-      .get(run.id, options.owner);
-    if (cancelled) controller.abort(new Stop("cancel"));
-  };
+  // The local Stop action wakes this executor as soon as its transaction commits; the timer still catches a cancel
+  // written by another connection. A beat before the engine starts catches one asked while the run was claimed.
   const unsubscribe = onEvents(world, (kinds) => {
-    if (kinds.has("run.cancel_requested")) abortIfCancelled();
+    if (kinds.has("run.cancel_requested") && !controller.signal.aborted) beat();
   });
   try {
-    abortIfCancelled();
+    beat();
     controller.signal.throwIfAborted();
     // An engine that finished despite a cancel request reports what it actually did.
     const { reply } = await withCoreContext(context, () => engine.submit(request, controller.signal));
@@ -496,7 +492,8 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
   const concurrency = options.concurrency ?? 3;
   const freeWaiting = options.freeWaiting ?? 3;
   const active = new Map<string, Promise<unknown>>();
-  const steering = new Map<string, Set<Promise<boolean>>>();
+  /** Each run this drain drives that can still take more words: its conversation, and the steers in flight. */
+  const steering = new Map<string, { conversationId: string; accepted: Set<Promise<boolean>> }>();
   /** Slots in use: runs at work, and runs waiting for the user past the free ones. */
   const working = () => {
     const row = world.db.prepare(`SELECT count(*) FILTER (WHERE ${inPhase("state", "working")}) AS busy,
@@ -512,7 +509,7 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       const run = claimNextRun(world, options.owner, { leaseMs: options.leaseMs });
       if (!run) break;
       const pending = new Set<Promise<boolean>>();
-      steering.set(run.id, pending);
+      steering.set(run.id, { conversationId: run.conversationId, accepted: pending });
       const job = drive(world, run, engine, options, async () => {
         // An accepted last-minute steer can change the destination of the result.
         steering.delete(run.id);
@@ -538,17 +535,16 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       const words = text.trim().slice(0, 8000);
       const pending = steering.get(runId);
       if (!words || !pending || !engine.steer) return false;
-      const run = world.db.prepare("SELECT state, conversation_id FROM core_runs WHERE id = ?").get(runId);
       // A run waiting on a question takes an answer, not more words.
-      if (!run || run.state !== "running") return false;
-      const accepted = engine.steer(String(run.conversation_id), words).then((ok) => {
+      if (runState(world, runId) !== "running") return false;
+      const accepted = engine.steer(pending.conversationId, words).then((ok) => {
         if (ok) world.tx((db) => appendEvent(db, { kind: "run.steered", subject: `run:${runId}`, runId, actor: "user",
           payload: { text: words.slice(0, 2000) } }));
         return ok;
       });
-      pending.add(accepted);
+      pending.accepted.add(accepted);
       try { return await accepted; }
-      finally { pending.delete(accepted); }
+      finally { pending.accepted.delete(accepted); }
     },
   };
 }

@@ -55,7 +55,7 @@ export function findProject(world: World, id: string): Project | null {
 }
 
 /** Adds a folder (or returns the one already added there). It starts untrusted. */
-export function addProject(world: World, input: { path: string; name?: string }, now: number = Date.now()): Project {
+export function addProject(world: World, input: { path: string; name?: string }, now: number = world.now()): Project {
   if (typeof input.path !== "string" || !isAbsolute(input.path)) throw new ProjectError("invalid", "A project is an absolute folder path");
   let path: string;
   try {
@@ -139,7 +139,7 @@ function git(cwd: string, args: string[]): Promise<boolean> {
 }
 
 /** Records a folder `newProjectFolder` made as a project. It starts untrusted, like an added one. */
-export function createProject(world: World, input: { path: string; name?: string }, now: number = Date.now()): Project {
+export function createProject(world: World, input: { path: string; name?: string }, now: number = world.now()): Project {
   if (!isAbsolute(input.path) || !existsSync(join(input.path, ".git"))) throw new ProjectError("invalid", "A new project is a folder newProjectFolder made");
   return record(world, input.path, input.name, "project.created", now);
 }
@@ -150,7 +150,7 @@ export async function discardProjectFolder(folder: { path: string; made: boolean
 }
 
 /** The user allows coding sessions to work in this folder under their selected permission mode. */
-export function trustProject(world: World, id: string, now: number = Date.now()): Project {
+export function trustProject(world: World, id: string, now: number = world.now()): Project {
   return world.tx((db) => {
     const project = getProject(world, id);
     if (!project.trustedAt) {
@@ -162,7 +162,7 @@ export function trustProject(world: World, id: string, now: number = Date.now())
 }
 
 /** Removed from Zirma (nothing on disk is touched). Its sessions stay readable but take no new requests. */
-export function removeProject(world: World, id: string, now: number = Date.now()): void {
+export function removeProject(world: World, id: string, now: number = world.now()): void {
   world.tx((db) => {
     const project = getProject(world, id);
     db.prepare("UPDATE core_projects SET removed_at = ? WHERE id = ?").run(iso(now), id);

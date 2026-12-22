@@ -205,7 +205,7 @@ function voiceSettings(input: unknown): VoiceSettings {
   return out;
 }
 
-export function updateSettings(world: World, patch: Record<string, unknown>, now: number = Date.now()): UserSettings {
+export function updateSettings(world: World, patch: Record<string, unknown>, now: number = world.now()): UserSettings {
   const unknown = Object.keys(patch).filter((key) => !(key in DEFAULTS));
   if (unknown.length) throw new SettingsError(`Unknown setting: ${unknown.join(", ")}`);
   return world.tx((db) => {

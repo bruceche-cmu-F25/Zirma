@@ -46,7 +46,7 @@ export function splitAnswer(answer: string | ToolAnswer): { text: string; source
  * nothing, like any other change it would make (RunLeaseLostError). */
 export function keepRunSources(world: World, run: { id: string; attempt: number }, sources: ToolSources): void {
   world.tx((db) => {
-    assertRunStillOwned(db, Date.now());
+    assertRunStillOwned(db, world.now());
     const insert = db.prepare("INSERT INTO core_run_sources (run_id, attempt, kind, entries) VALUES (?, ?, ?, ?)");
     for (const [kind, entries] of Object.entries(sources)) insert.run(run.id, run.attempt, kind, JSON.stringify(entries));
   });

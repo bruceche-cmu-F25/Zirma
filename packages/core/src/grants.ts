@@ -59,7 +59,7 @@ export function listFolderGrants(world: World, conversationId: string): FolderGr
 
 /** The user let this conversation read this folder and what is in it; granting twice is a no-op. The gate decides
  * which folder a question offers (never the root, the home folder or above it); this only keeps the answer. */
-export function grantFolder(world: World, conversationId: string, folder: string, by: string, now: number = Date.now()): FolderGrant[] {
+export function grantFolder(world: World, conversationId: string, folder: string, by: string, now: number = world.now()): FolderGrant[] {
   if (!isAbsolute(folder) || folder.length > 1000) throw new GrantError("A folder grant is an absolute path");
   return world.tx((db) => {
     const grants = readFolders(world, conversationId);
@@ -78,7 +78,7 @@ export function listToolGrants(world: World): ToolGrant[] {
 }
 
 /** The user always allows this tool of a connector they connected (a grant named `server/tool`). */
-export function grantTool(world: World, key: string, by: string, now: number = Date.now()): void {
+export function grantTool(world: World, key: string, by: string, now: number = world.now()): void {
   const { server, tool } = splitToolKey(key);
   if (!SERVER.test(server) || !tool || tool.length > MAX_TOOL) throw new GrantError("A tool grant names a connector and one of its tools");
   world.tx((db) => {
@@ -89,7 +89,7 @@ export function grantTool(world: World, key: string, by: string, now: number = D
 }
 
 /** The user took "always" back for one tool: it asks again. */
-export function revokeTool(world: World, server: string, tool: string, now: number = Date.now()): void {
+export function revokeTool(world: World, server: string, tool: string, now: number = world.now()): void {
   world.tx((db) => {
     const done = db.prepare("DELETE FROM core_tool_grants WHERE server = ? AND tool = ?").run(server, tool);
     if (done.changes) appendEvent(db, { kind: "connector.tool_revoked", subject: `connector:${server}`, payload: { server, tool }, runId: null, now });
@@ -103,7 +103,7 @@ export function forgetConnectorTools(world: World, server: string): number {
 
 /** A device was removed: the folders and tools it allowed ask again. Only inside a world transaction. Returns how
  * many grants were dropped. (Its session commands: shell.ts `dropGrantsBy`.) */
-export function dropAllowancesBy(world: World, device: string, now: number = Date.now()): number {
+export function dropAllowancesBy(world: World, device: string, now: number = world.now()): number {
   let dropped = 0;
   for (const row of world.db.prepare("SELECT id, folders FROM core_conversations WHERE folders != '[]'").all()) {
     const grants = JSON.parse(row.folders as string) as FolderGrant[];

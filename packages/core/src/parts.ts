@@ -31,7 +31,7 @@ export interface Part {
 
 /** Puts `part` on `whole`, taking it off another whole if it was on one; `null` takes it off. Answers whether
  * anything changed. Recorded as `part.put` or `part.taken`, about the part. */
-export function setWhole(world: World, part: string, whole: string | null, now = Date.now()): boolean {
+export function setWhole(world: World, part: string, whole: string | null, now = world.now()): boolean {
   checked(part);
   if (whole !== null && checked(whole) === part) throw new PartError("A thing is not part of itself");
   return world.tx((db) => {

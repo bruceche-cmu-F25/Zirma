@@ -35,7 +35,7 @@ export function fileName(input: string): string {
 }
 
 /** Records a file whose bytes the caller has already put away under `id`. */
-export function addFile(world: World, input: { id?: string; name: string; type: string; kind: FileKind; size: number; sha256: string; pages?: number; readable?: boolean }, now: number = Date.now()): FileInfo {
+export function addFile(world: World, input: { id?: string; name: string; type: string; kind: FileKind; size: number; sha256: string; pages?: number; readable?: boolean }, now: number = world.now()): FileInfo {
   if (!FILE_KINDS.includes(input.kind)) throw new FileError("invalid", "Unknown kind of file");
   const id = input.id ?? newId();
   const meta = input.pages !== undefined || input.readable !== undefined ? JSON.stringify({ pages: input.pages, readable: input.readable }) : null;

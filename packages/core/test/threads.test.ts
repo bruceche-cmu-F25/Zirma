@@ -11,6 +11,12 @@ import {
 
 const TOY = { id: "toy:1", sql: "CREATE TABLE toys (id TEXT PRIMARY KEY NOT NULL) STRICT;" };
 const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, TOY]);
+
+/** A world whose clock the test moves on: `later(ms)` lets that much time pass (core-state-rules.md §3.3). */
+function clocked(): { w: World; later: (ms: number) => void } {
+  let skew = 0;
+  return { w: openWorld(":memory:", [...CORE_MIGRATIONS, TOY], { clock: () => Date.now() + skew }), later: (ms) => { skew += ms; } };
+}
 const toys = (w: World) => w.db.prepare("SELECT id FROM toys ORDER BY id").all().map((row) => row.id);
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -261,7 +267,7 @@ test("an irreversible tool runs only after the user allows that one call", async
 });
 
 test("a run waiting on the user outlasts its lease (the machine slept) and goes on when they answer", async () => {
-  const w = world();
+  const { w, later } = clocked();
   w.db.prepare("INSERT INTO toys (id) VALUES ('kite')").run();
   const { run } = submitRun(w, { requestId: "r1", goal: "throw the kite away", profile: "tasks" });
   const engine: EnginePort = { submit: async (request) => ({ reply: await tool(request, "toy_drop").execute({ name: "kite" }, new AbortController().signal) }) };
@@ -270,13 +276,13 @@ test("a run waiting on the user outlasts its lease (the machine slept) and goes 
   await tick();
   assert.equal(getRun(w, run.id).run.state, "waiting_permission");
   // The lid was closed for an hour: nothing ran, and the lease is long past.
-  w.db.prepare("UPDATE core_runs SET lease_until = ?").run(new Date(Date.now() - 3_600_000).toISOString());
+  later(3_600_000);
   sweepRuns(w);
   const waiting = getRun(w, run.id).run;
   assert.equal(waiting.state, "waiting_permission", "still asking");
   assert.equal(listNotices(w).some((notice) => notice.kind === "run_interrupted"), false);
   assert.deepEqual(heartbeatRun(w, run.id, "home"), { cancelRequested: false }, "its executor still holds it");
-  w.db.prepare("UPDATE core_runs SET lease_until = ?").run(new Date(Date.now() - 3_600_000).toISOString());
+  later(3_600_000);
 
   answerRequest(w, run.id, { requestId: waiting.request!.id, answer: "allow" });
   await done;
@@ -285,13 +291,13 @@ test("a run waiting on the user outlasts its lease (the machine slept) and goes 
 });
 
 test("stopping a waiting run after sleep needs neither an answer nor a heartbeat", async () => {
-  const w = world();
+  const { w, later } = clocked();
   const { run } = submitRun(w, { requestId: "r1", goal: "ask me", profile: "tasks" });
   const done = createRunDrain(w, { submit: async (request) => ({ reply: await tool(request, "ask_user").execute({ question: "?" }, new AbortController().signal) }) },
     { owner: "home", profiles: profiles(w), heartbeatMs: 1e9 }).kick();
   await tick();
   assert.equal(getRun(w, run.id).run.state, "waiting_input");
-  w.db.prepare("UPDATE core_runs SET lease_until = ? WHERE id = ?").run(new Date(Date.now() - 3_600_000).toISOString(), run.id);
+  later(3_600_000);
   requestCancel(w, run.id);
   await done;
   const final = getRun(w, run.id).run;

@@ -91,7 +91,7 @@ export function isReturn(lastActive: number | null, latest: { kind: string; at: 
 export function reportPresence(world: World, input: { clientId: string; kind: PresenceKind; now?: number } & PresenceOptions): PresenceResult {
   if (!CLIENT.test(input.clientId)) throw new Error("Invalid client id");
   if (!PRESENCE_KINDS.includes(input.kind)) throw new Error("Invalid presence kind");
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   const latestOf = (was: Seen) => (was.away ? { kind: "presence.away", at: was.away.at } : was.active ? { kind: "presence.active", at: was.active.at } : null);
   if (input.kind === "active") {
     // "Still here", a moment after the last one: nothing to write down, so not even a transaction.
