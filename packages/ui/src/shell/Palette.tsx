@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
-import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
 import type { FoundConversation } from "@zirma/protocol";
+import { query as moduleQuery, type Read } from "../reads.ts";
+import { useRead } from "../useRead.ts";
 import { findContent, findItems, findSaid, type ContentSources, type FindItem, type FindSources } from "./find.ts";
 import { Icon } from "./icons.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
@@ -35,30 +36,32 @@ const SECTIONS: ReadonlyArray<{ kinds: readonly Kind[]; title: Key }> = [
  * word.) */
 const LONE_LETTER = /^[\x00-\x7f]$/;
 
-/** What the home node finds for the words, asked a moment after typing stops. Nothing while there are no words, or
- * when it could not be asked. */
-function useSearched<T>(query: string, search: (q: string) => Promise<T[]>): T[] {
-  const [found, setFound] = useState<T[]>([]);
-  // The latest search, without being a reason to search again: only new words are.
-  const latest = useRef(search);
-  latest.current = search;
+const NONE: never[] = [];
+
+/** What the home node finds for the words, read a moment after typing stops (reads.ts: an answer for words since
+ * changed never shows, and it is read again when what it follows changes while the palette is open). What was found
+ * for the words before stays until the new words' is in, so the list does not jump at each key. Nothing while there
+ * are no words, for words not searched (`read` gives null), or when it could not be read. */
+function useSearched<T>(query: string, read: (q: string) => Read<T[]> | null): T[] {
+  const [asked, setAsked] = useState("");
   useEffect(() => {
-    const q = query.trim();
-    if (!q) { setFound([]); return; }
-    let live = true;
-    const timer = window.setTimeout(() => {
-      latest.current(q).then((hits) => { if (live) setFound(Array.isArray(hits) ? hits : []); }, () => { if (live) setFound([]); });
-    }, 120);
-    return () => { live = false; window.clearTimeout(timer); };
+    const timer = window.setTimeout(() => setAsked(query.trim()), 120);
+    return () => window.clearTimeout(timer);
   }, [query]);
-  return found;
+  const wanted = asked ? read(asked) : null;
+  const searched = useRead(wanted);
+  const [found, setFound] = useState<T[]>(NONE);
+  const next = !wanted || searched.failed ? NONE : Array.isArray(searched.data) ? searched.data : found;
+  if (next !== found) setFound(next);
+  return query.trim() ? next : NONE;
 }
+
+type NoteHit = { id: string; title: string; line: string };
 
 /** ⌘K, anywhere, like Spotlight: one field in the middle of the window that finds a page, a command, a todo, an
  * event, a letter, a site or a conversation, and opens it; or, at the foot, says the words to Zirma. What is listed
  * is grouped by kind, with the best match on top. The ask bar under the page is for talking to Zirma (`/`). */
 export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
-  const api = useClient();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -66,8 +69,11 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
   useEffect(() => { input.current?.focus(); }, []);
 
   // The words of the notes, and what was said in conversations, are not in the state: they are searched on the home node.
-  const notes = useSearched(query, async (q) => (content.notes ? await api.query<Array<{ id: string; title: string; line: string }>>("note.search", { q, limit: 6 }) : []));
-  const said = useSearched<FoundConversation>(query, async (q) => (LONE_LETTER.test(q) ? [] : (await api.findConversations(q)).conversations));
+  // The notes' follow the notes; what was said, the conversations.
+  const notes = useSearched<NoteHit>(query, (q) => (content.notes ? moduleQuery<NoteHit[]>("note.search", { q, limit: 6 }) : null));
+  const said = useSearched<FoundConversation>(query, (q) => (LONE_LETTER.test(q) ? null : {
+    key: `core said ${q}`, run: async (api) => (await api.findConversations(q)).conversations, follows: (state) => state.conversations,
+  }));
 
   const { top, groups, items } = useMemo(() => {
     const q = query.trim();

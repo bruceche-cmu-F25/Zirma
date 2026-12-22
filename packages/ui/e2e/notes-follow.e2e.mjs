@@ -2,7 +2,8 @@
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/reads.md §6 (R2): the open
  * page follows the notes while it stays open. Another device puts 「[[A]]」 in page B: A, open here, lists B under
  * 「提到这页的」 without being opened again. Its history, open beside it, gains the change another device saved to A,
- * and A's words come in, nothing being unsaved here. In Chinese and English, wide and at a phone's width, nothing
+ * and A's words come in, nothing being unsaved here. 「最近删除」, open, lists a page deleted elsewhere meanwhile, and
+ * one put back from it keeps its row, to open it (R4). In Chinese and English, wide and at a phone's width, nothing
  * overlapping. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -168,5 +169,44 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await page.evaluate(() => window.lostWords), false, "the words saved since never went");
     assert.match(await doc.textContent(), /One\. Two\. Three\./);
     assert.match((await pageNow("Kafka")).text, /One\. Two\. Three\./);
+  });
+}
+
+for (const locale of ["en", "zh"]) {
+  test(`Notes (${locale}): 「最近删除」, open, lists what is deleted elsewhere, and a page put back keeps its row`, async (t) => {
+    const words = locale === "en" ? { row: "Recently deleted", back: "Put back", open: "Open" } : { row: "最近删除", back: "放回", open: "打开" };
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-follow-trash");
+    const root = join(dataDir, "Notes");
+    mkdirSync(root, { recursive: true });
+    const notes = createNotesModule({ defaultRoot: root });
+    const { home, base, op } = await serve({ modules: [notes] });
+    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+    for (const name of ["Kafka", "Logs", "Queues"]) writeFileSync(join(root, `${name}.md`), `${name}.\n`);
+    await notes.sync.run(home.world, {}, new AbortController().signal);
+    await op("note.delete", { id: "Logs" });
+
+    const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: locale === "en" ? "en-US" : "zh-CN" });
+    page.setDefaultTimeout(6000);
+    await page.goto(`${base}/#p=note.list&item=Kafka`);
+    await page.locator(".nt-doc").getByText("Kafka.").waitFor();
+    await page.locator(".nt-deleted-row").click();
+    const card = page.locator(".nt-deleted");
+    const names = () => card.locator(".nt-deleted-name").allTextContents();
+    await card.locator(".nt-deleted-name", { hasText: "Logs" }).waitFor();
+
+    // Deleted elsewhere while the card is open: it comes in, the last deleted first.
+    await op("note.delete", { id: "Queues" });
+    await card.locator(".nt-deleted-name", { hasText: "Queues" }).waitFor();
+    assert.deepEqual(await names(), ["Queues", "Logs"]);
+
+    // Put back from here: no longer in the trash, its row stays where it was, to open it.
+    const logs = card.locator("li", { hasText: "Logs" });
+    await logs.getByRole("button", { name: words.back }).click();
+    await logs.getByRole("button", { name: words.open }).waitFor();
+    await page.waitForTimeout(600);
+    assert.deepEqual(await names(), ["Queues", "Logs"], "read again, the row put back is still there");
+    await logs.getByRole("button", { name: words.open }).click();
+    await page.locator(".nt-doc").getByText("Logs.").waitFor();
   });
 }
