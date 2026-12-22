@@ -210,8 +210,6 @@ test("no code outside notices.ts and away.ts reads or writes the notices' table"
   const root = fileURLToPath(new URL("../../..", import.meta.url));
   const allowed = new Set([
     "packages/core/src/notices.ts", "packages/core/src/away.ts", "packages/core/src/schema.ts", "packages/core/src/locked-migrations.ts",
-    // Until core-state-rules.md step S6, which settles a proposal's notices through settleNotices.
-    "packages/core/src/proposals.ts",
   ]);
   const sources = [...readdirSync(join(root, "packages")).map((one) => join(root, "packages", one, "src")), ...readdirSync(join(root, "modules")).map((one) => join(root, "modules", one, "src"))];
   const files = sources.flatMap(function walk(dir: string): string[] {
