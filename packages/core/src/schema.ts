@@ -3,7 +3,7 @@
  */
 import { PREFERENCE_MIGRATION_SQL } from "./preferences.ts";
 import { AREA_MIGRATION_SQL } from "./areas.ts";
-import { migrateResultDelivery } from "./result-delivery.ts";
+import { migrateResultDelivery } from "./locked-migrations.ts";
 import { dropCharacter } from "./settings.ts";
 import type { Migration } from "./world.ts";
 import { ACTORS, NOTICE_STATES, PROPOSAL_STATES, RUN_STATES } from "@zirma/protocol";
