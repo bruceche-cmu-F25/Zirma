@@ -111,6 +111,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     ...notesOps(context),
     tools: tools.chat,
     guidance: tools.guidance,
+    session: tools.session,
     ...notesJobs(context, tools),
     routes: notesRoutes({
       library: libraryOf, saved,

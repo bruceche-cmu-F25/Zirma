@@ -6,7 +6,7 @@
  * trusting its code. Third parties extend Zirma through MCP and skills instead.
  */
 import {
-  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type ViewContext, type World,
+  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, sessionPermissions, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type ViewContext, type World,
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
   addArea, deleteAreaRow, describeAreas, listAreas, type Area, type ToolAnswer,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
@@ -68,6 +68,14 @@ export interface ModuleJob {
   /** `given`: the job may also read the web addresses written in its own request (the one the home node started it
    * with), and no other. Left out, a job has nothing to do with the web. */
   web?: "given";
+}
+
+/** What a module gives a development session (`ZirmaModule.session`). */
+export interface ModuleSession {
+  /** Only `read` and `local` tools are bound; while the session is in plan mode, the `local` ones do nothing. */
+  tools: readonly ModuleTool[];
+  /** What the session is told about them: when they are meant and when the project is. Read again for each run. */
+  guidance(world: World): string;
 }
 
 /** What a job is told when it is asked whether it is due. */
@@ -198,6 +206,10 @@ export interface ZirmaModule {
    * bound; a job's tools are offered to no other run. Started by the home node when the job says it is due
    * (`ModuleJob.due`), never by the model. */
   jobs?: Readonly<Record<string, ModuleJob>>;
+  /** The few of its tools a development session has too. A session is about its project, so a module gives it
+   * nothing unless it says so here (docs/design/dev-mode.md §4.3): what the user would otherwise have to name a
+   * path for, or carry over by hand. */
+  session?: ModuleSession;
   /** Work of the module's own that goes on while the home node is up (watching its folder, following events).
    * Called once the node is up; returns what stops it. What it needs of the node comes in `host`. */
   start?(host: ModuleHost): () => void;
@@ -571,6 +583,28 @@ export function jobProfiles(world: World, modules: readonly ZirmaModule[]): Reco
 function refusedWords(error: unknown): string {
   if (error instanceof Refused) return error.message;
   throw error;
+}
+
+/** What a tool of a module that writes answers while its session is in plan mode. */
+const PLANNING = "Not done: this session is in plan mode, where nothing is written. Say what you would write and where; the user can change the session's mode.";
+
+/** The modules' tools a development session has (ZirmaModule.session). The mode is read at each call, as it can
+ * change in the middle of a run. */
+export function sessionTools(world: World, modules: readonly ZirmaModule[]): RunTool[] {
+  const planning = (): boolean => {
+    const run = coreContext()?.run;
+    return !run || sessionPermissions(world, getRun(world, run.id).run.conversationId).mode === "plan";
+  };
+  return modules.flatMap((module) => module.session?.tools ?? []).filter((tool) => RUN_LEVELS.includes(tool.level)).map((tool) => {
+    const bound = bindTool(world, tool, RUN_LEVELS);
+    if (tool.level === "read") return bound;
+    return { ...bound, execute: (params, signal, context) => (planning() ? PLANNING : bound.execute(params, signal, context)) };
+  });
+}
+
+/** What a development session is told about those tools, as it is now. */
+export function sessionGuidance(world: World, modules: readonly ZirmaModule[]): string {
+  return modules.map((module) => module.session?.guidance(world)).filter(Boolean).join("\n\n");
 }
 
 function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLevel[]): RunTool {

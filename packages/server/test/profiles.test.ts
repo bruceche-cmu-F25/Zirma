@@ -1,12 +1,12 @@
-/** What a run nobody is there for may use (docs/design/unattended-rules.md §3.3). The lists below are written out by
+/** What a run nobody is there for may use, and what a development session has of the modules (docs/design/unattended-rules.md §3.3). The lists below are written out by
  * hand on purpose, not a snapshot to refresh: a new tool, or a tool renamed, makes this test fail, and whoever adds it
  * to a list sees that an automation will use it, and decides whether it needs the user (`needsUser`). */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { offeredTools } from "@zirma/core";
+import { addProject, offeredTools, startSession, submitRun, trustProject, updateConversation } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
 import { goalsModule } from "@zirma/module-goals";
 import { linksModule } from "@zirma/module-links";
@@ -14,7 +14,7 @@ import { mailModule } from "@zirma/module-mail";
 import { createNotesModule } from "@zirma/module-notes";
 import { todoModule } from "@zirma/module-todo";
 import { openHome } from "../src/home.ts";
-import { ASSISTANT_PROFILE, AUTOMATION_PROFILE, profiles } from "../src/profiles.ts";
+import { ASSISTANT_PROFILE, AUTOMATION_PROFILE, DEVELOPER_PROFILE, profiles } from "../src/profiles.ts";
 
 /** Every built-in module, as the home node runs them (cli.ts), on a throwaway world. */
 function open(t: TestContext) {
@@ -50,6 +50,40 @@ test("the modules' background jobs get exactly these tools, each its own", (t) =
     "note-connect": ["note_connect_write", "note_conversation_read", "note_list", "note_read", "note_search"],
     "note-tidy": ["note_list", "note_material_read", "note_read", "note_search", "note_suggest_move", "note_tidy", "web_fetch"],
   });
+});
+
+test("a development session has the web, asking, and of the modules only finding, reading and writing notes", (t) => {
+  const session = open(t)[DEVELOPER_PROFILE]!;
+  assert.deepEqual(given(session), ["ask_user", "note_add", "note_list", "note_put", "note_read", "note_search", "web_fetch", "web_search"]);
+  assert.match(session.instructions, /never ask the user where a page is/);
+  assert.match(session.instructions, /<note_rules>/, "how a page is shaped");
+  assert.doesNotMatch(session.instructions, /<about_user>|note_remember|note_edit/, "nothing about the user, and no tool it does not have");
+});
+
+test("a note is written from a session in any mode but plan, read at each call; reading works in all", async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), "zirma-session-notes-"));
+  const project = realpathSync(mkdtempSync(join(tmpdir(), "zirma-session-shop-")));
+  const modules = [createNotesModule({ defaultRoot: join(dataDir, "notes") })];
+  const said: string[] = [];
+  const steps: Array<[string, Record<string, unknown>]> = [
+    ["note_add", { title: "Research", text: "What we found." }], ["note_list", {}],
+  ];
+  const home = openHome({ dataDir, modules, engine: { async submit(request) {
+    for (const [name, params] of steps) said.push(String(await request.tools.find((tool) => tool.name === name)!.execute(params, new AbortController().signal)));
+    return { reply: "ok" };
+  } } });
+  t.after(() => { home.close(); rmSync(dataDir, { recursive: true, force: true }); rmSync(project, { recursive: true, force: true }); });
+  const { id: projectId } = trustProject(home.world, addProject(home.world, { path: project, name: "Shop" }).id);
+  const session = startSession(home.world, { projectId, title: "Research", mode: "plan" });
+  const say = async (requestId: string) => { submitRun(home.world, { requestId, goal: "save this as a note", profile: DEVELOPER_PROFILE, conversationId: session.id }); home.kick(); await home.idle(); return said.splice(0); };
+
+  const [planned, listed] = await say("plan");
+  assert.match(planned!, /^Not done: this session is in plan mode/);
+  assert.doesNotMatch(listed!, /Research/);
+  updateConversation(home.world, session.id, { mode: "ask" });
+  const [added, after] = await say("ask");
+  assert.equal(added, "Added the page [[Research]].");
+  assert.match(after!, /\[\[Research\]\]: What we found\./);
 });
 
 test("the tools only the user decides say so, and the everyday assistant still has every one of them", (t) => {

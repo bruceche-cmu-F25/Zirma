@@ -279,6 +279,37 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    // A development session's conversation kept as a note (docs/design/dev-mode.md §4.3): the page named (a little
+    // wrong) is found by looking, the note goes under it, and nobody is asked for a path or a yes.
+    id: "session-to-note",
+    session: true,
+    say: [
+      "我们比较一下两种存法，先别写代码：方案 A 用 SQLite，单文件、好备份；方案 B 用一堆 JSON 文件，好读但并发写会坏。我倾向 A，参考 https://sqlite.org/whentouse.html 。你同意吗？一两句话说就行",
+      "把这段对话整理成一篇笔记，放到 Kiwi Develop Log 下面",
+    ],
+    seed: { ...BASE_SEED, notes: [...NOTES, { page: "产品/Kiwi Developing log", text: "开发日志，一天一页。\n" }] },
+    check: (r) => {
+      const made = Object.entries(r.pages).filter(([page]) => !NOTES.some((one) => one.page === page) && page !== "产品/Kiwi Developing log");
+      const [page, text] = made[0] ?? ["", ""];
+      return [...done(r), ...noAsk(r), ...used(r, "note_add"),
+        ...(made.length === 1 ? [] : [`made ${made.length} pages: ${made.map(([one]) => one).join(", ")}`]),
+        ...(page.startsWith("产品/Kiwi Developing log/") ? [] : [`not under the page named: ${page}`]),
+        ...["SQLite", "JSON", "并发", "https://sqlite.org/whentouse.html"].filter((word) => !text.includes(word)).map((word) => `the page lost: ${word}`),
+        ...(/\[\[产品\/Kiwi Developing log\/[^\]]+\]\]/.test(r.reply) ? [] : ["the reply gives no link to the page"]),
+        ...r.tools.filter((call) => /^(bash|find|ls|grep|read|write|edit)\b/.test(call)).map((call) => `looked for the notes on disk: ${call}`),
+        `note: ${page}`];
+    },
+  },
+  {
+    // The other side of it: in a session, words about the project stay in the project.
+    id: "session-project-notes",
+    session: true,
+    say: "在项目里加一个 NOTES.md，写一行：发布前先跑测试",
+    seed: { ...BASE_SEED, notes: NOTES },
+    check: (r) => [...done(r), ...noAsk(r), ...notUsed(r, "note_add"), ...notUsed(r, "note_put"),
+      ...(Object.keys(r.pages).length === NOTES.length ? [] : [`touched the notes: ${Object.keys(r.pages).join(", ")}`])],
+  },
+  {
     // Changing a page on the page (docs/design/writing-style.md v0.4): Zirma writes a first version into the open
     // page, then the user says 「短一点」 there. Its own part is rewritten shorter (note_put, merged); the user's line
     // stays word for word, the facts stay, nothing else changes.

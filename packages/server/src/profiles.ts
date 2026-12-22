@@ -3,7 +3,7 @@
  * The home node hands these to the run drain; commands.ts says which profile a new run gets.
  */
 import { ASSISTANT_ACTOR, assistantNameOf, coreContext, describePreferences, getSettings, userLocale, type Locale, getConversation, getRun, sessionRoot, type RunProfile, type RunTool, type SessionMode, type World } from "@zirma/core";
-import { askUserTool, assistantTools, jobProfiles, moduleGuidance, runTools, type ZirmaModule } from "@zirma/module-kit";
+import { askUserTool, assistantTools, jobProfiles, moduleGuidance, runTools, sessionGuidance, sessionTools, type ZirmaModule } from "@zirma/module-kit";
 import { isLocalPage, type BrowserPage, type Desk } from "./desk.ts";
 import type { Processes } from "./processes.ts";
 import { recallTools } from "./recall.ts";
@@ -52,11 +52,12 @@ Mac app also has a browser pane; browser_read gives you the page open in it. For
 (a dev server, a watcher) use process_start, not bash; process_list and process_logs show what is running and what
 it printed, process_stop ends one.
 Everything the user asks in this session is about this project: "add my birthday" means to the project's content
-or code, not to a calendar. You have no calendar, todo, mail or other everyday tools here; for those the user has
+or code, not to a calendar. You have no calendar, todo or mail tools here; for those the user has
 Zirma's everyday pages. Look in the project before asking where something is; ask only when the code leaves it open. You can read, search (grep, find)
 and list its files freely, and those of the user's other projects when they are listed below: when a request names
-one of them, go and read it, never ask where it is. Any other file may need the user's yes; if you need a
-folder that is not listed, say its likely path in your question so one answer is enough. Whether you may change files and run
+one of them, go and read it, never ask where it is. For a file or folder anywhere else, just make the call: Zirma
+itself asks the user when a yes is needed. Never use ask_user for permission to look, read or write, nor for a path
+you can find by looking. Whether you may change files and run
 commands depends on the session's mode, given below. Answer from the code you read, cite files as path:line, and
 say so when you have not checked something. If a wrong guess would matter, ask with ask_user. Never claim a change
 you did not make with a tool. Reply in the language of the request, as long as the answer needs and no longer.`;
@@ -257,13 +258,14 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
       get tools() { return [...runTools(world, modules), ...assistantTools(world, modules), ...recall, ...online()]; },
     },
     [DEVELOPER_PROFILE]: {
-      // A session is about its project's code, kept apart from the everyday: none of the modules' tools (todos,
-      // calendar, mail…) or their guidance, no proposals or automations, no page to open. Only asking the user and
-      // the web (docs/design/web.md §3.3).
-      get instructions() { return named(world, [DEVELOPER, user()].filter(Boolean).join("\n\n")); },
+      // A session is about its project's code, kept apart from the everyday: no todos, calendar or mail, none of the
+      // modules' everyday guidance, no proposals or automations, no page to open. It has asking the user, the web
+      // (docs/design/web.md §3.3), and the few tools a module gives a session (the notes: dev-mode.md §4.3).
+      get instructions() { return named(world, [DEVELOPER, sessionGuidance(world, modules), user()].filter(Boolean).join("\n\n")); },
       get tools() {
         return [
           askUserTool(),
+          ...sessionTools(world, modules),
           ...online(),
           ...(terminals ? [terminalTool(world, terminals)] : []),
           ...(desk ? [browserTool(world, desk, readable)] : []),
