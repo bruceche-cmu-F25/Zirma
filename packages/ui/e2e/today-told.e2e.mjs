@@ -4,7 +4,7 @@
  * (docs/design/today-and-inbox.md 3.1d): a reminder lights the event's own row, whose hour reads as the minutes
  * left; a welcome back is the greeting line; a result is under 「刚办完」. On another page the card still comes up.
  * The page has light lines only: one after each group's name, one between its two columns; and one light sheet, under
- * its first block, with the day as a strip of hours in its right half on a wide page. In Chinese and English,
+ * its first block, with the day as a strip of hours below it on a wide page. In Chinese and English,
  * wide and on a phone; no words overlap. No home node: the page is handed a state with the notices in it. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -16,8 +16,8 @@ const now = new Date(); now.setHours(10, 30, 0, 0);
 const at = (hour, minute = 0) => { const d = new Date(now); d.setHours(hour, minute, 0, 0); return d.toISOString(); };
 const DAY = now.toLocaleDateString("en-CA");
 const WORDS = {
-  zh: { lunch: "和 Leo 午饭", review: "设计评审", todo: "交报销", done: "比较三家宽带", left: "10 分钟", back: /^欢迎回来。你离开了 3 小时：/, finished: /刚办完/ },
-  en: { lunch: "Lunch with Leo", review: "Design review", todo: "File expenses", done: "Broadband compared", left: "10 min", back: /^Welcome back\. /, finished: /just finished/ },
+  zh: { lunch: "和 Leo 午饭", review: "设计评审", todo: "交报销", done: "比较三家宽带", left: "10 分钟", back: /^欢迎回来。你离开了 3 小时：/, finished: "刚办完" },
+  en: { lunch: "Lunch with Leo", review: "Design review", todo: "File expenses", done: "Broadband compared", left: "10 min", back: /^Welcome back\. /, finished: "Just finished" },
 };
 
 function stateFor(locale) {
@@ -89,11 +89,11 @@ for (const locale of ["zh", "en"]) for (const [width, height, phone] of [[1280, 
     assert.equal(await lunch.locator(".today-when").textContent(), w.left);
     assert.match(await lunch.locator(".today-text span").textContent(), /^10:40 · Gates 4401$/);
     assert.equal(await today.locator(".today-group[data-g=day] .today-row").filter({ hasText: w.review }).locator(".today-when").textContent(), "14:00", "an hour further off stays an hour");
-    // The welcome back is the greeting line; what it counts is under 「刚办完」, opened, lit.
+    // The welcome back is the greeting line; what it counts is under 「刚办完」, lit.
     assert.match(await today.locator(".today-hi").textContent(), w.back);
-    const done = today.locator(".today-group[data-g=zirma] .today-more .today-row").filter({ hasText: w.done });
+    const done = today.locator(".today-group[data-g=zirma] .today-row").filter({ hasText: w.done });
     await done.and(today.locator("[data-new]")).waitFor();
-    assert.equal(await today.locator(".today-count").filter({ hasText: w.finished }).getAttribute("aria-expanded"), "true");
+    assert.equal(await today.locator(".today-group[data-g=zirma] .today-name small").textContent(), w.finished);
     await settle(today);
     assert.equal(await today.locator(".says .speech").count(), 0, "nothing comes up over Today");
     assert.deepEqual([...acknowledged].sort(), ["n-back", "n-done", "n-remind"], "said on the page is told");
@@ -105,15 +105,15 @@ for (const locale of ["zh", "en"]) for (const [width, height, phone] of [[1280, 
     }));
     assert.ok(lines.names.length >= 2 && lines.names.every((line) => line === "1px true"), `a line after every name: ${lines.names}`);
     assert.equal(lines.between, phone ? "0px" : "1px");
-    // The first block's sheet: on a wide page the day as a strip is in its right half, with now on it and the two
+    // The first block's sheet: on a wide page the day as a strip is below it, with now on it and the two
     // events; a phone has the sentence alone.
-    const strip = today.locator(".today-head .today-strip");
+    const strip = today.locator(".today-strip");
     assert.equal(await strip.isVisible(), !phone);
     if (!phone) {
       assert.equal(await strip.locator(".today-strip-block").count(), 2);
       assert.equal(await strip.locator(".today-strip-now").count(), 1);
-      const [sheet, bar, sentence] = [await today.locator(".today-head").boundingBox(), await strip.locator(".today-strip-bar").boundingBox(), await today.locator(".today-next").boundingBox()];
-      assert.ok(bar.x >= sentence.x + sentence.width && bar.x + bar.width <= sheet.x + sheet.width, `the strip is beside the sentence, inside the sheet: ${JSON.stringify({ bar, sentence, sheet })}`);
+      const [sheet, bar] = [await today.locator(".today-head").boundingBox(), await strip.locator(".today-strip-bar").boundingBox()];
+      assert.ok(bar.y >= sheet.y + sheet.height && bar.x >= sheet.x && bar.x + bar.width <= sheet.x + sheet.width, `the strip is below the sheet, no wider than it: ${JSON.stringify({ bar, sheet })}`);
     }
     if (process.env.SHOTS) await today.screenshot({ path: join(process.env.SHOTS, `today-told-${locale}-${width}.png`) });
     await today.close();

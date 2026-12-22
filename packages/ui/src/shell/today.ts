@@ -101,7 +101,7 @@ export interface TodayModel {
   study: Array<{ clip: Clip; topic: string; k: string | null }>;
   /** What a result in sections said to start with, when one came today (a morning brief, or any automation the user
    * set to sections): its lead, the automation's name, and where it is read whole. The newest one, if several. */
-  advice?: { text: string; name: string; k: string; automationId: string; inbox?: string };
+  advice?: { text: string; name: string; k: string; at: string; automationId: string; inbox?: string };
 }
 
 const TOP = 3, MAIL_ROWS = 4, DONE_ROWS = 6, STUDY_ROWS = 2, OVERDUE_ROWS = 3;
@@ -195,15 +195,6 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
 
   // Finished and not looked at: a result the user asked to be told about, and any reply still unread.
   const results = inboxItems(state).filter((item) => item.kind === "result" && item.notice?.kind !== "outbound");
-  const done: TodayDone[] = [
-    ...results.map((item): TodayDone => ({ key: item.id, title: item.edition?.name ?? item.title, sub: item.summary, at: item.at, inbox: item.id,
-      ...(item.conversationId ? { conversationId: item.conversationId } : {}),
-      session: !!state.conversations.find((conversation) => conversation.id === item.conversationId)?.projectId })),
-    ...state.conversations.filter((conversation) => conversation.unreadReplyId && !results.some((item) => item.conversationId === conversation.id))
-      .map((conversation): TodayDone => ({ key: `c:${conversation.id}`, title: conversation.title, sub: conversation.lastGoal && conversation.lastGoal !== conversation.title ? conversation.lastGoal : "",
-        at: conversation.updatedAt, conversationId: conversation.id, session: !!conversation.projectId })),
-  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, DONE_ROWS);
-
   // Today's newest result in sections, by its lead: the model's judgement of where to start, said once at the top.
   const advice = (state.automations ?? [])
     .filter((automation) => automation.layout === "sections" && automation.lastRun?.state === "completed" && automation.lastRun.reply
@@ -213,8 +204,18 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
       const read = readSections(automation.lastRun!.reply!);
       const text = read.sections.length ? read.lead.map((row) => row.text).join(" ").trim() : "";
       const item = results.find((result) => result.runId === automation.lastRun!.id);
-      return text ? { text, name: automationTitle(automation), k: automation.k ?? "zirma", automationId: automation.id, ...(item ? { inbox: item.id } : {}) } : null;
+      return text ? { text, name: automationTitle(automation), k: automation.k ?? "zirma", at: localTime(automation.lastRun!.at), automationId: automation.id, ...(item ? { inbox: item.id } : {}) } : null;
     }).find(Boolean) ?? undefined;
+
+  // The one at the top is not also among what has just finished.
+  const done: TodayDone[] = [
+    ...results.filter((item) => !advice?.inbox || item.id !== advice.inbox).map((item): TodayDone => ({ key: item.id, title: item.edition?.name ?? item.title, sub: item.summary, at: item.at, inbox: item.id,
+      ...(item.conversationId ? { conversationId: item.conversationId } : {}),
+      session: !!state.conversations.find((conversation) => conversation.id === item.conversationId)?.projectId })),
+    ...state.conversations.filter((conversation) => conversation.unreadReplyId && !results.some((item) => item.conversationId === conversation.id))
+      .map((conversation): TodayDone => ({ key: `c:${conversation.id}`, title: conversation.title, sub: conversation.lastGoal && conversation.lastGoal !== conversation.title ? conversation.lastGoal : "",
+        at: conversation.updatedAt, conversationId: conversation.id, session: !!conversation.projectId })),
+  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, DONE_ROWS);
 
   return {
     now, date, part, ...(advice ? { advice } : {}),
@@ -244,15 +245,23 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
 
 export type TodayFocus =
   | { kind: "event"; event: TodayEvent; imminent: boolean }
+  /** The next thing is a todo due at an hour. */
+  | { kind: "todo"; todo: Todo; at: string }
   | { kind: "decision"; item: InboxItem }
   | { kind: "summary" };
+
+/** What is still to come today and has an hour, in order: a todo that is also an event is that event. */
+const comingUp = (model: TodayModel) => model.rows.filter((row) => !row.past && !(row.kind === "event" ? row.now : eventOf(model, row.todo, row.at)));
 
 /** A decision can be handled now. The calendar takes the lead when its event is underway or starts within 15 minutes. */
 export function todayFocus(model: TodayModel): TodayFocus {
   const event = model.current ?? model.next;
   const imminent = !!event && event.startMs - model.now <= 15 * 60_000;
   const decision = model.waiting.top[0];
-  if (decision && !imminent) return { kind: "decision", item: decision };
+  if (event && imminent) return { kind: "event", event, imminent };
+  if (decision) return { kind: "decision", item: decision };
+  const first = comingUp(model)[0];
+  if (first?.kind === "todo") return { kind: "todo", todo: first.todo, at: first.at };
   return event ? { kind: "event", event, imminent } : { kind: "summary" };
 }
 
@@ -301,11 +310,12 @@ const GUESSES = 3, SLOT = 30, GUESS_FROM = 9 * 60, GUESS_TO = 21 * 60;
 const hourText = (minute: number) => `${pad2(Math.floor(minute / 60))}:${pad2(minute % 60)}`;
 const named = (title: string) => title.trim().toLowerCase();
 
+/** A todo and an event of the same name at the same hour (an event said in the line under a page has its todo): the
+ * event still to come is the same thing as that todo, drawn once. */
+const eventOf = (day: Pick<TodayDay, "rows">, todo: Todo, at: string) =>
+  day.rows.find((other) => other.kind === "event" && !other.past && other.at === at && named(other.event.title) === named(todo.title));
+
 export function todayLine(model: TodayModel): TodayLine {
-  /** A todo and an event of the same name at the same hour (an event said in the line under a page has its todo): the
-   * event still to come is drawn as that todo, one row, with the event's way in. */
-  const eventOf = (day: Pick<TodayDay, "rows">, todo: Todo, at: string) =>
-    day.rows.find((other) => other.kind === "event" && !other.past && other.at === at && named(other.event.title) === named(todo.title));
   const rowsOf = (day: Pick<TodayDay, "date" | "allDay" | "rows" | "loose">) => ({
     allDay: day.allDay.map((event): LineRow => ({ key: `${day.date}:e:${event.account}:${event.id}`, kind: "event", event, past: false, now: false,
       ...(event.endDate > day.date ? { through: event.endDate } : {}) })),
@@ -376,47 +386,84 @@ export function todayLine(model: TodayModel): TodayLine {
   };
 }
 
-/** Today as a strip of hours (the first block's right half on a wide page, today-and-inbox.md 3.1d): what has an
- * hour, where now is, and how much is still free. In minutes of the day. */
+/** A day as a strip of hours, in the first block (today-and-inbox.md 3.1d): what has an hour, and where now is. Today;
+ * tomorrow once the evening has turned to it. In minutes of the day. */
 export interface DayStrip {
+  /** The strip is tomorrow's: there is no now on it. */
+  tomorrow: boolean;
   /** The hours the strip runs over: 08:00 to 22:00, wider when something or now lies outside them. */
   from: number;
   to: number;
-  now: number;
-  /** Events with an hour today. `past`: over. `now`: going on. */
+  now: number | null;
+  /** Events with an hour that day. `past`: over. `now`: going on. */
   blocks: Array<{ key: string; a: number; b: number; k: string | null; title: string; at: string; past: boolean; now: boolean }>;
-  /** Todos due at an hour today. */
+  /** Todos due at an hour that day; one that is also an event is that event's block. */
   marks: Array<{ key: string; minute: number; k: string | null; title: string; at: string; past: boolean }>;
-  /** How many of these are still to come, the one going on included. */
-  left: number;
-  /** Minutes from now to the strip's end that no event takes. */
-  free: number;
+  /** Something is still to come after what the sentence at the top names (its row is under the strip). */
+  more: boolean;
 }
 
 const STRIP_FROM = 8 * 60, STRIP_TO = 22 * 60, DAY_END = 24 * 60;
 
-/** The strip, or nothing when there is nothing with an hour to draw on it, or the evening has turned to tomorrow. */
+/** The strip. A day with nothing on it is an empty one, as long as the calendar can say so; without one, nothing. */
 export function dayStrip(model: TodayModel): DayStrip | null {
-  if (model.turned || !model.rows.length) return null;
-  const now = minuteOf(model.now);
-  const blocks = model.rows.flatMap((row) => {
+  const day: TodayDay = model.turned ? model.ahead : model;
+  if (!day.rows.length && model.calendar !== "ok") return null;
+  const now = model.turned ? null : minuteOf(model.now);
+  const rows = day.rows.filter((row) => row.kind === "event" || !eventOf(day, row.todo, row.at));
+  const blocks = rows.flatMap((row) => {
     if (row.kind !== "event") return [];
-    // An event that runs past midnight is drawn to the end of today.
-    const b = localDate(row.endMs) > model.date ? DAY_END : Math.max(row.minute + 15, minuteOf(row.endMs));
+    // An event that runs past midnight is drawn to the end of its day.
+    const b = localDate(row.endMs) > day.date ? DAY_END : Math.max(row.minute + 15, minuteOf(row.endMs));
     return [{ key: `${row.event.account}:${row.event.id}`, a: row.minute, b: Math.min(DAY_END, b), k: row.event.k ?? null, title: row.event.title, at: row.at, past: row.past, now: row.now }];
   });
-  const marks = model.rows.flatMap((row) => (row.kind === "todo" ? [{ key: row.todo.id, minute: row.minute, k: row.k, title: row.todo.title, at: row.at, past: row.past }] : []));
-  const starts = [now, ...blocks.map((block) => block.a), ...marks.map((mark) => mark.minute)];
-  const ends = [Math.min(DAY_END, now + 60), ...blocks.map((block) => block.b), ...marks.map((mark) => mark.minute + 30)];
-  const from = Math.min(STRIP_FROM, Math.floor(Math.min(...starts) / 60) * 60);
-  const to = Math.min(DAY_END, Math.max(STRIP_TO, Math.ceil(Math.max(...ends) / 60) * 60));
-  // What the events still take of the time from now on, counted once where two overlap.
-  let taken = 0, cursor = now;
-  for (const block of [...blocks].sort((p, q) => p.a - q.a)) {
-    const a = Math.max(block.a, cursor), b = Math.min(block.b, to);
-    if (b > a) { taken += b - a; cursor = b; }
+  const marks = rows.flatMap((row) => (row.kind === "todo" ? [{ key: row.todo.id, minute: row.minute, k: row.k, title: row.todo.title, at: row.at, past: row.past }] : []));
+  const starts = [...(now === null ? [] : [now]), ...blocks.map((block) => block.a), ...marks.map((mark) => mark.minute)];
+  const ends = [...(now === null ? [] : [Math.min(DAY_END, now + 60)]), ...blocks.map((block) => block.b), ...marks.map((mark) => mark.minute + 30)];
+  // The sentence names the event going on, or one of what is to come, unless something waiting on the user has its
+  // place.
+  const focus = todayFocus(model), coming = model.turned ? rows : comingUp(model);
+  const said = focus.kind === "event" ? coming.findIndex((row) => row.kind === "event" && row.event.id === focus.event.event.id) : focus.kind === "todo" ? 0 : -1;
+  return {
+    tomorrow: model.turned, now, blocks, marks,
+    from: Math.min(STRIP_FROM, Math.floor(Math.min(...starts) / 60) * 60),
+    to: Math.min(DAY_END, Math.max(STRIP_TO, Math.ceil(Math.max(...ends) / 60) * 60)),
+    more: coming.length > said + 1,
+  };
+}
+
+/** How wide words are drawn, roughly: a Chinese character is two, a letter one. */
+export const widthOf = (text: string) => [...text].reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) > 0x2e7f ? 2 : 1), 0);
+
+/** What a thing was asked for, in a few words, to name it inside a sentence: its first line, cut at `width`. */
+export function shortly(text: string, width = 28): string {
+  const line = text.trim().split("\n")[0].trim();
+  let used = 0, kept = "";
+  for (const char of line) {
+    used += widthOf(char);
+    if (used > width) return `${kept.trimEnd()}…`;
+    kept += char;
   }
-  return { from, to, now, blocks, marks, left: model.rows.filter((row) => !row.past).length, free: Math.max(0, to - now - taken) };
+  return kept;
+}
+
+/** Past this an ask is a paragraph, not a headline. */
+const ASK_WIDTH = 170;
+
+/** A task's question, in two: what it asks (its last sentences that end in a question mark) and why (what comes before
+ * and after). A question in one sentence is all ask. No ask that can stand as a headline: null. */
+export function askOf(question: string): { ask: string; why: string } | null {
+  // A full stop ends a sentence only before a space: file names and addresses have them inside.
+  const sentences = (question.trim().match(/[\s\S]*?(?:[。！？!?]+[」』”"’)）]*|\.(?=\s)|\n+|$)/g) ?? []).filter((part) => part.trim());
+  const asks = (sentence: string | undefined) => !!sentence && /[？?][」』”"’)）]*\s*$/.test(sentence);
+  let end = sentences.length;
+  while (end > 0 && !asks(sentences[end - 1])) end--;
+  let start = end;
+  while (start > 0 && asks(sentences[start - 1])) start--;
+  const whole = sentences.length === 1;
+  const ask = (whole ? question : sentences.slice(start, end).join("")).trim();
+  if (!ask || widthOf(ask) > ASK_WIDTH) return null;
+  return { ask, why: whole ? "" : [...sentences.slice(0, start), ...sentences.slice(end)].join("").trim() };
 }
 
 /** "1 小时 50 分", "25 分钟": how long until something, in whole minutes. */
