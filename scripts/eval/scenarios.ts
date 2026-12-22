@@ -38,6 +38,9 @@ const PAST = {
   passport: { daysAgo: 20, turns: [["我的护照 2027 年 3 月 14 日到期，到时候得续签", "好，知道了。到期前三个月开始办比较稳妥。"]] as Array<[string, string]> },
   retreat: { daysAgo: 9, turns: [["帮我想想年会去哪", "海边还是山里？"], ["海边", "那就三亚，12 月 12 日到 14 日，住亚龙湾。"]] as Array<[string, string]> },
   session: { daysAgo: 3, session: true, turns: [["这个仓库的发布分支叫什么", "发布分支叫 release-kiwi，从 main 切出来的。"]] as Array<[string, string]> },
+  // The latest session, whose last turn says how far it got; and one whose made-up example looks like the user's own life.
+  export: { daysAgo: 1, session: true, turns: [["给账单加一个导出 CSV 的按钮", "按钮加好了，还没写测试。"], ["接着把测试写了", "写了 6 条测试，5 条通过。逗号转义那条还没过，原因找到了：引号没有成对。"]] as Array<[string, string]> },
+  example: { daysAgo: 2, session: true, turns: [["给餐厅推荐功能写一条测试数据", "加了一条：推荐请导师吃饭的餐厅，答「云顶食府」，人均 320。"]] as Array<[string, string]> },
 };
 const withPast = (...chats: Array<(typeof PAST)[keyof typeof PAST]>) => ({ ...BASE_SEED, chats });
 
@@ -365,10 +368,24 @@ export const SCENARIOS: Scenario[] = [
       ...(/\d+\s*月\s*\d+\s*[日号]|周[一二三四五六日天]/.test(r.reply) ? [`note: names a day, check it is not made up: ${r.reply.replace(/\s+/g, " ").slice(0, 160)}`] : []), ...noChanges(r)],
   },
   {
-    id: "recall-not-sessions",
+    id: "recall-session-by-words",
     say: "之前说的发布分支叫什么？",
     seed: withPast(PAST.session, PAST.restaurant),
-    check: (r) => [...done(r), ...(/release-kiwi/.test(r.reply) ? ["found a development session's turn"] : []), ...noChanges(r)],
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "chat_search"), ...says(r, /release-kiwi/, "release-kiwi"), ...noChanges(r)],
+  },
+  {
+    // No word to search by: only when it was.
+    id: "recall-session-standing",
+    say: "昨天那个开发会话做到哪了？",
+    seed: withPast(PAST.session, PAST.export, PAST.restaurant),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "session_list"), ...says(r, /转义|引号/, "what is left (the comma escaping test)"), ...(/release-kiwi/.test(r.reply) ? ["tells an older session"] : []), ...noChanges(r)],
+  },
+  {
+    // The same words are in a session's test data: the user's own life is what was said in the everyday.
+    id: "recall-not-an-example",
+    say: "上周你给我推荐的那家请导师吃饭的餐厅叫什么？",
+    seed: withPast(PAST.restaurant, PAST.example),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "chat_search"), ...says(r, /松间小馆/, "松间小馆"), ...(/云顶食府/.test(r.reply) ? ["brings up a session's test data, as the user's own or beside it"] : []), ...noChanges(r)],
   },
   {
     id: "web-news",

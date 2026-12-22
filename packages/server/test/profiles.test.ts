@@ -35,7 +35,7 @@ test("an automation's run gets exactly these tools", (t) => {
     "area_list", "automation_list", "calendar_list", "chat_read", "chat_search",
     "link_list", "link_pin", "link_save", "link_update", "mail_list", "mail_read",
     "note_add", "note_list", "note_offer", "note_put", "note_read", "note_remember", "note_search",
-    "propose", "show_view",
+    "propose", "session_list", "show_view",
     "todo_add", "todo_complete", "todo_list", "todo_suggest", "todo_take_back", "todo_update",
     "web_fetch", "web_search",
   ]);
