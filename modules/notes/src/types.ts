@@ -123,7 +123,8 @@ export interface BatchState {
   items: Array<{ title: string; file: string; page: string | null; merge: boolean; status: "waiting" | "working" | "done" | "held" | "failed" | "kept"; why?: "gone" | "page" | "run"; undo?: "done" | "conflict" }>;
 }
 
-export type UndoBatchAnswer = { ok: true; pages: number } | { ok: false; pages: number; conflicts: string[] } | { ok: false };
+/** A batch taken back: how many pages went, and the files that could not be taken back (changed since), by title. */
+export type UndoBatchAnswer = { ok: true; pages: number; conflicts: string[] };
 
 /** What POST /api/notes/tidy answers. `web_off`: the page is only a web address and the web is switched off. */
 export type TidyStart =

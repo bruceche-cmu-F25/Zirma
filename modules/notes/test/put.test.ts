@@ -128,5 +128,5 @@ test("a conversation put in a note from the Chats page goes at the end as the us
   const [last] = listHistory(world, "Kafka");
   assert.equal(last.actor, "user");
   assert.equal(last.summary, "chat.put");
-  assert.deepEqual(append({ id: "Missing", text: line }), { ok: false, reason: "not_found" });
+  assert.throws(() => append({ id: "Missing", text: line }), { name: "Refused", code: "missing" });
 });

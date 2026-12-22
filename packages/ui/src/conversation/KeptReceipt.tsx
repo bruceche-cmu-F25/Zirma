@@ -47,7 +47,8 @@ export function KeptReceipt({ memory }: { memory: MemoryReceipt }) {
     setBusy(true);
     setFailed(false);
     run()
-      .then((response) => { if ((response as { result?: { ok?: boolean } }).result?.ok === false) setFailed(true); })
+      // Refused (thrown), or a yes to a suggestion that no longer fit and was put away: not done.
+      .then((response) => { if ((response as { result?: { stale?: true } }).result?.stale) setFailed(true); })
       .catch(() => setFailed(true))
       .finally(() => { setBusy(false); refreshMemory(api); });
   };

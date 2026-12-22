@@ -1,7 +1,7 @@
 /** Each page's history: Zirma's record of who changed what (notes.md 4.4), the one table of the notes the files cannot
  * give back. A change is written down with the write that made it, can be taken back and put back again while the
  * lines it touched are still as it left them (notes-two-layers.md 4.6), and its texts are let go after a while. */
-import { ASSISTANT_ACTOR, type AssistantActor, newId, recordDomainEvent, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, type AssistantActor, newId, recordDomainEvent, Refused, type World } from "@zirma/module-kit";
 import { fingerprint, inZirma, type Library, LibraryError } from "./library.ts";
 import type { DeletedPage, HistoryEntry } from "./types.ts";
 import { pageWrites } from "./writes.ts";
@@ -100,10 +100,17 @@ export function swapBack(current: string, from: string, to: string): string | nu
   return current.slice(0, at) + fromPart + current.slice(at + toPart.length);
 }
 
-export type UndoAnswer = { ok: true } | { ok: false; reason: "changed" | "gone" | "exists" | "not_undoable" };
+export type UndoAnswer = { ok: true };
+
+/** Why a change cannot be taken back (or put back again): it is not one that can, the page is gone, the lines it
+ * touched have changed since, or another page has the name it would take back (refusals.md §3.1). */
+const notUndoable = () => new Refused("state", "This change cannot be taken back");
+const pageGone = () => new Refused("missing", "The page is gone");
+const changedSince = () => new Refused("changed", "The page changed there since; this change no longer fits");
+const nameTaken = () => new Refused("exists", "Another page has that name");
 
 /** Takes one change back, or puts it back again (`redo`). Only the lines it changed are touched, and only while they
- * are still as it left them (notes-two-layers.md 4.6). */
+ * are still as it left them (notes-two-layers.md 4.6); otherwise it is refused, and nothing is written. */
 export function flipHistory(world: World, library: Library, entryId: string, redo = false): UndoAnswer {
   const row = world.db.prepare("SELECT * FROM note_history WHERE id = ?").get(entryId);
   if (!row) throw new LibraryError("not_found", "No such change");
@@ -118,11 +125,11 @@ export function flipHistory(world: World, library: Library, entryId: string, red
   try {
     switch (row.kind) {
       case "edit": case "links": {
-        if (before === null || after === null) return { ok: false, reason: "not_undoable" };
+        if (before === null || after === null) throw notUndoable();
         const read = library.read(page);
-        if (!read) return { ok: false, reason: "gone" };
+        if (!read) throw pageGone();
         const next = redo ? swapBack(read.text, after, before) : swapBack(read.text, before, after);
-        if (next === null) return { ok: false, reason: "changed" };
+        if (next === null) throw changedSince();
         // The file is written with the rest of it, or not at all (writes.ts): another app's write in the same moment
         // stays and the change is said not to fit, instead of going in unrecorded.
         const written = world.tx(() => {
@@ -149,13 +156,14 @@ export function flipHistory(world: World, library: Library, entryId: string, red
           mark();
           return fp;
         });
-        return written === null ? { ok: false, reason: "changed" } : { ok: true };
+        if (written === null) throw changedSince();
+        return { ok: true };
       }
       case "create": {
         if (!redo) {
           const read = library.read(page);
-          if (!read) return { ok: false, reason: "gone" };
-          if (after !== null && read.text !== after) return { ok: false, reason: "changed" };
+          if (!read) throw pageGone();
+          if (after !== null && read.text !== after) throw changedSince();
           world.tx(() => {
             const place = pageWrites(world, library).trash(page);
             world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify({ ...extra, place }), entryId);
@@ -164,7 +172,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
             mark();
           });
         } else {
-          if (!extra.place) return { ok: false, reason: "gone" };
+          if (!extra.place) throw pageGone();
           world.tx(() => {
             pageWrites(world, library).restore(page, extra.place);
             indexLibrary(world, library);
@@ -199,11 +207,11 @@ export function flipHistory(world: World, library: Library, entryId: string, red
         // Taking a page of Zirma's back to Zirma: the file goes back to its place and its words to Zirma's, while
         // the user's copy is still exactly as it was taken. Doing it again takes it once more.
         const [here, there, now, back] = redo ? [extra.from, extra.to, before, after] : [extra.to, extra.from, after, before];
-        if (now === null || back === null) return { ok: false, reason: "not_undoable" };
+        if (now === null || back === null) throw notUndoable();
         const read = library.read(here);
-        if (!read) return { ok: false, reason: "gone" };
-        if (read.text !== now) return { ok: false, reason: "changed" };
-        if (library.read(there)) return { ok: false, reason: "exists" };
+        if (!read) throw pageGone();
+        if (read.text !== now) throw changedSince();
+        if (library.read(there)) throw nameTaken();
         world.tx(() => {
           const writes = pageWrites(world, library);
           writes.create(there, back);
@@ -218,10 +226,10 @@ export function flipHistory(world: World, library: Library, entryId: string, red
       }
     }
   } catch (error) {
-    if (error instanceof LibraryError) return { ok: false, reason: error.code === "exists" ? "exists" : error.code === "not_found" ? "gone" : "changed" };
+    if (error instanceof LibraryError) throw error.code === "exists" ? nameTaken() : error.code === "not_found" ? pageGone() : changedSince();
     throw error;
   }
-  return { ok: false, reason: "not_undoable" };
+  throw notUndoable();
 }
 
 /** When something went to the trash, from the name `trash` gave its folder there (`.trash/2026-12-05T10-11-12-123Z …`). */

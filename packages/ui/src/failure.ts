@@ -52,6 +52,14 @@ function whyOf(code: string | undefined): Key | undefined {
   return rest !== undefined && isRefusalCode(rest) ? WHY[rest] : undefined;
 }
 
+/** The reason the home node refused something (protocol `RefusalCode`), for a page that says it in its own words
+ * (the notes' "this changed since"). Anything else that was thrown (not reached, broken) is thrown on, for the
+ * bottom line to say. */
+export function refusedCode(error: unknown): string {
+  if (failureKind(error) === "refused" && error instanceof ApiError) return error.code ?? "";
+  throw error;
+}
+
 /** Refusals that may go the other way a moment later, so trying again makes sense. */
 const PASSING = new Set(["busy", "conflict"]);
 

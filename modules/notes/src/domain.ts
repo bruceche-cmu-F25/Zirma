@@ -4,7 +4,7 @@
  * page-index.ts, searching it search.ts, each page's history history.ts, the to-dos the todo list mirrors tasks.ts. */
 import { randomBytes } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
-import { type AssistantActor, localDate, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { type AssistantActor, localDate, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
 import { linkPage, parsePage, setProperty } from "./markdown/index.ts";
 import { inZirma, type Library, LibraryError, parentOf, safeName } from "./library.ts";
 import { pageWrites } from "./writes.ts";
@@ -261,13 +261,14 @@ export function trashPage(world: World, library: Library, id: string, options?: 
 /** A page made here a moment ago and left as it was made (no words, no other change, no pages under it) is not
  * kept: opening "new page" or following a link to a page that is not there should not leave empty files behind.
  * Removed outright, not to the trash: there is nothing in it. Anything else about it keeps it. */
-export function discardPage(world: World, library: Library, id: string): { ok: true } | { ok: false; reason: "changed" | "gone" } {
-  if (inZirma(id)) return { ok: false, reason: "changed" };
+export function discardPage(world: World, library: Library, id: string): { ok: true } {
+  const kept = () => new Refused("changed", "The page is no longer as it was made; it is kept");
+  if (inZirma(id)) throw kept();
   const rows = world.db.prepare("SELECT * FROM note_history WHERE page = ?").all(id);
   const read = library.read(id);
-  if (!read) return { ok: false, reason: "gone" };
+  if (!read) throw new Refused("missing", "The page is gone");
   const made = rows.length === 1 && rows[0].kind === "create" && rows[0].undone === 0 ? rows[0] : null;
-  if (!made || made.after !== read.text || library.list().some((page) => page.parent === id)) return { ok: false, reason: "changed" };
+  if (!made || made.after !== read.text || library.list().some((page) => page.parent === id)) throw kept();
   world.tx(() => {
     pageWrites(world, library).remove(id);
     world.db.prepare("DELETE FROM note_history WHERE page = ?").run(id);

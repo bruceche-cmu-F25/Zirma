@@ -1,12 +1,13 @@
 /** The notes' ops and queries: what a device asks the notes to do (each kept in the event log with its input) and
  * to read (nothing kept). Saving a page's text is neither: autosave would copy the user's notes into the event log,
- * so it is `savePage`, which the home node serves at POST /api/notes/save (routes.ts). When a library rule refuses
- * an op, its answer says why (`refusing`). */
+ * so it is `savePage`, which the home node serves at POST /api/notes/save (routes.ts). An op or query that cannot be
+ * done throws `Refused` (refusals.md §3.1); a library rule's no is turned into one for all of them at once
+ * (`refusing`, at the end). */
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { defineOp, defineQuery, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
-import { applyEdit, applyProposedEdits, createPage, discardPage, movePage, orderPages, setIcon, setLibrary, trashPage } from "./domain.ts";
+import { defineOp, defineQuery, type ModuleOp, type ModuleQuery, Refused, type RefusalCode, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { applyEdit, applyProposedEdits, createPage, discardPage, movePage, orderPages, type SaveAnswer, setIcon, setLibrary, trashPage } from "./domain.ts";
 import { pageDetail } from "./page-index.ts";
 import { searchPages } from "./search.ts";
 import { appliedEntries, deletedPages, flipHistory, listHistory } from "./history.ts";
@@ -35,14 +36,46 @@ const say = (world: World) => SAY[userLocale(world)];
 const IconName = Type.Union([...PAGE_ICONS.map((name) => Type.Literal(name)), Type.Null()]);
 const PageId = Type.String({ minLength: 1, maxLength: 1000 });
 
-/** Lines brought to a page, as the step's answer: an answer with an error fails the yes (module-kit applyStep). */
-function brought(answer: PutAnswer): PutAnswer | { error: string; code: string } {
-  return answer.ok ? answer : { error: `Not brought: ${answer.reason}`, code: answer.reason };
+type NotPut = Exclude<PutAnswer, { ok: true }>;
+/** Why words did not go into a page (put.ts), as the reason a device is told: there is no such page, it is Zirma's,
+ * there were no words, the question was asked on another page, they would drop the user's own words or say a thing
+ * twice in a row, or the page changed meanwhile. */
+const PUT_REFUSAL: Record<NotPut["reason"], RefusalCode> = {
+  not_found: "missing", zirma: "no_permission", empty: "invalid", other_page: "state", own_words: "conflict", repeated: "exists", changed: "changed",
+};
+/** What went into a page; why not is thrown, with the words that stood in the way (`detail.words`). A step of a
+ * proposal that is refused fails the whole yes (module-kit applyStep). */
+function put(answer: PutAnswer, not: string): Exclude<PutAnswer, NotPut> {
+  if (answer.ok) return answer;
+  throw new Refused(PUT_REFUSAL[answer.reason], `${not}: ${answer.reason}`, answer.words?.length ? { words: answer.words } : undefined);
 }
+
+type NotSaved = Exclude<SaveAnswer, { ok: true }> | { ok: false; reason: "stale" };
+/** Why a change of a page's words was not saved (domain.ts): the page is in another library now, it changed since
+ * (or no longer has the words the change was to replace), or it is one of Zirma's. */
+const SAVE_REFUSAL: Record<NotSaved["reason"], RefusalCode> = { library: "state", changed: "changed", stale: "changed", zirma: "no_permission" };
+function saved(answer: SaveAnswer | NotSaved): Exclude<SaveAnswer, NotSaved> {
+  if (answer.ok) return answer;
+  throw new Refused(SAVE_REFUSAL[answer.reason], answer.reason === "stale" ? "The page changed where this edit was to go" : `Not saved: ${answer.reason}`);
+}
+
+/** An op or query whose library rule's no is thrown as the module's (`refusing`, context.ts). */
+function refusingOp(op: ModuleOp): ModuleOp {
+  const { together } = op;
+  return {
+    ...op,
+    run: (world, input) => refusing(() => op.run(world, input)),
+    ...(together ? { together: { ...together, run: (world, inputs) => refusing(() => together.run(world, inputs)) } } : {}),
+  };
+}
+const refusingQuery = (query: ModuleQuery): ModuleQuery => ({ ...query, run: (world, input) => refusing(() => query.run(world, input)) });
+/** Every op and query of the notes, each saying a library rule's no the module's way. */
+const refusingAll = (all: { ops: ModuleOp[]; queries: ModuleQuery[] }) => ({ ops: all.ops.map(refusingOp), queries: all.queries.map(refusingQuery) });
+const noFile = () => new Refused("missing", "No such file in the notes");
 
 export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops" | "queries">> {
   const { ready } = context;
-  return {
+  return refusingAll({
     ops: [
       defineOp({
         // The line under a conversation saved as a page is put away (notes-study.md 5.3).
@@ -56,7 +89,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         input: Type.Object({ parent: Type.Optional(Type.Union([PageId, Type.Null()])), title: Type.Optional(Type.String({ maxLength: 200 })), body: Type.Optional(Type.String({ maxLength: 20_000 })) }),
         run: (world, input) => {
           const { library } = ready(world);
-          return refusing(() => createPage(world, library, { parent: input.parent ?? null, title: input.title?.trim() || say(world).untitled, ...(input.body ? { body: input.body } : {}) }));
+          return createPage(world, library, { parent: input.parent ?? null, title: input.title?.trim() || say(world).untitled, ...(input.body ? { body: input.body } : {}) });
         },
       }),
       defineOp({
@@ -64,13 +97,13 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         name: "note.move",
         uniqueBy: (input) => input.id.toLowerCase(),
         input: Type.Object({ id: PageId, title: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })), parent: Type.Optional(Type.Union([PageId, Type.Null()])) }),
-        run: (world, input) => refusing(() => movePage(world, ready(world).library, input)),
+        run: (world, input) => movePage(world, ready(world).library, input),
       }),
       defineOp({
         // The user's pages under one parent, in the order they were dragged into. Only the order: no file changes.
         name: "note.order",
         input: Type.Object({ parent: Type.Union([PageId, Type.Null()]), ids: Type.Array(PageId, { maxItems: 2000 }) }),
-        run: (world, input) => refusing(() => { ready(world); return orderPages(world, input); }),
+        run: (world, input) => { ready(world); return orderPages(world, input); },
       }),
       defineOp({
         // How the pages of one level are ordered on one device (notes-seams.md §3.5): the top (""), Zirma's pages at
@@ -81,7 +114,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
           level: Type.String({ maxLength: 1000 }),
           order: Type.Union(PAGE_ORDERS.map((order) => Type.Literal(order))),
         }),
-        run: (world, input) => refusing(() => { ready(world); return setLevelOrder(world, input); }),
+        run: (world, input) => { ready(world); return setLevelOrder(world, input); },
       }),
       defineOp({
         // 「放进这一页」 under an answer (notes-agent.md §3.4): the answer's words into the page open, after the block
@@ -95,14 +128,14 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
           near: Type.Optional(Type.String({ maxLength: 8000 })),
           from: Type.Object({ conversation: Type.String({ minLength: 1, maxLength: 64 }), run: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })) }),
         }),
-        run: (world, input) => putIntoPage(world, ready(world).library, { page: input.id, text: input.text, how: "append", after: input.after ?? null, near: input.near ?? null, from: input.from }),
+        run: (world, input) => put(putIntoPage(world, ready(world).library, { page: input.id, text: input.text, how: "append", after: input.after ?? null, near: input.near ?? null, from: input.from }), "Not put"),
       }),
       defineOp({
         // 「放进笔记」 on a conversation in the Chats page (notes-links-chats.md §4): its card's line at the end of the
         // page chosen, as the user's own (put.ts).
         name: "note.append",
         input: Type.Object({ id: PageId, text: Type.String({ minLength: 1, maxLength: 2000 }) }),
-        run: (world, input) => appendToPage(world, ready(world).library, { page: input.id, text: input.text }),
+        run: (world, input) => put(appendToPage(world, ready(world).library, { page: input.id, text: input.text }), "Not put"),
       }),
       defineOp({
         // One thing Zirma found, ticked on the 「Zirma 找来的」 card and said yes to (notes-links-chats.md §5, offer.ts):
@@ -113,34 +146,34 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         input: BRING_INPUT,
         together: {
           key: (input) => input.id,
-          run: (world, lines) => brought(bringToPage(world, ready(world).library, { page: lines[0].id, lines })),
+          run: (world, lines) => put(bringToPage(world, ready(world).library, { page: lines[0].id, lines }), "Not brought"),
         },
-        run: (world, input) => brought(bringToPage(world, ready(world).library, { page: input.id, lines: [input] })),
+        run: (world, input) => put(bringToPage(world, ready(world).library, { page: input.id, lines: [input] }), "Not brought"),
       }),
       defineOp({
         name: "note.delete",
         input: Type.Object({ id: PageId }),
-        run: (world, input) => refusing(() => trashPage(world, ready(world).library, input.id)),
+        run: (world, input) => trashPage(world, ready(world).library, input.id),
       }),
       defineOp({
         // A page made here and left as it was made is not kept (discardPage).
         name: "note.discard",
         input: Type.Object({ id: PageId }),
-        run: (world, input) => refusing(() => discardPage(world, ready(world).library, input.id)),
+        run: (world, input) => discardPage(world, ready(world).library, input.id),
       }),
       defineOp({
         name: "note.icon",
         input: Type.Object({ id: PageId, icon: IconName }),
         run: (world, input) => {
           const { library, id } = ready(world);
-          return refusing(() => setIcon(world, library, id, input));
+          return saved(setIcon(world, library, id, input));
         },
       }),
       defineOp({
         name: "note.undo",
         input: Type.Object({ entry: Type.String({ minLength: 1, maxLength: 64 }), redo: Type.Optional(Type.Boolean()) }),
         // A rename taken back (or done again) moves the page: what is kept by its path follows (follow.ts).
-        run: (world, input) => refusing(() => flipHistory(world, ready(world).library, input.entry, !!input.redo)),
+        run: (world, input) => flipHistory(world, ready(world).library, input.entry, !!input.redo),
       }),
       defineOp({
         // Where the notes are kept: a folder on this machine. The old one is left as it is.
@@ -148,41 +181,39 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         input: Type.Object({ root: Type.String({ minLength: 1, maxLength: 1000 }) }),
         run: (world, input) => {
           const root = input.root.startsWith("~/") ? join(homedir(), input.root.slice(2)) : input.root;
-          return refusing(() => {
-            const row = setLibrary(world, root);
-            const library = new Library(row.root);
-            library.ensure();
-            aboutWhenLocale(world, library);
-            return { id: row.library, root: row.root };
-          });
+          const row = setLibrary(world, root);
+          const library = new Library(row.root);
+          library.ensure();
+          aboutWhenLocale(world, library);
+          return { id: row.library, root: row.root };
         },
       }),
       defineOp({
         // "Not this; remove this line" on a page of Zirma's.
         name: "note.reject",
         input: Type.Object({ id: PageId, index: Type.Integer({ minimum: 0, maximum: 100_000 }), words: Type.String({ maxLength: 20_000 }) }),
-        run: (world, input) => refusing(() => rejectLine(world, ready(world).library, input.id, input.index, input.words)),
+        run: (world, input) => rejectLine(world, ready(world).library, input.id, input.index, input.words),
       }),
       defineOp({
         // "Make it mine": a page of Zirma's becomes the user's.
         name: "note.adopt",
         input: Type.Object({ id: PageId }),
-        run: (world, input) => refusing(() => adoptPage(world, ready(world).library, input.id)),
+        run: (world, input) => adoptPage(world, ready(world).library, input.id),
       }),
       defineOp({
         // A page of Zirma's changed outside Zirma, given back to Zirma.
         name: "note.return",
         input: Type.Object({ id: PageId }),
-        run: (world, input) => refusing(() => returnPage(world, ready(world).library, input.id)),
+        run: (world, input) => returnPage(world, ready(world).library, input.id),
       }),
       defineOp({
         // The user's yes or no to one of Zirma's suggestions.
         name: "note.suggestion",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }), accept: Type.Boolean() }),
-        run: (world, input) => refusing(() => {
+        run: (world, input) => {
           const { library, id } = ready(world);
           return decideSuggestion(world, library, id, input.id, input.accept, userLocale(world));
-        }),
+        },
       }),
       defineOp({
         // Whether Zirma keeps the page about the user from the notes, and the weekly pass's time; or a pass now.
@@ -256,13 +287,13 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         // Yes to a tidied version that was held back because the user had changed the page meanwhile.
         name: "note.tidy_apply",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => refusing(() => applyHeld(world, ready(world).library, input.id)),
+        run: (world, input) => applyHeld(world, ready(world).library, input.id),
       }),
       defineOp({
         // Takes a tidying back: the page's words, and the name it was given.
         name: "note.tidy_undo",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => refusing(() => undoTidy(world, ready(world).library, input.id)),
+        run: (world, input) => undoTidy(world, ready(world).library, input.id),
       }),
       defineOp({
         // The notes' writing settings (writing-style.md v0.4): the ways to start a page, and the words a user wrote
@@ -292,12 +323,8 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         },
         run: (world, input) => {
           const { library, id } = ready(world);
-          return refusing(() => {
-            const result = applyEdit(world, library, id, input);
-            // An answer with an error fails the step of a proposal (module-kit applyStep).
-            if (!result.ok) return { error: result.reason === "stale" ? "The page changed where this edit was to go" : `Not saved: ${result.reason}`, code: result.reason };
-            return result;
-          });
+          // Refused, it fails the step of a proposal (module-kit applyStep).
+          return saved(applyEdit(world, library, id, input));
         },
       }),
     ],
@@ -307,14 +334,12 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         input: Type.Object({ id: PageId }),
         run: (world, input) => {
           const { library, id } = ready(world);
-          return refusing(() => {
-            const detail = pageDetail(world, library, id, input.id);
-            return {
-              ...detail,
-              kept: detail.zirma && detail.file ? keptDetail(world, detail.id, detail.text, detail.fp) : null,
-              suggestions: openSuggestions(world, library, detail.id),
-            };
-          });
+          const detail = pageDetail(world, library, id, input.id);
+          return {
+            ...detail,
+            kept: detail.zirma && detail.file ? keptDetail(world, detail.id, detail.text, detail.fp) : null,
+            suggestions: openSuggestions(world, library, detail.id),
+          };
         },
       }),
       defineQuery({
@@ -349,7 +374,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
           const { library, id } = ready(world);
           let found: string | null = null;
           try { found = library.findFile(input.name.replace(/[#|].*$/, ""), input.from ?? null); } catch { found = null; }
-          if (!found || !/\.(pdf|txt|csv)$/i.test(found)) return { error: "No such file in the notes", code: "not_found" };
+          if (!found || !/\.(pdf|txt|csv)$/i.test(found)) throw noFile();
           const path = relative(realpathSync(library.root), realpathSync(found)).split(sep).join("/");
           return findMaterial(world, id, path) ?? { path, kind: /\.pdf$/i.test(path) ? "pdf" : /\.csv$/i.test(path) ? "table" : "text", state: "unread", pages: 0 };
         },
@@ -362,7 +387,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         run: (world, input) => {
           const { library, id } = ready(world);
           const file = findMaterial(world, id, input.path);
-          if (!file) return { error: "No such file in the notes", code: "not_found" };
+          if (!file) throw noFile();
           const text = file.kind === "table" && input.row ? tableRow(library, file.path, input.row) : materialPage(world, id, file.path, file.kind === "pdf" ? input.page ?? 1 : 1);
           return { path: file.path, kind: file.kind, pages: file.pages, state: file.state, text };
         },
@@ -371,13 +396,21 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         // A page as it was before it was tidied, by that change in its history.
         name: "note.original",
         input: Type.Object({ entry: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => tidyOriginal(world, input.entry) ?? { error: "The page as it was is no longer kept", code: "not_found" },
+        run: (world, input) => {
+          const original = tidyOriginal(world, input.entry);
+          if (!original) throw new Refused("missing", "The page as it was is no longer kept");
+          return original;
+        },
       }),
       defineQuery({
         // A tidied version that waits for the user's yes.
         name: "note.held",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => tidyHeld(world, input.id) ?? { error: "Nothing is waiting", code: "not_found" },
+        run: (world, input) => {
+          const held = tidyHeld(world, input.id);
+          if (!held) throw new Refused("missing", "Nothing is waiting");
+          return held;
+        },
       }),
       defineQuery({
         name: "note.rules",
@@ -400,5 +433,5 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         run: (world, input) => appliedEntries(world, input.marks),
       }),
     ],
-  };
+  });
 }

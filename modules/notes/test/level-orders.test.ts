@@ -47,7 +47,7 @@ test("each device keeps its own order for each level; back to the order of every
   sort("mac-1", "Course", "name");
   sort("mac-1", "Archive", "place");
   assert.deepEqual(orders()!.filter((row) => row.device === "mac-1").map((row) => [row.level, row.order]), [["", "added"], ["*", "name"], ["Archive", "place"], ["zirma_notes", "modified"]]);
-  assert.equal(sort("mac-1", "Nowhere", "name").code, "not_found", "a level under no page is refused");
+  assert.throws(() => sort("mac-1", "Nowhere", "name"), { name: "Refused", code: "missing" }, "a level under no page is refused");
   assert.throws(() => sort("not a device", "Course", "name"), /device/);
 });
 

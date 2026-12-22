@@ -1,6 +1,6 @@
 # 拒绝只有一种样子
 
-> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「都批准」：第 9 节各条都按建议）。R1 已做；R2 已做（待办、链接、邮件、日历各一个 PR）；R3–R5 未开始。
+> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「都批准」：第 9 节各条都按建议）。R1、R2、R3 已做；R4、R5 未开始。
 > 起因：2026-12-20 的架构审查第 3 条，2026-12-22 复查时仍在。模块说「不行」有七种样子，界面为每一种各写一套读法。有几处读错了：拒绝被当成成功，或者理由丢了，用户看到的是什么都没发生，或者只有一句「没做成」（1.3）。
 > 依据：代码 `modules/{notes,calendar,mail,todo,links}/src`、`packages/module-kit/src/index.ts`、`packages/server/src/{wire,http}.ts`、`packages/server/src/routes/modules.ts`、`packages/core/src/commands.ts`、`packages/protocol/src/index.ts`、`packages/ui/src/{failure,api}.ts`、`packages/ui/src/shell/{calendarRefusal,useOpAnswer,useRun}.ts`、`packages/ui/src/pages/note/*`，以 de4cbaa6 为准。七种样子和界面的读法由一个只读的子代理逐个盘点；1.3 列的问题我自己读代码核实过。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
@@ -89,6 +89,16 @@ export class Refused extends Error {
 【R1 做成的样子】`ErrorResponse.code` 留作 `string`，没有收紧成 `RefusalCode`：核心和服务的拒绝（第 8 节）也用这一项，它们的 code 有自己的词和前缀。前缀列成 `protocol` 的 `REFUSAL_PREFIXES`，`wire.ts` 的 `REFUSALS` 表只能用这几个，界面也只认这几个（3.3）。
 
 【R2 做成的样子】日历页面要分开说的几种拒绝，靠 `detail` 分：`no_permission` 带 `{ organizer: false }` 是别人组织的日程，不带是这个日历不能改；`invalid` 带 `{ field: "when" }` 是时间不对。`calendar.edit` 什么都没改时不算拒绝，回 `{ queued: null }`。界面的 `ApiError` 带上了 `detail`。
+
+【R3 做成的样子】
+- 笔记的每个 op 和查询在 `ops.ts` 的末尾统一过一道 `refusing`（`context.ts`）：库的 `LibraryError` 在这里换成 `Refused`，地址（`routes.ts`）用的也是它。
+- 撤销、Zirma 页上的几个动作（删一行、收下、交还）、整理的收下和撤回、丢弃空页、批量的停、继续、重试、撤回、层级的排序：领域函数自己抛 `Refused`。整理的撤回现在要么全撤回，要么什么都不动。
+- 「放进页面」（`put.ts` 的 `PutAnswer`）留作模块自己的结果：工具和规整要按原因给模型说不同的话。`ops.ts` 在 op 这一层把它换成 `Refused`：`own_words` 归 `conflict`，`repeated` 归 `exists`，`zirma` 归 `no_permission`，`other_page` 归 `state`，挡住的那几句放在 `detail.words`。`note.edit`、`note.icon` 用的 `savePage` 的回答（R4 才改）也在 op 这一层换。
+- 两处原来是先写了东西再拒绝（3.4）：
+  - 建议已经不合适时，按下「好」会把它收起来，所以现在算做成了，回 `{ stale: true }`。
+  - 批量撤回只撤回了一部分时，回做成的部分和 `conflicts`。
+- 界面：页面要用自己的话说的（撤销、放进页面），用 `failure.ts` 的 `refusedCode` 取 code，`UNDO_WHY`、`PUT_WHY` 按 code 查。撤回一次「好」时，被拒绝的那一条记下原因，前面的照样撤回；连不上或出错才停下。
+- 给别的模块用的 `NotesPages.restore` 拒绝时也是抛出。
 
 ### 3.3 界面只有一条读法
 

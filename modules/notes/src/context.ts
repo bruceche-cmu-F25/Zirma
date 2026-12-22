@@ -1,9 +1,9 @@
 /** What the notes module's parts share: its options, the library a world has open, and what a device or a tool learns
  * when a library rule refuses something. index.ts makes one for each module and hands it to the ops and queries
  * (ops.ts), the model's tools and what a run is told about them (tools.ts), and the work in the background (jobs.ts). */
-import { orElse, savedLocale, type World } from "@zirma/module-kit";
+import { orElse, Refused, type RefusalCode, savedLocale, type World } from "@zirma/module-kit";
 import { libraryRow, type LibraryRow } from "./domain.ts";
-import { Library, LibraryError } from "./library.ts";
+import { Library, LibraryError, type LibraryErrorCode } from "./library.ts";
 import { clearSubjectPages, ensureAbout, mergeAbout } from "./layer.ts";
 import { followOutside, type Move } from "./follow.ts";
 import type { ReadPdf, ReadWeb } from "./material.ts";
@@ -94,13 +94,17 @@ export function notesContext(options: NotesOptions): NotesContext {
   return { options, open, ready };
 }
 
-/** What a device or a tool learns when a library rule refuses something. */
-export function refused(error: unknown): { error: string; code: string } {
-  if (error instanceof LibraryError) return { error: error.message, code: error.code };
-  throw error;
+/** A library rule's reason, as the shared one a device is told (refusals.md §3.1). */
+const LIBRARY_REFUSAL: Record<LibraryErrorCode, RefusalCode> = { not_found: "missing", exists: "exists", bad_name: "invalid", outside: "invalid", not_empty: "state" };
+
+/** A library rule's no, as the module says no: `Refused`, by its shared reason, in the rule's own words. Anything else
+ * thrown is handed back as it is. */
+export function asRefused(error: unknown): unknown {
+  return error instanceof LibraryError ? new Refused(LIBRARY_REFUSAL[error.code], error.message) : error;
 }
 
-/** What `run` answers, or what a device learns when a library rule refuses it (`refused`). */
-export function refusing<T>(run: () => T): T | { error: string; code: string } {
-  try { return run(); } catch (error) { return refused(error); }
+/** What `run` answers; a library rule's no is thrown as the module's (`asRefused`). Every op, query and route of the
+ * notes goes through it. */
+export function refusing<T>(run: () => T): T {
+  try { return run(); } catch (error) { throw asRefused(error); }
 }
