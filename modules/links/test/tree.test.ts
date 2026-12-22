@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, openWorld, withCoreContext, type World } from "@zirma/core";
-import { runTools } from "@zirma/module-kit";
+import { Refused, runTools } from "@zirma/module-kit";
+/** A refusal (module-kit `Refused`) in these words. */
+const refused = (words: string) => (error: unknown) => error instanceof Refused && error.message === words;
+
 import {
   ensureTopic, importEntries, importKind, importLinks, linksModule, listClips, listFolders, listPlaces, listTopics, mergeTopic, parseBookmarks, pinPlace, proposeImport,
   removeTopic, saveClip, topicPath, topicTree, undoImport, updatePlace, updateTopic, groupPlaces, LINK_OPS, tidyTitle,
@@ -23,7 +26,7 @@ test("categories form a tree: two levels under an area, names unique among sibli
   const roadmaps = ok(ensureTopic(w, { name: "Roadmaps", parentId: learning.id }));
   assert.equal(roadmaps.area, "learn", "a topic under another takes its area");
   assert.equal(path(w, roadmaps.id), "Learning/Roadmaps");
-  assert.deepEqual(ensureTopic(w, { name: "Too deep", parentId: roadmaps.id }), { error: "Categories go at most 2 levels deep under an area." });
+  assert.throws(() => ensureTopic(w, { name: "Too deep", parentId: roadmaps.id }), refused("Categories go at most 2 levels deep under an area."));
   assert.equal(ok(ensureTopic(w, { name: "roadmaps", parentId: learning.id })).id, roadmaps.id, "the same name under the same topic is that topic");
   const other = ok(ensureTopic(w, { name: "Roadmaps", area: "work" }));
   assert.notEqual(other.id, roadmaps.id, "the same name elsewhere is another topic");
@@ -31,12 +34,12 @@ test("categories form a tree: two levels under an area, names unique among sibli
   assert.equal(listTopics(w).length, 3);
 
   // Moving: under itself, or too deep, is refused; moving an area carries what is below.
-  assert.deepEqual(updateTopic(w, learning.id, { parentId: roadmaps.id }), { error: "A topic cannot go under itself." });
-  assert.deepEqual(updateTopic(w, learning.id, { parentId: other.id }), { error: "Categories go at most 2 levels deep under an area." });
+  assert.throws(() => updateTopic(w, learning.id, { parentId: roadmaps.id }), refused("A topic cannot go under itself."));
+  assert.throws(() => updateTopic(w, learning.id, { parentId: other.id }), refused("Categories go at most 2 levels deep under an area."));
   ok(updateTopic(w, learning.id, { area: "work" }));
   assert.equal(listTopics(w).find((topic) => topic.id === roadmaps.id)!.area, "work");
-  assert.deepEqual(updateTopic(w, other.id, { parentId: learning.id }), { error: 'There is already a category named "Roadmaps" there.' });
-  assert.deepEqual(updateTopic(w, roadmaps.id, { parentId: "" }), { error: 'There is already a category named "Roadmaps" there.' }, "the top of Work has one");
+  assert.throws(() => updateTopic(w, other.id, { parentId: learning.id }), refused('There is already a category named "Roadmaps" there.'));
+  assert.throws(() => updateTopic(w, roadmaps.id, { parentId: "" }), refused('There is already a category named "Roadmaps" there.'), "the top of Work has one");
   assert.equal(path(w, ok(updateTopic(w, roadmaps.id, { parentId: "", name: "Paths" })).id), "Paths");
 });
 
@@ -59,7 +62,7 @@ test("removing a category moves what it held up a level; merging puts everything
 
   const sub = ok(ensureTopic(w, { name: "Sub", parentId: posts.id }));
   const d = ok(saveClip(w, { url: "https://example.com/d", topicId: sub.id })).clip;
-  assert.deepEqual(mergeTopic(w, posts.id, sub.id), { error: "A topic cannot be merged into one under it." });
+  assert.throws(() => mergeTopic(w, posts.id, sub.id), refused("A topic cannot be merged into one under it."));
   assert.deepEqual(ok(mergeTopic(w, posts.id, topBoards.id)), { name: "Posts", into: "boards", moved: 2 });
   assert.deepEqual(listClips(w).filter((clip) => [c.id, d.id].includes(clip.id)).map((clip) => clip.topicId), [topBoards.id, topBoards.id]);
   assert.deepEqual(listTopics(w).map((topic) => topic.name), ["boards"]);
@@ -82,7 +85,7 @@ test("a site can live in the tree without being pinned; pinning and unpinning mo
   const again = ok(pinPlace(w, { url: "https://mail.google.com" }));
   assert.equal(again.existing, false);
   assert.deepEqual([again.place.unpinned, again.place.topicId], [undefined, learning.id]);
-  assert.deepEqual(updatePlace(w, gmail.id, { topicId: "nope" }), { error: "No such topic." });
+  assert.throws(() => updatePlace(w, gmail.id, { topicId: "nope" }), refused("No such topic."));
 });
 
 const FILE = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -162,7 +165,7 @@ test("an import is written in parts, files what is already there, and can be und
   assert.deepEqual(ok(undoImport(w, "imp-1")), { removed: 5 });
   assert.equal(listClips(w).find((clip) => clip.id === already.id)!.topicId, existing.id, "what it filed stays filed");
   assert.deepEqual(listTopics(w).map((topic) => topic.name).sort(), ["Job Hunt", "RAG", "刷题与学习"]);
-  assert.deepEqual(undoImport(w, "imp-1"), { error: "That import can no longer be undone." });
+  assert.throws(() => undoImport(w, "imp-1"), refused("That import can no longer be undone."));
 });
 
 test("a title loses what only repeats where it is", () => {

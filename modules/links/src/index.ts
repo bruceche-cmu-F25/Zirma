@@ -27,7 +27,6 @@ export {
   type IconFetcher, type PageFetcher, type PageInfo, type SiteIcon,
 } from "./fetch.ts";
 
-const failed = (result: object): result is { error: string } => "error" in result;
 const State = Type.Union(CLIP_STATES.map((state) => Type.Literal(state)));
 const AreaField = Type.Optional(Type.String({ description: "For a NEW topic: the id of the user's area it sits in (your instructions list them)." }));
 const UnderField = Type.Optional(Type.String({ maxLength: 130, description: "For a NEW topic: an existing topic to put it under (its name or path, e.g. \"Learning/Roadmaps\"); at most two levels" }));
@@ -308,7 +307,6 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
           if (typeof where === "string") return where;
           const { under: _under, topic: _topic, ...rest } = params;
           const result = saveClip(world, { ...rest, ...where }, "zirma");
-          if (failed(result)) return result.error;
           return `${result.existing ? "Already saved" : "Saved"}: ${formatClip(result.clip, listTopics(world))}`;
         },
       }),
@@ -322,7 +320,6 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
         describe: (_world, params) => params.title ?? params.url,
         execute(world, params) {
           const result = pinPlace(world, params);
-          if (failed(result)) return result.error;
           return `${result.existing ? "Already pinned" : "Pinned"}: ${result.place.title} (${result.place.id}) ${result.place.url}`;
         },
       }),
@@ -347,14 +344,13 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
           if (place) {
             if (where.topic !== undefined) {
               const made = ensureTopic(world, { name: where.topic, area: where.area, parentId: where.parentId }, "zirma");
-              if (failed(made)) return made.error;
               where.topicId = made.id;
             }
             const result = updatePlace(world, id, { ...(where.topicId !== undefined ? { topicId: where.topicId } : {}) }, "zirma");
-            return failed(result) ? result.error : `Updated: ${result.title} | ${result.topicId ? `topic: ${topicPath(topicTree(listTopics(world)), result.topicId, undefined, "/")}` : "no topic"}`;
+            return `Updated: ${result.title} | ${result.topicId ? `topic: ${topicPath(topicTree(listTopics(world)), result.topicId, undefined, "/")}` : "no topic"}`;
           }
           const result = updateClip(world, id, { ...rest, ...where, ...(newTitle !== undefined ? { title: newTitle } : {}) }, "zirma");
-          return failed(result) ? result.error : `Updated: ${formatClip(result, listTopics(world))}`;
+          return `Updated: ${formatClip(result, listTopics(world))}`;
         },
       }),
       defineTool({
@@ -365,7 +361,7 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
         confirm: (world, params) => SAY[userLocale(world)].remove([...listClips(world), ...listPlaces(world)].find((item) => item.id === params.id)?.title ?? params.id),
         execute(world, params) {
           const result = removeLink(world, params.id);
-          return failed(result) ? result.error : `Deleted "${result.title}".`;
+          return `Deleted "${result.title}".`;
         },
       }),
     ],

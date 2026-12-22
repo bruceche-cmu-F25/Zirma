@@ -6,7 +6,7 @@
  * or a new broad one at the top of an area (three new at most). What a pass filed and made is kept, so the user sees
  * it on the page and can undo it as a whole.
  */
-import { describeAreas, isArea, localDate, newId, recordDomainEvent, userLocale, type JobClock, type JobRun, type Locale, type World } from "@zirma/module-kit";
+import { describeAreas, isArea, localDate, newId, recordDomainEvent, Refused, userLocale, type JobClock, type JobRun, type Locale, type World } from "@zirma/module-kit";
 import { AUTO_FILE_PER_DAY, autoFileOn, autoFileState, listFixes, setAutoFile, waitingToFile } from "./autofile.ts";
 import { ensureTopic, listTopics, updateClip, updatePlace } from "./domain.ts";
 import { findTopic, topicPath, topicTree } from "./tree.ts";
@@ -147,10 +147,10 @@ export function finishFilePass(world: World, passId: string, now: number = Date.
 
 /** Takes a pass back: what it filed and the user has not moved since goes back to Unfiled and is left there (it is
  * not filed on its own again); the categories it made go, once nothing is in them. */
-export function undoFilePass(world: World, passId: string): { putBack: number; removed: number } | { error: string } {
+export function undoFilePass(world: World, passId: string): { putBack: number; removed: number } {
   return world.tx((db) => {
     const pass = passRow(world, passId);
-    if (!pass) return { error: "No such pass." };
+    if (!pass) throw new Refused("missing", "No such pass.");
     if (pass.undone) return { putBack: 0, removed: 0 };
     let putBack = 0, removed = 0;
     const back = db.prepare("UPDATE link_items SET topic_id = NULL, filed_by = 'user', file_queue = 0 WHERE id = ? AND topic_id = ? AND filed_by = 'zirma'");
@@ -177,9 +177,9 @@ export function markPassSeen(world: World, passId: string): { seen: true } {
 
 /** The Unfiled button: every link nobody filed is gone through, in passes of twenty, whether or not the switch is on.
  * The user asked, so it does not count towards the day's allowance. */
-export function startSweep(world: World, now: number = Date.now()): AutoFileState | { error: string } {
+export function startSweep(world: World, now: number = Date.now()): AutoFileState {
   return world.tx((db) => {
-    if (!unsortedCount(world)) return { error: "Nothing in Unfiled is waiting to be filed." };
+    if (!unsortedCount(world)) throw new Refused("state", "Nothing in Unfiled is waiting to be filed.");
     const sweep = db.prepare("SELECT sweep FROM link_autofile WHERE one = 1").get()?.sweep;
     if (!sweep) {
       db.prepare("UPDATE link_autofile SET sweep = ? WHERE one = 1").run(new Date(now).toISOString());
@@ -346,12 +346,11 @@ export function fileOne(world: World, params: FileParams): string {
       }
       const before = new Set(listTopics(world).map((topic) => topic.id));
       const topic = ensureTopic(world, { name: said.slice(0, 40), area: params.area }, "zirma");
-      if ("error" in topic) return topic.error;
       topicId = topic.id;
       made = !before.has(topic.id);
     }
-    const result = row.kind === "place" ? updatePlace(world, params.id, { topicId }, "zirma") : updateClip(world, params.id, { topicId }, "zirma");
-    if ("error" in result) return result.error;
+    if (row.kind === "place") updatePlace(world, params.id, { topicId }, "zirma");
+    else updateClip(world, params.id, { topicId }, "zirma");
     db.prepare("UPDATE link_file_passes SET filed = json_insert(filed, '$[#]', json(?)), made = CASE WHEN ? THEN json_insert(made, '$[#]', ?) ELSE made END WHERE id = ?")
       .run(JSON.stringify({ id: params.id, to: topicId }), made ? 1 : 0, topicId, pass.id);
     if (pass.kind === "auto") {
