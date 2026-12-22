@@ -17,14 +17,14 @@ test("upkeep drops what old commands printed and keeps the steps themselves; you
   step(w, "old-quiet", NOW - 35 * DAY);
   step(w, "young", NOW - 2 * DAY, "still here");
 
-  assert.deepEqual(tidyWorld(w, { now: NOW }), { outputs: 1, commands: 0 });
+  assert.deepEqual(tidyWorld(w, { now: NOW }), { outputs: 1, commands: 0, tickets: 0 });
   assert.deepEqual(steps(w), [
     { step: "old", tool: "bash", status: "done", exit: 0 },
     { step: "old-quiet", tool: "bash", status: "done", exit: 0 },
     { step: "young", tool: "bash", status: "done", exit: 0, output: "still here" },
   ]);
   assert.equal(listEvents(w).events.length, 3, "no event is removed");
-  assert.deepEqual(tidyWorld(w, { now: NOW }), { outputs: 0, commands: 0 }, "a second pass has nothing to do");
+  assert.deepEqual(tidyWorld(w, { now: NOW }), { outputs: 0, commands: 0, tickets: 0 }, "a second pass has nothing to do");
 });
 
 test("upkeep goes on from where it stopped: what has come of age since is dropped, nothing is read twice", () => {

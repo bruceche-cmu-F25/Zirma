@@ -1,6 +1,6 @@
 # 后台差事只记一种账
 
-> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「批准」：第 9 节各条都按建议）。J1–J5 未开始。
+> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「批准」：第 9 节各条都按建议）。J1 已做；J2–J5 未开始。
 > 起因：2026-12-20 的架构审查第 5 条，2026-12-22 复查时仍在。模块让 Zirma 在后台跑一次模型去做一件事（整理一页、把对话存成一页、批量整理、每周的「关于你」、给链接归档），每一种都自己记一套账：一张表、一组状态、怎么知道那次运行结束了、能不能写、失败了怎么办、什么时候清掉。五种写了五遍，每一遍漏的地方不一样（1.3）。
 > 依据：代码 `modules/notes/src/{tidy,connect,batch,compile,jobs,routes}.ts`、`modules/links/src/{filing,autofile}.ts`、`packages/module-kit/src/index.ts`（`ModuleJob`、`JobRun`、`JobClock`）、`packages/server/src/module-host.ts`（`startJob`、`tickModuleJobs`、`clockAt`）、`packages/core/src/runs.ts`，以 fdb5ab7b 为准。五种差事由一个只读的子代理逐个盘点；1.3 列的问题我自己读代码核实过。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
@@ -101,6 +101,14 @@ retryAt(world, { module, job, subject? }): number | null
 ### 3.4 清理
 
 核心每天清一次：做完、没做成、作废了超过 30 天的单子删掉，每种差事每样东西留最新的一张。模块表里用这张单子 id 的行一起删。1.3 #3 跟着修好。
+
+【J1 做成的样子】
+- 核心：`core_job_tickets` 表（`core:44`）和 `job-tickets.ts`。运行的状态只在 `runs.ts` 的 `setState` 里改，所以在那里结单，一处就盖住了所有停下的方式。单子停止开着的时间叫 `settled_at`（做完、没做成、作废都算）。
+- 结单发的 `job.ended` 事件不挂在那次运行上，不算运行做的事。
+- module-kit 给模块的是 `ticketOf`、`doneTicket`、`closeTicket`、`getTicket`、`latestTicket`、`retryAt`。3.2 里的 `endedTickets` 没有做：状态在核心，模块要知道一张单子怎样了，直接读它就行；要跟着动的（批量去拿下一个文件），听 `job.ended`。
+- 主节点重启时，中断记在单子上，模块读的就是单子，所以不需要「启动时先看一眼」（3.1）。
+- `JobRun` 多了 `subject`，`started` 多了单子的 id。现有的模块还没用它们；它们的单子照样开、照样结、照样清。
+- 清理放进了核心已有的每日整理（`tidyWorld`）。
 
 ### 3.5 不变的
 

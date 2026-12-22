@@ -91,6 +91,10 @@ export { adoptLegacyEnv, carryingOver, LEGACY_NAMES, legacyKeychainServices } fr
 export { currentStage, dataDirNamed, stageDataDir, zirmaDataDirs, dataDirFor, portFor, keychainServiceFor, agentLabelFor, checkStage, type Stage } from "./stage.ts";
 export { tidyWorld, OUTPUT_DAYS, COMMAND_DAYS, type Upkeep } from "./upkeep.ts";
 export {
+  closeTicket, doneTicket, getTicket, latestTicket, openTicket, retryAt, ticketOf, RETRY_MS, RETRY_SLOW_MS, SLOW_AFTER, TICKET_DAYS,
+  TICKET_ENDINGS, TICKET_STATES, type JobTicket, type TicketEnding, type TicketState,
+} from "./job-tickets.ts";
+export {
   enqueueOutbound, claimOutbound, finishOutbound, retryOutbound, interruptOutbound, getOutbound, listOutbound, OUTBOUND_STATES, OUTBOUND_MAX_ATTEMPTS,
   type Outbound, type OutboundState,
 } from "./outbound.ts";
