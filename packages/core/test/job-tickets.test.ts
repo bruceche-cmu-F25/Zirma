@@ -187,12 +187,16 @@ test("a job kept before tickets is carried onto one as the module had it, or, st
   const stopped = submitRun(w, { requestId: "stopped", goal: "Save", profile: "notes-connect" }).run.id;
   finish(queued, "completed");
   const going = submitRun(w, { requestId: "still", goal: "Save", profile: "notes-connect" }).run.id;
-  const carried = (was: "open" | "done" | "failed" | "closed", run: string | null) => {
-    const ticket = getTicket(w, w.tx((db) => carryTicket(db, { module: "notes", job: "connect", subject: `${was}:${run}`, run, was, at: "2026-12-01T00:00:00.000Z" })))!;
+  const carried = (was: "open" | "done" | "failed" | "closed", run: string | null, completes?: boolean) => {
+    const ticket = getTicket(w, w.tx((db) => carryTicket(db, { module: "notes", job: "connect", subject: `${was}:${run}:${completes}`, run, was, at: "2026-12-01T00:00:00.000Z", completes })))!;
     return [ticket.state, ticket.ended, ticket.settledAt === null];
   };
   assert.deepEqual(carried("open", going), ["open", null, true], "its run still going");
   assert.deepEqual(carried("open", queued), ["ended", "no_result", false], "its run stopped while no one was told");
+  assert.deepEqual(carried("open", queued, true), ["done", null, false], "a job done once its run completes: it did");
+  assert.deepEqual(carried("open", stopped, true), ["open", null, true]);
+  finish(stopped, "completed");
+  assert.equal(latestTicket(w, { module: "notes", job: "connect", subject: `open:${stopped}:true` })?.state, "done", "carried open, it is done when its run completes");
   assert.deepEqual(carried("open", "no-such-run"), ["ended", "gone", false]);
   assert.deepEqual(carried("open", null), ["ended", "gone", false], "never started");
   assert.deepEqual(carried("done", queued), ["done", null, false]);

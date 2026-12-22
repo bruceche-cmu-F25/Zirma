@@ -270,7 +270,7 @@ function passes(world: World, root: string, index: () => void) {
   };
   const due = (now: number) => compileDue(world, { now, locale: "zh" });
   const start = (now: number) => {
-    const run = compilePassRun(world, { now, runState: () => "gone" }, { locale: "zh", prune: () => {} });
+    const run = compilePassRun(world, { now }, { locale: "zh", prune: () => {} });
     if (!run) return null;
     const id = submitRun(world, { requestId: run.requestId, goal: run.goal, profile: "note-compile" }).run.id;
     run.started(id, openTicket(world, { module: NOTE_MODULE, job: "compile", subject: run.subject ?? null, run: id, now, completes: true }).id);

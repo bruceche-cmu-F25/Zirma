@@ -1,6 +1,6 @@
 # 后台差事只记一种账
 
-> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「批准」：第 9 节各条都按建议）。J1–J4 已做；J5 未开始。
+> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「批准」：第 9 节各条都按建议）。J1–J5 已做。
 > 起因：2026-12-20 的架构审查第 5 条，2026-12-22 复查时仍在。模块让 Zirma 在后台跑一次模型去做一件事（整理一页、把对话存成一页、批量整理、每周的「关于你」、给链接归档），每一种都自己记一套账：一张表、一组状态、怎么知道那次运行结束了、能不能写、失败了怎么办、什么时候清掉。五种写了五遍，每一遍漏的地方不一样（1.3）。
 > 依据：代码 `modules/notes/src/{tidy,connect,batch,compile,jobs,routes}.ts`、`modules/links/src/{filing,autofile}.ts`、`packages/module-kit/src/index.ts`（`ModuleJob`、`JobRun`、`JobClock`）、`packages/server/src/module-host.ts`（`startJob`、`tickModuleJobs`、`clockAt`）、`packages/core/src/runs.ts`，以 fdb5ab7b 为准。五种差事由一个只读的子代理逐个盘点；1.3 列的问题我自己读代码核实过。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
@@ -132,6 +132,15 @@ retryAt(world, { module, job, subject? }): number | null
 - 「上次是什么时候」只从做完的单子读（`latestTicket` 多了按状态找）。没做成的那一趟什么都不挪：它该读的页，下一趟照样读；下一趟按 `retryAt` 半小时后再来（连着三次没成就 6 小时），不用等一周（1.3 #2）。
 - 你点的「现在整理一次」算另一样东西（单子的「哪样东西」是 `asked`），它没成就单独再试，不挤掉每周那一趟。
 - `note_compile` 留设置，加两项「没东西可读、直接跳过」的时间：跳过不起运行，也就没有单子。升级前记下的时间也在这两项里，接着用。`run` 那一列去掉了（迁移 `note:26`）。
+
+【J5 做成的样子】
+- 链接归档的每一次记在它那次运行的单子上（迁移 `link:12`：`link_file_passes` 的 `run_id` 换成 `ticket`，`link_autofile.run` 去掉；还没收尾的那一次最多一个，由一个索引管着）。和存页、整理一样，运行起来时才记下这一次，运行起不来什么都不留。
+- `link_file` 写之前先问 `ticketOf`：别的运行拿到这个工具也写不进去，运行停了也不能再写（1.3 #4）。
+- 运行顺利结束就算这一次做完（`doneWhenCompleted`）：一次可以一条都不归。没做成的按核心的 `retryAt` 再试，半小时、连着三次以后六小时，和以前一样；模块自己那套重试删了。
+- 下一次到点时，模块看单子结了没有，结了才收尾：放走试过的链接，记事件，页面上那一行。
+- 升级时，正在跑的那次接成开着的单子，那次运行已经顺利结束的直接算做完（`carryTicket` 多了 `completes`）；崩溃留下、没收尾的那次，算没做成。
+- 归档的记录跟着单子清（J1 的规矩）：30 天后删，最新的一次留着。以前一直留着。
+- 模块不再用的接口删了：`JobClock.runState`、`JobRun.failed`；module-kit 不再给模块 `runState`、`isRunUnfinished`。守护测试（`module-types.test.ts`）锁住两件事：`modules/*/src` 里不问运行到哪了，模块的表里不记运行的 id。例外有两种：「这一行是哪次运行写的」（笔记的 `note_history`、`note_marks`），和目标模式的整理（在 `feat/goals` 上改，见 [goals-branch.md](goals-branch.md)）。
 
 ### 3.5 不变的
 

@@ -70,21 +70,23 @@ export const TICKET_KEY = "REFERENCES core_job_tickets(id) ON DELETE CASCADE";
 
 /** A job a module kept before tickets, carried over by the module's migration (job-runs.md §7), in its transaction: a
  * ticket for it, settled as the module had it; or, one the module had as still going, as its run stands now: still
- * going, open; stopped while no one was told (a restart), ended as the run did; never started, or no longer there,
- * gone. Nobody is told (`job.ended`): the module's own rows are being written in the same step. Returns its id. */
+ * going, open; stopped while no one was told (a restart), ended as the run did, or done if it completed and the job is
+ * done once its run completes (`completes`, as `openTicket`); never started, or no longer there, gone. Nobody is told
+ * (`job.ended`): the module's own rows are being written in the same step. Returns its id. */
 export function carryTicket(db: DatabaseSync, job: {
-  module: string; job: string; subject: string | null; run: string | null; was: "open" | "done" | "failed" | "closed"; at: string;
+  module: string; job: string; subject: string | null; run: string | null; was: "open" | "done" | "failed" | "closed"; at: string; completes?: boolean;
 }): string {
   const now = job.run ? (db.prepare("SELECT state FROM core_runs WHERE id = ?").get(job.run)?.state as RunState | undefined) : undefined;
   const stopped = now ? (ENDING as Partial<Record<RunState, TicketEnding>>)[now] : undefined;
   const [state, ended]: [TicketState, TicketEnding | null] = job.was === "done" || job.was === "closed" ? [job.was, null]
     : job.was === "failed" ? ["ended", "failed"]
     : now && !stopped ? ["open", null]
+    : now === "completed" && job.completes ? ["done", null]
     : ["ended", stopped ?? "gone"];
   const id = newId();
   // A job whose run never started names none: no run has the id ''.
-  db.prepare("INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, ended, at, settled_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(id, job.module, job.job, job.subject, job.run ?? "", state, ended, job.at, state === "open" ? null : job.at);
+  db.prepare("INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, ended, at, settled_at, completes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, job.module, job.job, job.subject, job.run ?? "", state, ended, job.at, state === "open" ? null : job.at, job.completes ? 1 : 0);
   return id;
 }
 

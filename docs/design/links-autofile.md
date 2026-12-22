@@ -68,6 +68,7 @@
 - **怎么跑**：
   - 链接模块声明一个后台任务 `link-file`（`ZirmaModule.jobs.file`）。它的工具只有一件 `link_file`：给这一批里的一条归类（已有分类的路径，或新建的大分类名加领域），或者跳过（权限档 `local`）。这一批条目、分类树（每格几条、最近 3 条的标题）和你的修正都直接写在请求里，不用另一个工具去读。工具本身守规矩：不在这一批里的、这期间你自己归了的、带路径的新分类（子分类）、一次的第四个新分类，都拒绝。没有删除，没有别的模块的工具。
   - 每一次是一个单独的 run，从一开始就归档，不出现在你的对话列表里，事后在归档里能查到它看了什么、归了什么（和笔记整理一样）。
+  - 【J5，2026-12-22】每一次记在它那次运行的差事单上（[job-runs.md](job-runs.md)）。`link_file` 只替拿着这一次开着的单子的运行写：别的运行拿到这个工具也写不进去，运行停了就不能再写。运行顺利结束就算这一次做完（一次可以一条都不归）；没做成的，按单子的 `retryAt` 再试，半小时和六小时照旧。
   - 用的模型：现在是你的默认模型。设置里还没有「后台模型」（settings-and-connections.md 提过，没做）；有了以后它用后台模型。
 - **新用户一格都没有时**：只能新建，建的是几个大分类。一次最多建 3 格的限制照旧，剩下的条目留到下一次；因为格子是宽的，多数条目第二次就放得进去。
 
@@ -92,8 +93,8 @@
 - `link_items` 加 `file_queue INTEGER`（0/1）【A1 实现时改：原来是 `file_tried_at`】：1 = 等着自动归。开关开着时新收的、没分类的条目是 1；有人归了它、Zirma 试过一次（不管归没归）、或开关关掉，都变 0。这样「打开以后新收的」「不反复试」「关了不再归」「重新打开不往回找」都是这一列，导入的条目也不会进来。「让 Zirma 归一下」（A4）不看这一列，只看 `topic_id` 和 `filed_by` 都为空。
 - `link_topics` 加 `created_by TEXT NOT NULL DEFAULT 'user' CHECK (created_by IN ('user', 'zirma'))` 和 `touched INTEGER NOT NULL DEFAULT 1`（Zirma 建的格是 0，你一动就变 1，记号跟着它）。
 - 新表 `link_fixes`：`item_id`、`title`、`site`、`from_path`、`to_path`、`at`。存的是分类的路径文字，不是 id：格子后来删了、改名了，例子照样读得懂。只留最近 30 条。只有你挪 Zirma 归的条目才记；Zirma 自己改主意不算。
-- 新表 `link_autofile`（一行）：`enabled`、`day`、`count`（今天自动归了几条）、`run`（正在跑的那次）。
-- 【A2】迁移 `link:10`：新表 `link_file_passes`，每一次一行：`run_id`、`kind`（auto / sweep）、`sweep`、开始和结束时间、这一批的 `item_ids`、归了哪些 `filed`（条目和归到的格）、新建了哪些 `made`、`undone`、`seen`。撤销和顶上那一行都读它。`link_autofile` 加 `sweep`（「让 Zirma 归一下」正在进行）。
+- 新表 `link_autofile`（一行）：`enabled`、`day`、`count`（今天自动归了几条）、`run`（正在跑的那次）。【J5 起没有 `run`：还没收尾的那次由下面的表自己说，最多一次。】
+- 【A2】迁移 `link:10`：新表 `link_file_passes`，每一次一行：`run_id`、`kind`（auto / sweep）、`sweep`、开始和结束时间、这一批的 `item_ids`、归了哪些 `filed`（条目和归到的格）、新建了哪些 `made`、`undone`、`seen`。撤销和顶上那一行都读它。`link_autofile` 加 `sweep`（「让 Zirma 归一下」正在进行）。【J5，迁移 `link:12`：`run_id` 换成 `ticket`，引用这一次的差事单；单子过了 30 天被清掉时，这一行跟着删，最新的一次留着。】
 - 事件：`link.auto_filed`（带这一批）、`link.auto_file_undone`、`link.auto_file_seen`（关掉那一行，各窗口都收起）、`link.autofile_set`（开关）、`link.autofile_sweep` / `link.autofile_swept`（「让 Zirma 归一下」开始 / 结束）。
 - 操作：`link.autofile`（开关）、`link.autofile_undo`、`link.autofile_seen`、`link.autofile_sweep`。
 

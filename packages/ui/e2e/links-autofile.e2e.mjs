@@ -7,9 +7,26 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { listAreas, updateSettings } from "@zirma/core";
-import { autoFileSnapshot, beginFilePass, createLinksModule, ensureTopic, fileOne, finishFilePass, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
+import { claimNextRun, finishRun, listAreas, openTicket, submitRun, updateSettings, withCoreContext } from "@zirma/core";
+import { autoFileSnapshot, createLinksModule, ensureTopic, FILE_JOB, fileOne, filePassRun, recordPage, saveClip, turnAutoFile } from "@zirma/module-links";
 import { chrome, throwawayWorld } from "./browser.mjs";
+
+/** A filing pass, run as the home node runs one (server `startJob`): its run and the run's ticket, the pass begun with
+ * them, the run then held here instead of by the node's executor, `act` filing as its model would, and the job's next
+ * turn finishing the pass once the run has ended. */
+const filePass = (w, act, { status = "completed", now = Date.now() } = {}) => {
+  const job = filePassRun(w, { now });
+  assert.ok(job, "a pass is due");
+  const run = w.tx(() => {
+    const id = submitRun(w, { requestId: job.requestId, goal: job.goal, profile: "link-file", now }).run.id;
+    job.started(id, openTicket(w, { ...FILE_JOB, subject: null, run: id, now, completes: true }).id);
+    return id;
+  });
+  assert.equal(claimNextRun(w, "e2e", { now })?.id, run);
+  withCoreContext({ actor: "alfred", run: { id: run, owner: "e2e" } }, () => act((params) => fileOne(w, params)));
+  finishRun(w, run, "e2e", { status }, { now });
+  filePassRun(w, { now });
+};
 
 /** Pairs of visible boxes that overlap, among the elements the selector finds. */
 const overlaps = (page, selector) => page.evaluate((selector) => {
@@ -39,12 +56,12 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
   save("mine", "A book I filed myself", { topicId: reading.id });
   // A pass that filed two (one into a category it made) and skipped one, as the home node would run it.
   const ids = [save("a", "Designing data-intensive applications, a long title that has to fit"), save("b", "Weekly tools roundup"), save("c", "Something odd")];
-  setAutoFile(w, true);
-  const pass = beginFilePass(w, { kind: "sweep", sweep: null, itemIds: ids });
-  assert.match(fileOne(w, { id: ids[0], category: "Reading" }), /Filed/);
-  assert.match(fileOne(w, { id: ids[1], category: "Tools", area: second.id }), /new category/);
-  finishFilePass(w, pass);
-  setAutoFile(w, false);
+  turnAutoFile(w, true);
+  filePass(w, (file) => {
+    assert.match(file({ id: ids[0], category: "Reading" }), /Filed/);
+    assert.match(file({ id: ids[1], category: "Tools", area: second.id }), /new category/);
+  });
+  turnAutoFile(w, false);
   save("loose1", "Not filed yet, one"); save("loose2", "Not filed yet, two");
 
   const shots = process.env.SHOTS;
