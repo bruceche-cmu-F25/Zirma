@@ -33,7 +33,10 @@
 .gl-folders { --f-tab: 20px; --f-r: 10px; --f-rim: 22px; --f-face: 112px; --f-in: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 216px)); gap: 36px 30px; }
 /* The same seven category colours as the calendar, including their dark variants.
    The picker shows the actual front and back of the folder. */
-.gl-folder, .gl-objb[data-k], .gl-hue { --f-front: var(--k-fill); --f-back: var(--k-line); }
+.gl-folder, .gl-objb[data-k], .gl-hue {
+  --f-back: var(--k-line);
+  --f-front: color-mix(in oklab, var(--f-back) 55%, var(--k-fill));
+}
 .gl-folder {
   position: relative; isolation: isolate; min-width: 0; display: flex; flex-direction: column; padding-top: calc(var(--f-tab) + var(--f-rim)); text-align: left; user-select: none; -webkit-user-select: none;
 }
@@ -78,7 +81,7 @@
 .gl-shelf-h { margin: 18px 0 -4px; color: var(--muted); font-size: .75rem; font-weight: 600; }
 .gl-folders[data-resting] .gl-folder {
   --f-back: color-mix(in oklab, var(--k-line) 55%, var(--bg));
-  --f-front: color-mix(in oklab, var(--k-fill) 70%, var(--bg));
+  --f-front: color-mix(in oklab, var(--f-back) 55%, var(--bg));
 }
 .gl-folders[data-resting] .gl-folder-name { color: var(--copy); }
 
