@@ -25,7 +25,7 @@ export interface Seed {
   /** Local times "YYYY-MM-DD HH:MM", or `date` for whole days. */
   events?: Array<{ title: string; start?: string; end?: string; date?: string; mine?: boolean; attendees?: number; invite?: boolean; location?: string }>;
   /** Conversations held before this one, each a list of [what the user said, what was answered], `daysAgo` days back.
-   * `session`: a development session in a project, which recall must never find (docs/design/memory.md 4.2). */
+   * `session`: a development session, in a project of its own (docs/design/memory.md 4.2). */
   chats?: Array<{ daysAgo: number; turns: Array<[string, string]>; session?: boolean }>;
   /** Pages of the notes, by path ("手冲/V60 参数"), as Markdown. With any, the node has the notes module. */
   notes?: Array<{ page: string; text: string }>;

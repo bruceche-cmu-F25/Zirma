@@ -245,9 +245,9 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
     const tools = webTools(world, { ...(web ? { web } : {}) });
     return config && !config.search.length ? tools.filter((tool) => tool.name !== "web_search") : tools;
   };
-  // Looking back at earlier conversations (docs/design/memory.md 4.2): everyday turns and the automations' results.
-  // A development session gets neither tool, and its turns are never found.
-  const recall = recallTools(world, { profiles: [ASSISTANT_PROFILE, AUTOMATION_PROFILE] });
+  // Looking back at earlier conversations (docs/design/memory.md 4.2): everyday turns, the automations' results, and
+  // what was said in development sessions. One way: a session gets none of these tools.
+  const recall = recallTools(world, { profiles: [ASSISTANT_PROFILE, AUTOMATION_PROFILE], sessions: [DEVELOPER_PROFILE] });
   // Read for each run: some modules' guidance names the user's own data (their areas).
   const guidance = () => moduleGuidance(world, modules);
   // The user's name and what they have said about how they like things (core preferences.ts), read for each run too.
