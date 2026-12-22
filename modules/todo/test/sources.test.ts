@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, listEvents, openWorld, splitAnswer, withCoreContext, type World } from "@zirma/core";
-import { invokeOp, runTools } from "@zirma/module-kit";
+import { invokeOp, Refused, runTools } from "@zirma/module-kit";
 import {
   acceptTodo, addTodo, completeTodo, deleteTodo, isDayOff, getTodoSettings, listTodos, mirrorCalendar, SAMPLE_OFF_WORDS, setTodoSettings, suggestTodo, todoModule, todosForProposedEvents, updateTodo, type SourceEvent, type TodoSnapshot,
 } from "../src/index.ts";
@@ -71,7 +71,8 @@ test("a suggestion from mail waits to be kept; kept, edited or finished it is th
   const first = suggestTodo(w, { title: "Send the signed lease", due: "2026-11-22", source: from("m1", "Lease   for signature") });
   assert.ok("id" in first);
   assert.deepEqual([first.suggested, first.source], [true, { kind: "mail", ref: "mail:m1", label: "Lease for signature" }]);
-  assert.deepEqual(suggestTodo(w, { title: "Again", source: from("m1", "Lease") }), { error: "A todo from this was already suggested." });
+  const said = (words: string) => (error: unknown) => error instanceof Refused && error.code === "exists" && error.message === words;
+  assert.throws(() => suggestTodo(w, { title: "Again", source: from("m1", "Lease") }), said("A todo from this was already suggested."));
   suggestTodo(w, { title: "Reply to Dana about Friday", source: from("m2", "Friday?") });
   suggestTodo(w, { title: "Buy the thing", source: from("m3", "50% off today") });
 
@@ -85,7 +86,7 @@ test("a suggestion from mail waits to be kept; kept, edited or finished it is th
   updateTodo(w, { id: dana.id }, { due: "2026-11-20" });
   deleteTodo(w, { id: thing.id });
   assert.deepEqual(listTodos(w).map((todo) => [todo.title, todo.suggested]), [["Send the signed lease", undefined], ["Reply to Dana about Friday", undefined]]);
-  assert.deepEqual(suggestTodo(w, { title: "Buy the thing", source: from("m3", "50% off today") }), { error: "The user already said no to a todo from this; do not suggest it again." });
+  assert.throws(() => suggestTodo(w, { title: "Buy the thing", source: from("m3", "50% off today") }), said("The user already said no to a todo from this; do not suggest it again."));
   assert.equal(acceptTodo(w, { id: lease.id }) && listEvents(w).events.filter((entry) => entry.kind === "todo.updated").length, 2, "keeping twice records nothing new");
 });
 
@@ -181,14 +182,13 @@ test("the next time of what repeats can be ticked off only on its day, so clicks
   const vitamins = days.map((date) => event(`vit_${date}`, { title: "Vitamins", startDate: date, endDate: date, recurring: "primary:vit" }));
   mirror(w, vitamins);
   const today = listTodos(w)[0];
-  assert.ok(!("error" in completeTodo(w, { id: today.id }, TODAY)));
+  completeTodo(w, { id: today.id }, TODAY);
   mirror(w, vitamins);
   const tomorrow = listTodos(w)[0];
   assert.equal(tomorrow.due, "2026-11-20");
-  const refused = completeTodo(w, { id: tomorrow.id }, TODAY);
-  assert.match("error" in refused ? refused.error : "", /can be ticked off on that day/);
+  assert.throws(() => completeTodo(w, { id: tomorrow.id }, TODAY), (error: unknown) => error instanceof Refused && error.code === "state" && /can be ticked off on that day/.test(error.message));
   assert.equal(listTodos(w)[0].done, false);
-  assert.ok(!("error" in completeTodo(w, { id: tomorrow.id }, "2026-11-20")));
+  completeTodo(w, { id: tomorrow.id }, "2026-11-20");
   // A todo that does not repeat can be finished early, as always.
   const other = mirror(w, [event("tax", { title: "Tax return due" })]) && listTodos(w).find((todo) => todo.title === "Tax return due")!;
   assert.ok(!("error" in completeTodo(w, { id: other.id }, TODAY)));

@@ -40,7 +40,7 @@ test("todos and topics take only the user's areas", () => {
   const kids = addArea(w, { name: "Kids" });
   assert.equal(addTodo(w, { title: "School forms", area: kids.id }).todo.area, kids.id);
   assert.throws(() => addTodo(w, { title: "x", area: "space" }), /area must be one of: work, life, .*, [\w-]+$/);
-  assert.match((ensureTopic(w, { name: "Rust", area: "space" }) as { error: string }).error, /area must be one of/);
+  assert.throws(() => ensureTopic(w, { name: "Rust", area: "space" }), /area must be one of/);
 });
 
 test("removing an area moves what was in it, in every module, to another area or to none", () => {

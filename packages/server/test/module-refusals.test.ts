@@ -17,12 +17,11 @@ const OLD_SHAPES = [/[{,]\s*error: (?!string\b)/g, /[{,]\s*ok: false\s*[,}]/g];
 const ALLOWED: Record<string, number> = {
   "modules/calendar/src/index.ts": 2,
   "modules/calendar/src/mirror.ts": 1,
-  "modules/calendar/src/write.ts": 43,
-  "modules/links/src/domain.ts": 41,
-  "modules/links/src/filing.ts": 2,
-  "modules/mail/src/index.ts": 4,
+  "modules/calendar/src/write.ts": 8,
+  "modules/links/src/domain.ts": 1,
+  "modules/mail/src/index.ts": 3,
   "modules/mail/src/labels.ts": 5,
-  "modules/mail/src/write.ts": 10,
+  "modules/mail/src/write.ts": 3,
   "modules/notes/src/batch.ts": 11,
   "modules/notes/src/connect.ts": 6,
   "modules/notes/src/context.ts": 1,
@@ -41,8 +40,6 @@ const ALLOWED: Record<string, number> = {
   "modules/notes/src/tidy.ts": 10,
   "modules/notes/src/tools.ts": 5,
   "modules/notes/src/types.ts": 1,
-  "modules/todo/src/domain.ts": 7,
-  "modules/todo/src/index.ts": 2,
 };
 
 function sources(dir: string): string[] {

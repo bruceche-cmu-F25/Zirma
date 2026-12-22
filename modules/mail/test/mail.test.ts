@@ -204,7 +204,7 @@ test("Zirma finds mail with mail_list and reads it with mail_read; a device read
 
   const detail = runQuery([mailModule], w, "mail.message", { id: "m1" }) as { body: string; attachments: string[] };
   assert.deepEqual([detail.body.slice(0, 22), detail.attachments], ["Please sign by Friday.", ["invoice.pdf"]]);
-  assert.deepEqual(runQuery([mailModule], w, "mail.message", { id: "nope" }), { error: "not_found" });
+  assert.throws(() => runQuery([mailModule], w, "mail.message", { id: "nope" }), { name: "Refused", code: "missing" });
 });
 
 test("opening mail clears its unread mark only for that account, across syncs until Gmail marks it unread again", async () => {
@@ -366,7 +366,7 @@ test("archiving checks account permissions at the click and before delivery, and
   } });
   const archive = (requestId: string, target = id) => invokeOp(w, [mailModule], { op: "mail.archive", requestId, input: { account, id: target } });
   await syncMail(w, { google });
-  assert.throws(() => archive("read-only"), { code: "permission" });
+  assert.throws(() => archive("read-only"), { name: "Refused", code: "no_permission" });
   assert.deepEqual(listOutbound(w), []);
   assert.deepEqual(listMail(w).map((item) => item.id), [id]);
 

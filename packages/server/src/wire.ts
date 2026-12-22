@@ -14,7 +14,6 @@ import type {
 } from "@zirma/core";
 import type { McpConnectorError, ModelSignInError, SkillError } from "@zirma/engine-pi";
 import type { OpInputError, Refused as ModuleRefused, ServiceError, UnknownOpError } from "@zirma/module-kit";
-import type { MailLabelError } from "@zirma/module-mail";
 import type { ErrorResponse, RefusalCode, RefusalPrefix } from "@zirma/protocol";
 import type { UploadError } from "./files.ts";
 import type { GoogleError } from "./google.ts";
@@ -142,7 +141,7 @@ interface Refused {
   DeviceError: DeviceError; ProjectError: ProjectError; FileError: FileError; RunError: RunError; NoticeStateError: NoticeStateError;
   ConversationError: ConversationError; UnknownOpError: UnknownOpError; OpInputError: OpInputError; PairingError: PairingError;
   RemoteError: RemoteError; PushError: PushError; UploadError: UploadError; WorkspaceError: WorkspaceError; ProcessError: ProcessError;
-  TerminalError: TerminalError; VoiceError: VoiceError; MailLabelError: MailLabelError; ServiceError: ServiceError; GoogleError: GoogleError;
+  TerminalError: TerminalError; VoiceError: VoiceError; ServiceError: ServiceError; GoogleError: GoogleError;
   SkillError: SkillError; ModelSignInError: ModelSignInError; McpConnectorError: McpConnectorError;
 }
 /** One entry per class, under its own `name`. A key that is not exactly its class's name (renamed on one side, or a
@@ -178,7 +177,6 @@ const REFUSALS: Refusals = {
   ProcessError: { by: { missing: 404, too_many: 409 }, otherwise: 400, code: "process_" },
   TerminalError: { by: { missing: 404, unavailable: 503, too_many: 409 }, otherwise: 400, code: "terminal_" },
   VoiceError: { by: { unavailable: 503, loading: 503, busy: 429 }, otherwise: 502, code: "voice_" },
-  MailLabelError: { by: { missing: 404, permission: 403 }, otherwise: 502, code: "mail_" },
   ServiceError: { by: { reconnect: 409 }, otherwise: 502, code: "google_" },
   GoogleError: { by: { unknown_account: 404, no_client: 409, busy: 429 }, otherwise: 502, code: "" },
   // The engine's (skills, model sign-in, connectors).
@@ -225,7 +223,7 @@ export function statusOf(error: unknown): { status: number; body: ErrorResponse 
     const state = (error as { state?: string }).state;
     return { status: state === "missing" ? 404 : 409, body: { error: message, code: state ?? "state" } };
   }
-  // A module's own "it changed under you" (TodoConflictError), and a request id used for two different commands.
+  // A request id used for two different commands (core CommandConflictError), or anything else that changed under it.
   if (name.endsWith("ConflictError")) return { status: 409, body: { error: message, code: "conflict" } };
   // What core and the modules throw without a name is about what they were given.
   if (name === "Error") return { status: 400, body: { error: message } };

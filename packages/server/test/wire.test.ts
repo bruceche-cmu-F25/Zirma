@@ -6,7 +6,6 @@ import {
 } from "@zirma/core";
 import { McpConnectorError, ModelSignInError, SkillError } from "@zirma/engine-pi";
 import { OpInputError, ServiceError, UnknownOpError } from "@zirma/module-kit";
-import { MailLabelError } from "@zirma/module-mail";
 import { UploadError } from "../src/files.ts";
 import { GoogleError } from "../src/google.ts";
 import { TerminalError, VoiceError } from "../src/index.ts";
@@ -33,7 +32,7 @@ test("a refusal is said as a status by its name and code, whichever address it c
   // Operations.
   assert.deepEqual(said(new UnknownOpError("todo.nope")), [404, undefined]);
   assert.deepEqual(said(new OpInputError("title is required")), [400, undefined]);
-  assert.deepEqual(said(Object.assign(new Error("It changed"), { name: "TodoConflictError" })), [409, "conflict"]);
+  assert.deepEqual(said(Object.assign(new Error("It changed"), { name: "CommandConflictError" })), [409, "conflict"]);
   // The home node's services and the engine's, each code spelled its own way.
   assert.deepEqual(said(new TerminalError("unavailable", "No shell")), [503, "terminal_unavailable"]);
   assert.deepEqual(said(new VoiceError("busy", "One at a time")), [429, "voice_busy"]);
@@ -54,7 +53,7 @@ test("every refusal the home node's parts throw is said as one, never as a fault
     new NoticeStateError("missing"), new ConversationError("missing"), new UnknownOpError("x"), new OpInputError("x"),
     new PairingError("invalid", "x"), new RemoteError("x"), new PushError("x"), new UploadError("too_big", "x"),
     new WorkspaceError("not_git", "x"), new ProcessError("missing", "x"), new TerminalError("missing", "x"), new VoiceError("busy", "x"),
-    new MailLabelError("missing", "x"), new ServiceError("reconnect", "x"), new GoogleError("busy", "x"), new SkillError("not_found", "x"),
+    new ServiceError("reconnect", "x"), new GoogleError("busy", "x"), new SkillError("not_found", "x"),
     new ModelSignInError("missing", "x"), new McpConnectorError("missing", "x"),
   ];
   assert.equal(new Set(thrown.map((error) => error.name)).size, thrown.length, "one of each");

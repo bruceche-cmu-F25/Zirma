@@ -1008,7 +1008,7 @@ test("a mail favorite changes the mirror at once and reaches Gmail through the o
     assert.deepEqual(flags(first), [1, 0]);
     const refused = await favorite(second, false);
     assert.equal(refused.status, 403, "a read-only account cannot remove a Gmail star");
-    assert.equal(((await refused.json()) as { code: string }).code, "mail_permission");
+    assert.equal(((await refused.json()) as { code: string }).code, "no_permission");
     assert.deepEqual(flags(second), [0, 1]);
     await settle();
     assert.equal(calls.length, 0);

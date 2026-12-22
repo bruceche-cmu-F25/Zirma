@@ -166,7 +166,8 @@ export interface ModuleTool<P extends TSchema = TSchema> {
   /**
    * For tools a run may propose instead of doing: the device operation this call stands for, pinned to the exact
    * records it names now (ids and revisions, not a title to search later), and the subjects it touches
-   * (`todo:<id>`), so the proposal goes stale if they change. Tools without it cannot be proposed.
+   * (`todo:<id>`), so the proposal goes stale if they change. Tools without it cannot be proposed. One that cannot be
+   * pinned says why with `{ error }`, or throws `Refused`.
    */
   pin?(world: World, params: Static<P>): { op: string; input: unknown; subjects?: string[]; preview?: string; detail?: string } | { error: string };
 }
@@ -566,6 +567,12 @@ export function jobProfiles(world: World, modules: readonly ZirmaModule[]): Reco
   return out;
 }
 
+/** What a model reads when a tool's work said no: its words. Anything else thrown is a failure, and stays one. */
+function refusedWords(error: unknown): string {
+  if (error instanceof Refused) return error.message;
+  throw error;
+}
+
 function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLevel[]): RunTool {
   const parse = (params: Record<string, unknown>) => checked(tool.parameters, params, `parameters for ${tool.name}`);
   const safely = (text: () => string | undefined) => { try { return text(); } catch { return undefined; } };
@@ -574,7 +581,15 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
     label: tool.label,
     description: tool.description,
     parameters: tool.parameters as unknown as Record<string, unknown>,
-    execute: (params) => tool.execute(world, parse(params)),
+    // A refusal is the model's to read, in its words, as any answer is (docs/design/refusals.md §3.1).
+    execute: (params) => {
+      try {
+        const answer = tool.execute(world, parse(params));
+        return answer instanceof Promise ? answer.catch(refusedWords) : answer;
+      } catch (error) {
+        return refusedWords(error);
+      }
+    },
     ...(tool.describe ? { describe: (params) => safely(() => tool.describe!(world, parse(params))) ?? "" } : {}),
     ...(tool.needsUser ? { needsUser: true } : {}),
   };
@@ -724,7 +739,8 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
           if (!tool) return `Call ${index + 1}: ${String(call.tool)} cannot be proposed. Use one of: ${proposable.map((candidate) => candidate.name).join(", ")}.`;
           let parsed: unknown;
           try { parsed = checked(tool.parameters, call.params ?? {}, `parameters for ${tool.name}`); } catch (error) { return `Call ${index + 1}: ${(error as Error).message}`; }
-          const pinned = tool.pin!(world, parsed as never);
+          let pinned: ReturnType<NonNullable<ModuleTool["pin"]>>;
+          try { pinned = tool.pin!(world, parsed as never); } catch (error) { return `Call ${index + 1}: ${refusedWords(error)}`; }
           if ("error" in pinned) return `Call ${index + 1}: ${pinned.error}`;
           const op = modules.flatMap((module) => module.ops).find((candidate) => candidate.name === pinned.op);
           if (!op) return `Call ${index + 1}: no operation ${pinned.op}.`;

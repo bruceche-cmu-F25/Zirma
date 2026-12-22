@@ -16,9 +16,9 @@ export function sayAbout(api: Pick<Client, "op">, line: PageLine, event: Shown, 
     send: async (words) => {
       const when = eventChange(words, today, event);
       if (!when) { await line.ask(t("say.goal.event", { title: event.title, when: whenText(event), text: words }), { id: `calendar:${event.id}`, title: event.title.slice(0, 200) }); return; }
-      const result = (await api.op("calendar.edit", { account: event.account, id: event.id, when })).result as { error?: string };
-      if (result.error && result.error !== "nothing") throw calendarRefusal(result);
-      if (!result.error) sent({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, when });
+      const { result } = await api.op("calendar.edit", { account: event.account, id: event.id, when }).catch((error: unknown) => { throw calendarRefusal(error); });
+      // Nothing to change: nothing was sent.
+      if ((result as { queued: string | null }).queued) sent({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, when });
     },
   });
 }

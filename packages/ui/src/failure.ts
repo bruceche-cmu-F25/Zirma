@@ -41,8 +41,8 @@ const WHY: Record<RefusalCode, Key> = {
 const CORE_WHY: Partial<Record<string, Key>> = { session_closed: "fail.code.session_closed", archive_busy: "fail.code.busy" };
 const isRefusalCode = (code: string): code is RefusalCode => Object.hasOwn(WHY, code);
 /** A refusal's code, as the home node spells it (`missing`, `session_closed`, `google_reconnect`), to the words for
- * why. A service's prefix (protocol `REFUSAL_PREFIXES`) is looked past, so `mail_reconnect` and `google_reconnect`
- * are both "reconnect"; nothing else is cut, so `not_found` is never read as `found`. */
+ * why. A service's prefix (protocol `REFUSAL_PREFIXES`) is looked past, so `google_reconnect` is "reconnect" and
+ * `voice_busy` is "busy"; nothing else is cut, so `not_found` is never read as `found`. */
 function whyOf(code: string | undefined): Key | undefined {
   if (code === undefined) return undefined;
   if (isRefusalCode(code)) return WHY[code];

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptProposal, CORE_MIGRATIONS, listAreas, listEvents, listOpenProposals, openWorld, partsOf, setWhole, splitAnswer, updateSettings, withCoreContext, type World } from "@zirma/core";
-import { applyStep, assistantTools, invokeOp, moduleMigrations, OpInputError, runTools } from "@zirma/module-kit";
+import { applyStep, assistantTools, invokeOp, moduleMigrations, OpInputError, Refused, runTools } from "@zirma/module-kit";
 import {
-  addTodo, completeTodo, deleteTodo, formatTodo, listTodos, suggestTodo, TodoConflictError, todoModule,
+  addTodo, completeTodo, deleteTodo, formatTodo, listTodos, suggestTodo, todoModule,
   todoRevision, updateTodo, type TodoSnapshot,
 } from "../src/index.ts";
 
@@ -39,15 +39,14 @@ test("an edit made on a stale copy is refused", () => {
   const { todo } = addTodo(w, { title: "Call the bank" });
   const stale = todoRevision(todo);
   updateTodo(w, { id: todo.id }, { title: "Call the bank about the card" });
-  assert.throws(() => updateTodo(w, { id: todo.id, revision: stale }, { title: "x" }), TodoConflictError);
+  assert.throws(() => updateTodo(w, { id: todo.id, revision: stale }, { title: "x" }), (error: unknown) => error instanceof Refused && error.code === "conflict");
 });
 
 test("a title that matches several todos asks for an id", () => {
   const w = world();
   addTodo(w, { title: "Email Alice" });
   addTodo(w, { title: "Email Bob" });
-  const result = completeTodo(w, { title: "email" });
-  assert.ok("error" in result && /matches 2 todos/.test(result.error));
+  assert.throws(() => completeTodo(w, { title: "email" }), (error: unknown) => error instanceof Refused && error.code === "invalid" && /matches 2 todos/.test(error.message));
 });
 
 test("device commands replay by request id and validate their input", () => {
@@ -229,4 +228,21 @@ test("a deleted todo is part of no goal any more", () => {
   assert.deepEqual(partsOf(w, "goal:ml").map((one) => one.part), [`todo:${todo.id}`]);
   deleteTodo(w, { id: todo.id });
   assert.deepEqual(partsOf(w, "goal:ml"), []);
+});
+
+test("a todo op that says no throws its reason, keeps nothing, and is not recorded as done (refusals.md R2)", () => {
+  const w = world();
+  const { todo } = addTodo(w, { title: "Call the bank" });
+  const stale = todoRevision(todo);
+  updateTodo(w, { id: todo.id }, { title: "Call the bank about the card" });
+  const before = listEvents(w).events.length;
+  const refusedWith = (code: string) => (error: unknown) => error instanceof Refused && error.code === code;
+  assert.throws(() => invokeOp(w, [todoModule], { op: "todo.complete", requestId: "r-missing", input: { id: "nope" } }), refusedWith("missing"));
+  assert.throws(() => invokeOp(w, [todoModule], { op: "todo.update", requestId: "r-stale", input: { id: todo.id, revision: stale, patch: { title: "x" } } }), refusedWith("conflict"));
+  assert.throws(() => invokeOp(w, [todoModule], { op: "todo.delete", requestId: "r-gone", input: { id: "nope" } }), refusedWith("missing"));
+  assert.equal(listEvents(w).events.length, before, "nothing written");
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM core_commands WHERE request_id LIKE 'r-%'").get()!.n, 0, "none recorded");
+  // The model still reads the same words as before.
+  const complete = runTools(w, [todoModule]).find((tool) => tool.name === "todo_complete")!;
+  assert.equal(complete.execute({ id: "nope" }, new AbortController().signal), 'No todo with id "nope".');
 });

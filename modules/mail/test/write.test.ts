@@ -175,7 +175,8 @@ test("the mail page hears what was sent from here: Zirma's draft once accepted, 
   assert.equal(sent.length, 2, "a retried click does not send twice");
   assert.equal(bodyOf(decode(sent[1].body.raw)), "One more thing: who signs first?");
   assert.deepEqual(page().map((mail) => mail[3]), ["done", "done"]);
-  assert.match(String((invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-2", input: { ...own, to: ["Leo <leo@studio.example>"] } }).result as { error?: string }).error), /plain email addresses/);
+  assert.throws(() => invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-2", input: { ...own, to: ["Leo <leo@studio.example>"] } }), { name: "Refused", code: "invalid", message: /plain email addresses/ });
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM core_commands WHERE request_id = 'own-2'").get()!.n, 0, "a refused send is not recorded as done");
 });
 
 test("the mail page's sent mail: the last 30 of the last 14 days, oldest first", () => {

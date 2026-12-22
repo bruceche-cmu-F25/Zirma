@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MailDetail, MailMessage, MailSent, SendInput } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
+import { ApiError } from "../../api.ts";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import type { PageLine } from "../../shell/about.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
@@ -62,9 +63,9 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
   useEffect(() => {
     let alive = true;
     setDetail("loading");
-    api.query<MailDetail | { error: string }>("mail.message", { id: message.id, account: message.account })
-      .then((result) => { if (alive) setDetail("error" in result ? "gone" : result); })
-      .catch((failed: unknown) => { if (alive) setDetail({ failed }); });
+    api.query<MailDetail>("mail.message", { id: message.id, account: message.account })
+      .then((result) => { if (alive) setDetail(result); })
+      .catch((failed: unknown) => { if (alive) setDetail(failed instanceof ApiError && failed.code === "missing" ? "gone" : { failed }); });
     return () => { alive = false; };
   }, [message.id, message.account, tries]);
   useEffect(() => {

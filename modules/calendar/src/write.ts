@@ -13,7 +13,7 @@
  * be dragged to another time before they say yes (`calendar.retime`). The proposal stays a proposal.
  */
 import { randomInt } from "node:crypto";
-import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localeOf, localTime, localeTag, ProposalStateError, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
+import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localeOf, localTime, localeTag, ProposalStateError, Refused, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { addDays, mapEvent, type GoogleEvent } from "./google.ts";
 import { colourOf, colourSeries, putEvent } from "./mirror.ts";
 import type { CalendarPending, CalendarWhen } from "./types.ts";
@@ -115,9 +115,8 @@ function pendingFor(world: World, account: string, id: string): Outbound[] {
   });
 }
 
-function queue(world: World, action: "add" | "move" | "respond", payload: AddInput | MoveInput | RespondInput): { queued: string } | { error: string } {
-  const problem = "when" in payload ? checkWhen(payload.when) : null;
-  if (problem) return { error: problem };
+function queue(world: World, action: "add" | "move" | "respond", payload: AddInput | MoveInput | RespondInput): { queued: string } {
+  if ("when" in payload) refuseBadTime(payload.when);
   const say = SAY[userLocale(world)];
   const preview = action === "add" ? say.add(payload as AddInput) : action === "move" ? say.move(payload as MoveInput) : say.respond(payload as RespondInput);
   const afterId = payload.eventId ? pendingFor(world, payload.account, `${payload.calendarId}:${payload.eventId}`).at(-1)?.id : undefined;
@@ -157,12 +156,12 @@ export const calendarOps = [
   defineOp({
     name: "calendar.retime",
     input: Type.Object({ proposal: Type.String({ minLength: 1, maxLength: 64 }), step: Type.Integer({ minimum: 0, maximum: 19 }), when: WhenSchema }),
-    run(world, input): { ok: true } | { error: DirectRefusal } {
+    run(world, input): { ok: true } {
       let proposal: Proposal;
-      try { proposal = getProposal(world, input.proposal); } catch { return { error: "gone" }; }
+      try { proposal = getProposal(world, input.proposal); } catch { throw proposalGone(); }
       const step = proposal.steps[input.step];
-      if (proposal.state !== "open" || !step || (step.op !== "calendar.add" && step.op !== "calendar.move")) return { error: "gone" };
-      if (checkWhen(input.when as When)) return { error: "bad_time" };
+      if (proposal.state !== "open" || !step || (step.op !== "calendar.add" && step.op !== "calendar.move")) throw proposalGone();
+      refuseBadTime(input.when as When);
       const locale = userLocale(world);
       const next = { ...(step.input as AddInput | MoveInput), when: input.when as When };
       const moving = step.op === "calendar.move" ? `${(next as MoveInput).calendarId}:${(next as MoveInput).eventId}` : undefined;
@@ -174,7 +173,7 @@ export const calendarOps = [
       try {
         amendProposal(world, proposal.id, input.step, { ...step, input: next, preview }, summary);
       } catch (error) {
-        if (error instanceof ProposalStateError) return { error: "gone" };
+        if (error instanceof ProposalStateError) throw proposalGone();
         throw error;
       }
       return { ok: true };
@@ -186,12 +185,12 @@ export const calendarOps = [
     name: "calendar.create",
     input: Type.Object({ ...Ids, title: Type.String({ minLength: 1, maxLength: 300 }), when: WhenSchema,
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }),
-    run(world, input): { queued: string; id: string; k?: string } | { error: DirectRefusal } {
+    run(world, input): { queued: string; id: string; k?: string } {
       const calendar = writableCalendar(world, input.account, input.calendarId);
-      if (!calendar) return { error: "no_write" };
+      if (!calendar) throw notWritable();
       const title = input.title.trim();
-      if (!title) return { error: "nothing" };
-      if (checkWhen(input.when as When)) return { error: "bad_time" };
+      if (!title) throw new Refused("invalid", "An event needs a title", { field: "title" });
+      refuseBadTime(input.when as When);
       const location = input.location?.trim(), notes = input.notes?.trim();
       const payload: AddInput & { eventId: string } = {
         account: input.account, calendarId: calendar.id, calendar: calendar.name, title, when: input.when as When,
@@ -206,11 +205,11 @@ export const calendarOps = [
     name: "calendar.edit",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }), title: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })), when: Type.Optional(WhenSchema),
       location: Type.Optional(Type.String({ maxLength: 300 })), notes: Type.Optional(Type.String({ maxLength: 4000 })) }),
-    run(world, input): { queued: string; k?: string } | { error: DirectRefusal } {
+    run(world, input): { queued: string | null; k?: string } {
       const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
-      if (!row) return { error: "gone" };
-      if (!writableCalendar(world, row.account, row.calendar_id)) return { error: "no_write" };
-      if (row.organizer_self !== 1) return { error: "not_yours" };
+      if (!row) throw eventGone();
+      if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
+      if (row.organizer_self !== 1) throw notOrganizer();
       const title = input.title?.trim();
       const pending = pendingFor(world, row.account, row.id);
       const rename = pending.findLast((entry) => entry.action === "edit" && (entry.payload as EditInput).changes.title !== undefined);
@@ -219,8 +218,9 @@ export const calendarOps = [
         ...(title && title !== currentTitle ? { title } : {}), ...(input.when ? { when: input.when as When } : {}),
         ...(input.location !== undefined ? { location: input.location.trim() } : {}), ...(input.notes !== undefined ? { notes: input.notes.trim() } : {}),
       };
-      if (!Object.keys(changes).length) return { error: "nothing" };
-      if (changes.when && checkWhen(changes.when)) return { error: "bad_time" };
+      // Nothing changed is no refusal: there is nothing to send.
+      if (!Object.keys(changes).length) return { queued: null };
+      if (changes.when) refuseBadTime(changes.when);
       const payload: EditInput = {
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, changes,
         notify: row.attendees > 1, attendees: row.attendees,
@@ -234,7 +234,7 @@ export const calendarOps = [
   defineOp({
     name: "calendar.delete",
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }) }),
-    run(world, input): { queued: string } | { error: DirectRefusal } {
+    run(world, input): { queued: string } {
       const row = world.db.prepare("SELECT * FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id) as Row | undefined;
       const locale = userLocale(world);
       // A mirror refresh can find an add whose POST is still waiting for a retry. In either case the undo
@@ -245,13 +245,13 @@ export const calendarOps = [
       });
       const afterId = pendingFor(world, input.account, input.id).at(-1)?.id ?? creation?.id;
       if (!row) {
-        if (!creation) return { error: "gone" };
+        if (!creation) throw eventGone();
         const made = creation.payload as AddInput & { eventId: string };
         const payload: DeleteInput = { account: made.account, calendarId: made.calendarId, eventId: made.eventId, title: made.title, at: format(made.when, locale), notify: false, attendees: 0 };
         return { queued: enqueueOutbound(world, { module: "calendar", action: "delete", payload, preview: SAY[locale].delete(payload), idempotent: true, quiet: true, afterId }).id };
       }
-      if (!writableCalendar(world, row.account, row.calendar_id)) return { error: "no_write" };
-      if (row.organizer_self !== 1) return { error: "not_yours" };
+      if (!writableCalendar(world, row.account, row.calendar_id)) throw notWritable();
+      if (row.organizer_self !== 1) throw notOrganizer();
       const payload: DeleteInput = {
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, at: whenWas(row, locale),
         notify: row.attendees > 1, attendees: row.attendees,
@@ -262,9 +262,17 @@ export const calendarOps = [
   }),
 ];
 
-/** Why a change typed on the calendar page was not taken: the account or calendar may not be changed, the event is
- * no longer there, someone else organizes it, its times make no event, or nothing was changed. */
-export type DirectRefusal = "no_write" | "gone" | "not_yours" | "bad_time" | "nothing";
+/** Why a change typed on the calendar page is not taken (docs/design/refusals.md): the event is no longer there; the
+ * calendar may not be changed, or someone else organizes the event (`detail.organizer`); its times make no event
+ * (`detail.field` is `when`) or it has no title. The page has its own words for each. */
+const eventGone = () => new Refused("missing", "That event is gone");
+const proposalGone = () => new Refused("missing", "That proposal or its step is no longer open");
+const notWritable = () => new Refused("no_permission", "Zirma may not change this calendar");
+const notOrganizer = () => new Refused("no_permission", "Someone else organizes this event", { organizer: false });
+function refuseBadTime(when: When): void {
+  const problem = checkWhen(when);
+  if (problem) throw new Refused("invalid", problem, { field: "when" });
+}
 
 /** What a device reads when the user opens one event to change it: its description is not in the snapshot. */
 export const calendarQueries = [
@@ -273,7 +281,8 @@ export const calendarQueries = [
     input: Type.Object({ account: Ids.account, id: Type.String({ maxLength: 300 }) }),
     run(world, input) {
       const row = world.db.prepare("SELECT notes FROM calendar_events WHERE account = ? AND id = ?").get(input.account, input.id);
-      return row ? { notes: (row.notes as string | null) ?? "" } : { error: "not_found" };
+      if (!row) throw eventGone();
+      return { notes: (row.notes as string | null) ?? "" };
     },
   }),
 ];
@@ -317,12 +326,12 @@ function localInstant(value: string): string | null {
 const DEFAULT_MINUTES = 60;
 
 /** `lasting`: minutes an event with a start and no end is given (a new event); without it, both are needed. */
-function whenFrom(params: { start?: string; end?: string; date?: string; end_date?: string }, lasting?: number): When | { error: string } {
+function whenFrom(params: { start?: string; end?: string; date?: string; end_date?: string }, lasting?: number): When {
   if (params.date) return { date: params.date, endDate: params.end_date ?? params.date };
   const start = params.start ? localInstant(params.start) : null;
   const end = params.end ? localInstant(params.end)
     : start && lasting && params.end === undefined ? new Date(Date.parse(start) + lasting * 60_000).toISOString() : null;
-  if (!start || !end) return { error: "Give start and end as YYYY-MM-DDTHH:MM (local time), or date (and end_date) for whole days." };
+  if (!start || !end) throw new Refused("invalid", "Give start and end as YYYY-MM-DDTHH:MM (local time), or date (and end_date) for whole days.", { field: "when" });
   return { start, end };
 }
 
@@ -416,27 +425,25 @@ export const calendarWriteTools = [
     execute: () => PROPOSE_ONLY,
     pin(world, params) {
       const when = whenFrom(params, DEFAULT_MINUTES);
-      if ("error" in when) return when;
       // A model that did not read the calendar first would add what is there already ("周五下午2点和张伟开会").
       const twin = params.again ? null : sameEvent(world, params.title, when);
-      if (twin) return { error: `Not proposed: the calendar already has “${twin.title}” ${twin.at}. If that is the event the user means, propose nothing and tell them it is there. Only if it is another event, call calendar_add again with again: true.` };
+      if (twin) throw new Refused("exists", `Not proposed: the calendar already has “${twin.title}” ${twin.at}. If that is the event the user means, propose nothing and tell them it is there. Only if it is another event, call calendar_add again with again: true.`);
       const accounts = world.db.prepare("SELECT account FROM calendar_sources WHERE can_write = 1 ORDER BY account").all().map((row) => row.account as string);
-      if (!accounts.length) return { error: NO_WRITE };
+      if (!accounts.length) throw new Refused("no_permission", NO_WRITE);
       const options = accounts.flatMap((account) => (source(world, account)?.calendars ?? []).filter((calendar) => calendar.writable).map((calendar) => ({ account, ...calendar })));
       const target = params.calendar
         ? options.find((calendar) => calendar.name.toLowerCase() === params.calendar!.toLowerCase()) ?? options.find((calendar) => calendar.name.toLowerCase().includes(params.calendar!.toLowerCase()))
         : options[0];
-      if (!target) return { error: `No calendar called ${params.calendar} that Zirma may change. Ones it may: ${options.map((calendar) => calendar.name).join(", ") || "none"}.` };
-      if (params.until && !params.repeat) return { error: "until is only for an event that repeats" };
-      if (params.until && !/^\d{4}-\d{2}-\d{2}$/.test(params.until)) return { error: "until is YYYY-MM-DD" };
+      if (!target) throw new Refused("missing", `No calendar called ${params.calendar} that Zirma may change. Ones it may: ${options.map((calendar) => calendar.name).join(", ") || "none"}.`);
+      if (params.until && !params.repeat) throw new Refused("invalid", "until is only for an event that repeats");
+      if (params.until && !/^\d{4}-\d{2}-\d{2}$/.test(params.until)) throw new Refused("invalid", "until is YYYY-MM-DD");
       const repeat: Repeat | undefined = params.repeat ? { every: params.repeat, ...(params.until ? { until: params.until } : {}) } : undefined;
       const input: AddInput = {
         account: target.account, calendarId: target.id, calendar: target.name, title: params.title.trim(), when,
         ...(params.location ? { location: params.location } : {}), ...(params.notes ? { notes: params.notes } : {}), ...(repeat ? { repeat } : {}),
         eventId: newEventId(),
       };
-      const problem = checkWhen(when);
-      if (problem) return { error: problem };
+      refuseBadTime(when);
       return { op: "calendar.add", input, preview: withClashes(world, SAY[userLocale(world)].add(input), input.when) };
     },
   }),
@@ -450,13 +457,11 @@ export const calendarWriteTools = [
     execute: () => PROPOSE_ONLY,
     pin(world, params) {
       const row = eventRow(world, params.event);
-      if (!row) return { error: `No event ${params.event} in the calendar mirror. Use calendar_list for ids.` };
-      if (!writableCalendar(world, row.account, row.calendar_id)) return { error: NO_WRITE };
-      if (row.organizer_self !== 1) return { error: "The user does not organize this event, so it cannot be moved for everyone. Propose an answer (calendar_respond), or suggest they ask the organizer." };
+      if (!row) throw new Refused("missing", `No event ${params.event} in the calendar mirror. Use calendar_list for ids.`);
+      if (!writableCalendar(world, row.account, row.calendar_id)) throw new Refused("no_permission", NO_WRITE);
+      if (row.organizer_self !== 1) throw new Refused("no_permission", "The user does not organize this event, so it cannot be moved for everyone. Propose an answer (calendar_respond), or suggest they ask the organizer.", { organizer: false });
       const when = whenFrom(params);
-      if ("error" in when) return when;
-      const problem = checkWhen(when);
-      if (problem) return { error: problem };
+      refuseBadTime(when);
       const input: MoveInput = {
         account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, etag: row.etag, when,
         notify: row.attendees > 1, attendees: row.attendees,
@@ -474,9 +479,9 @@ export const calendarWriteTools = [
     execute: () => PROPOSE_ONLY,
     pin(world, params) {
       const row = eventRow(world, params.event);
-      if (!row) return { error: `No event ${params.event} in the calendar mirror. Use calendar_list for ids.` };
-      if (!row.response || row.organizer_self === 1) return { error: "This is not an invitation the user can answer." };
-      if (!writableCalendar(world, row.account, row.calendar_id)) return { error: NO_WRITE };
+      if (!row) throw new Refused("missing", `No event ${params.event} in the calendar mirror. Use calendar_list for ids.`);
+      if (!row.response || row.organizer_self === 1) throw new Refused("state", "This is not an invitation the user can answer.");
+      if (!writableCalendar(world, row.account, row.calendar_id)) throw new Refused("no_permission", NO_WRITE);
       const locale = userLocale(world);
       const at = whenWas(row, locale);
       const input: RespondInput = { account: row.account, calendarId: row.calendar_id, eventId: row.id.slice(row.calendar_id.length + 1), title: row.title, response: params.response, at };

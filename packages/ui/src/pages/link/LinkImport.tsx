@@ -15,7 +15,6 @@ import { Icon } from "../../shell/icons.tsx";
 import { siteOf } from "../../site.ts";
 import { t } from "../../i18n/index.ts";
 import { useProblem } from "../../shell/Problem.tsx";
-import { refusal } from "../../failure.ts";
 
 const host = (url: string) => siteOf(url) ?? url;
 
@@ -51,8 +50,7 @@ export function ImportBookmarks({ topics, areas, onClose, onDone }: {
     try {
       for (let at = 0; at < entries.length; at += IMPORT_CHUNK) {
         const response = await api.op("link.import", { importId, entries: entries.slice(at, at + IMPORT_CHUNK) });
-        const result = response.result as { added?: number; filed?: number; error?: string; code?: string };
-        if (result?.error) throw refusal(result);
+        const result = response.result as { added?: number; filed?: number };
         added += result.added ?? 0;
         filed += result.filed ?? 0;
         setSent(Math.min(entries.length, at + IMPORT_CHUNK));
