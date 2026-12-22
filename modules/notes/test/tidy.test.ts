@@ -8,10 +8,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimNextRun, CORE_MIGRATIONS, finishRun, listOpenProposals, openWorld, requestCancel, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, finishRun, interruptOrphanedRuns, listOpenProposals, openTicket, openWorld, requestCancel, submitRun, tidyWorld, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, jobProfiles, moduleGuidance, runQuery, runTools } from "@zirma/module-kit";
 import { listPages, createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSnapshot } from "../src/index.ts";
-import { askTidy, isUntitled, onlyAddress, TIDY_PROFILE, tidyStarted, type AskTidy } from "../src/tidy.ts";
+import { askTidy, everTidied, isUntitled, onlyAddress, permitMaterial, TIDY_PROFILE, tidyStarted, type AskTidy } from "../src/tidy.ts";
+import { NOTE_MODULE } from "../src/follow.ts";
 import { guideFor, WRITING_GUIDE } from "../src/guide.ts";
 import { SHOWN_BEFORE } from "../src/guide.ts";
 import { chatOfLine } from "@zirma/protocol";
@@ -45,7 +46,7 @@ function setup(locale: "zh" | "en" = "zh") {
     const asked = askTidy(world, library, { page, fp: fp(page) }, locale);
     assert.ok(asked.ok);
     const run = newRun();
-    tidyStarted(world, asked.id, run);
+    tidyStarted(world, asked, openTicket(world, { module: NOTE_MODULE, job: "tidy", subject: asked.permit.page, run }).id);
     return { asked, run };
   };
   /** `note_tidy` called by a run. */
@@ -87,7 +88,7 @@ test("words pasted into an empty page are tidied as pasted; lines the user wrote
     const asked = askTidy(world, library, { page, fp: fp(page), pasted }, "zh");
     assert.ok(asked.ok);
     const run = newRun();
-    tidyStarted(world, asked.id, run);
+    tidyStarted(world, asked, openTicket(world, { module: NOTE_MODULE, job: "tidy", subject: asked.permit.page, run }).id);
     return { asked, run };
   };
   // Nothing on the page but the paste (the page as the paste left it comes along): a plain tidying, as before.
@@ -272,6 +273,75 @@ test("a run that ends without writing shows as failed; one the user stopped show
   requestCancel(world, b.run);
   finishRun(world, b.run, "test", { status: "cancelled" });
   assert.deepEqual(states().map((one) => [one.page, one.state]), [["甲", "failed"]]);
+});
+
+test("a tidying whose run the home node lost in a restart shows as failed, and its run may not write", () => {
+  const { write, press, tidy, states, world } = setup();
+  write("无标题", `${PASTED}\n`);
+  const { run } = press("无标题");
+  assert.equal(interruptOrphanedRuns(world, "home-2"), 1);
+  assert.deepEqual(states().map((one) => one.state), ["failed"]);
+  assert.match(tidy(run, { text: TIDIED }), /no permit/);
+});
+
+test("a month on, upkeep lets go of a tidying that was stopped or failed; one held for a yes stays, and the notes still know a page was tidied", () => {
+  const { write, press, tidy, states, world, op, file } = setup();
+  write("甲", "一\n二\n");
+  write("乙", "一\n二\n");
+  write("无标题", `${PASTED}\n`);
+  const stopped = press("甲");
+  requestCancel(world, stopped.run);
+  finishRun(world, stopped.run, "test", { status: "cancelled" });
+  const held = press("无标题");
+  write("无标题", `${PASTED}\n我又加了一行\n`);
+  assert.match(tidy(held.run, { text: TIDIED, title: "发布对齐" }), /waits there for their yes/);
+  const failed = press("乙");
+  finishRun(world, failed.run, "test", { status: "completed" });
+  op("note.tidy_close", { id: failed.asked.id });
+  tidyWorld(world, { now: Date.now() + 40 * 86_400_000 });
+  // The one stopped goes (job-runs.md 1.3 #3); the one put away stays only as the newest tidying there was.
+  assert.deepEqual(world.db.prepare("SELECT page FROM note_tidy ORDER BY page").all().map((row) => row.page), ["乙", "无标题"]);
+  assert.deepEqual(states().map((one) => [one.page, one.state]), [["无标题", "held"]]);
+  assert.equal(everTidied(world), true);
+  assert.deepEqual(op("note.tidy_apply", { id: held.asked.id }), { ok: true, id: "发布对齐" });
+  assert.equal(file("发布对齐"), TIDIED);
+});
+
+test("tidyings kept before job tickets move onto them as they stand, one whose run already stopped shown as not done", () => {
+  const root = mkdtempSync(join(tmpdir(), "zirma-tidy-old-"));
+  const path = join(mkdtempSync(join(tmpdir(), "zirma-tidy-world-")), "world.sqlite");
+  const module = createNotesModule({ defaultRoot: root });
+  const before = openWorld(path, [...CORE_MIGRATIONS, ...module.migrations.filter((one) => one.id !== "note:25")]);
+  const run = (id: string) => {
+    const made = submitRun(before, { requestId: id, goal: "tidy", profile: TIDY_PROFILE }).run.id;
+    assert.equal(claimNextRun(before, "test")?.id, made);
+    return made;
+  };
+  const lost = run("lost");
+  interruptOrphanedRuns(before, "home-2");
+  const stopped = run("stopped");
+  requestCancel(before, stopped);
+  finishRun(before, stopped, "test", { status: "cancelled" });
+  const going = run("going");
+  const now = Date.now();
+  const at = (s: number) => new Date(now - 60_000 + s * 1000).toISOString();
+  const permit = before.db.prepare("INSERT INTO note_tidy (id, page, fp, named, run, state, body, at) VALUES (?, ?, 'fp', 1, ?, ?, ?, ?)");
+  permit.run("t-going", "还在整理", going, "running", null, at(1));
+  permit.run("t-lost", "重启丢了", lost, "running", null, at(2));
+  permit.run("t-stopped", "停了", stopped, "running", null, at(3));
+  permit.run("t-held", "等你点头", null, "held", "整理好的字\n", at(4));
+  permit.run("t-done", "写好了", going, "done", null, at(5));
+  permit.run("t-closed", "收起了", null, "closed", null, at(6));
+  permit.run("t-never", "没开始", null, "running", null, at(7));
+  before.close();
+
+  const after = openWorld(path, [...CORE_MIGRATIONS, ...module.migrations]);
+  assert.deepEqual(tidyStates(after).map((one) => [one.page, one.state]), [
+    ["还在整理", "running"], ["重启丢了", "failed"], ["等你点头", "held"], ["写好了", "done"], ["没开始", "failed"],
+  ]);
+  assert.deepEqual(permitMaterial(after, going), { file: null, pasted: null }, "the one still going may still write");
+  assert.equal(permitMaterial(after, lost), null);
+  assert.equal(everTidied(after), true);
 });
 
 test("the tidy task has its own few tools, and no other run is offered note_tidy", () => {

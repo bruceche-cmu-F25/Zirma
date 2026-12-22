@@ -13,7 +13,7 @@ import { diffNotes } from "./snapshot-patch.ts";
 import { LAYER_MIGRATIONS } from "./layer-store.ts";
 import { openSuggestions } from "./layer.ts";
 import { compileState } from "./compile.ts";
-import { everTidied, TIDY_MIGRATIONS, tidyStates } from "./tidy.ts";
+import { everTidied, TIDY_MIGRATIONS, TIDY_TICKET_MIGRATIONS, tidyStates } from "./tidy.ts";
 import { keepWebPage, MATERIAL_MIGRATIONS, readMaterialNow } from "./material.ts";
 import { BATCH_MIGRATIONS, batchStates } from "./batch.ts";
 import { starters, STARTERS_MIGRATIONS } from "./starters.ts";
@@ -107,7 +107,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   const module = defineModule({
     id: NOTE_MODULE,
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS, ...CONNECT_TICKET_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS, ...CONNECT_TICKET_MIGRATIONS, ...TIDY_TICKET_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ...notesOps(context),
     tools: tools.chat,
