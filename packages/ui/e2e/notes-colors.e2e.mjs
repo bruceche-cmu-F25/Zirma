@@ -1,6 +1,7 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/notes-colors.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-links-chats.md §3
  * (K2): selected words get one of six colours or a yellow highlight from the bar over them. The bar's first button
+ * says so: several colours under its A, one when the words have one, and its word beside a full-width column. It
  * opens a row of dots and a highlight; the same colour again takes it off; Escape or a press outside shuts the row;
  * ⌘⇧H highlights. The file says `<span style="color:red">` and `==…==`; the page draws the app's own hues, in light
  * and dark, and the row and the bar stay in the window and apart at a phone's width. */
@@ -77,7 +78,11 @@ for (const locale of ["en", "zh"]) {
       await bar.waitFor();
       const first = await bar.locator("button").evaluateAll((buttons) => buttons.slice(0, 4).map((one) => one.getAttribute("aria-label") ?? one.textContent.trim()));
       assert.deepEqual(first, words.buttons, `${where}: colour first, then the formatting`);
-      await bar.getByRole("button", { name: words.colour }).click();
+      const button = bar.getByRole("button", { name: words.colour });
+      const line = () => button.locator(".nt-aa-line i").evaluateAll((parts) => new Set(parts.map((one) => getComputedStyle(one).backgroundColor)).size);
+      assert.equal(await line(), 4, `${where}: several colours under the A, not a line that reads as underline`);
+      assert.equal(await button.locator(".nt-bar-word").isVisible(), size.width === 1180, `${where}: its word where there is room`);
+      await button.click();
       await palette.waitFor();
       assert.equal(await palette.locator("button[data-color]").count(), 7, `${where}: the default and six colours`);
       const [rowBox, barBox] = [await palette.boundingBox(), await bar.boundingBox()];
@@ -107,6 +112,8 @@ for (const locale of ["en", "zh"]) {
 
       // The same colour again takes it off.
       await select(page, words.red);
+      await until(async () => await line() === 1, `${where}: the words' own colour under the A`);
+      await shot(page, `${scheme}-${size.width}-red`);
       await bar.getByRole("button", { name: words.colour }).click();
       assert.equal(await palette.getByRole("button", { name: words.red_, exact: true }).getAttribute("aria-pressed"), "true", `${where}: the words' colour is the pressed one`);
       await palette.getByRole("button", { name: words.red_, exact: true }).click();
