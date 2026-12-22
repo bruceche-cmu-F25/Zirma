@@ -14,7 +14,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { coreContext, withCoreContext, withDefaultActor } from "./context.ts";
 import { latestEventSeq, recordDomainEvent, toEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
-import { createNotice } from "./notices.ts";
+import { createNotice, settleNotices } from "./notices.ts";
 import type { World } from "./world.ts";
 import type { CoreEvent, Proposal, ProposalState, ProposalStep } from "@zirma/protocol";
 import { runIs } from "@zirma/protocol";
@@ -68,12 +68,10 @@ function setState(db: DatabaseSync, id: string, state: ProposalState, now: numbe
 }
 
 /** Once it is decided, the proposal's notice has said its piece, and so has the result of the run that proposed it
- * (that result was "I proposed this"). */
+ * (that result was "I proposed this"). Settled like any notice, so a welcome that counted that result counts again. */
 function closeNotices(db: DatabaseSync, id: string, now: number): void {
-  db.prepare(`UPDATE core_notices SET state = 'acknowledged', claimed_by = NULL, claim_until = NULL, updated_at = ?
-    WHERE state NOT IN ('acknowledged', 'expired') AND (
-      (kind = 'proposal' AND json_extract(payload, '$.proposalId') = ?)
-      OR (kind = 'run_result' AND json_extract(payload, '$.runId') = (SELECT run_id FROM core_proposals WHERE id = ?)))`).run(iso(now), id, id);
+  const made = db.prepare("SELECT run_id FROM core_proposals WHERE id = ?").get(id);
+  settleNotices(db, { proposal: { id, runId: (made?.run_id as string | null | undefined) ?? null } }, { now });
 }
 
 function event(world: World, proposal: Proposal, kind: string, payload: Record<string, unknown>, now: number): CoreEvent {
