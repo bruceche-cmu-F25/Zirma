@@ -8,10 +8,12 @@ import type { Node as PmNode } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 import { assignSources, blanksBefore, compose, parsePage, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail } from "@zirma/module-notes/types";
+import { ApiError } from "../../api.ts";
+import { failureKind } from "../../failure.ts";
 import { blocksToDoc, docToBlocks } from "./schema.ts";
-import { useNotesAddresses } from "./addresses.ts";
+import { changedPage, notesReason, type SaveAnswer, useNotesAddresses } from "./addresses.ts";
 import { changedRuns, mergeBlocks } from "./merge.ts";
-import { heldEdits, type HeldEdit } from "./heldEdits.ts";
+import { heldEdits, type HeldEdit, type Save } from "./heldEdits.ts";
 
 export type SaveState =
   | { kind: "saved" }
@@ -123,11 +125,13 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
     if (composed.text === current.text) { report.current({ kind: "saved" }); return true; }
     current.busy = true;
     report.current({ kind: "saving" });
-    let answer: Awaited<ReturnType<typeof notes.save>> | { failed: unknown };
+    // Saved; refused (the page changed since, the notes moved, a page of Zirma's: only the user can settle it); or
+    // failed on the way (not reached, broken), which a later save may get past.
+    let answer: SaveAnswer | { refused: ApiError } | { failed: unknown };
     try {
       answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
     } catch (error) {
-      answer = { failed: error };
+      answer = error instanceof ApiError && failureKind(error) === "refused" ? { refused: error } : { failed: error };
     }
     current.busy = false;
     if (view.current !== editor || page.current !== current) {
@@ -139,22 +143,25 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
       return saved;
     }
     if ("failed" in answer) report.current({ kind: "failed", error: answer.failed });
-    else if (answer.ok) {
+    else if ("ok" in answer) {
       current.fp = answer.fp;
       current.text = composed.text;
       current.parsed = parsePage(composed.text);
       // Typing during a slow save may still be inside the debounce interval when navigation resumes.
       if (editor.state.doc !== sent) current.again = true;
       else report.current({ kind: "saved" });
-    } else if (answer.reason === "changed" && answer.current && bringIn(editor, current, answer.current)) {
-      // What changed elsewhere is in the editor now, beside the user's words, and the page stands on that version:
-      // saved again at once, on top of it.
-      current.again = true;
-      merged.current?.();
     } else {
-      // Not written: nothing more is tried until the user chooses.
-      current.stuck = true;
-      report.current(answer.reason === "changed" ? { kind: "changed", current: answer.current } : { kind: answer.reason === "library" ? "library" : "unsaved" });
+      const now = changedPage(answer.refused);
+      if (now && bringIn(editor, current, now)) {
+        // What changed elsewhere is in the editor now, beside the user's words, and the page stands on that version:
+        // saved again at once, on top of it.
+        current.again = true;
+        merged.current?.();
+      } else {
+        // Not written: nothing more is tried until the user chooses.
+        current.stuck = true;
+        report.current(now !== undefined ? { kind: "changed", current: now } : { kind: notesReason(answer.refused) === "library" ? "library" : "unsaved" });
+      }
     }
     let saved = "ok" in answer && answer.ok;
     if (current.again && !current.stuck) { current.again = false; saved = await flush(); }
@@ -181,7 +188,11 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
       if (kept.current === editor.state.doc || !(current.busy || dirty())) return;
       // Held in this window, and saved from there if this last save does not get through (heldEdits.ts).
       const edit: HeldEdit = { key, library: detail.library, id: detail.id, title: detail.title, doc: editor.state.doc, text: current.text, fp: current.fp };
-      const { save } = notes;
+      // A refused save is handed over as such (`Save`): the held edit then waits for the user.
+      const save: Save = (body) => notes.save(body).catch((error: unknown) => {
+        if (failureKind(error) !== "refused") throw error;
+        return { refused: error };
+      });
       heldEdits.hold(edit);
       void flush().then((saved) => {
         if (saved) { heldEdits.settle(edit, { saved: true }); return; }

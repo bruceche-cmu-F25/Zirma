@@ -28,7 +28,9 @@ export interface HeldEdit {
  * to do when it is opened. `saved`: saved after all, from here. */
 export interface HeldNews { kind: "held" | "stuck" | "saved"; edit: HeldEdit }
 
-type Save = (body: { library: string; id: string; base: string | null; text: string }) => Promise<SaveAnswer>;
+/** Saves the page from here: saved, or `refused` when the home node said no (only the page, with the user, can settle
+ * that); a request that failed on the way (not reached, broken) rejects, and is tried again later. */
+export type Save = (body: { library: string; id: string; base: string | null; text: string }) => Promise<SaveAnswer | { refused: unknown }>;
 
 /** How the editor's last save ended. Not saved: the file it stands on now, the page as it would be written (null when
  * the words would not read back), whether it stopped for the user, and how to save. */
@@ -118,15 +120,15 @@ export class HeldEdits {
     if (this.held.get(edit.key) !== entry || !save || write === null) return;
     entry.tries += 1;
     const sent = save({ library: edit.library, id: edit.id, base: edit.fp, text: write })
-      .then((answer): SaveAnswer | { failed: unknown } => answer, (error: unknown) => ({ failed: error }));
-    entry.landing = sent.then((answer) => ("ok" in answer && answer.ok ? { text: write, fp: answer.fp } : null));
+      .then((answer): SaveAnswer | { refused: unknown } | { failed: unknown } => answer, (error: unknown) => ({ failed: error }));
+    entry.landing = sent.then((answer) => ("ok" in answer ? { text: write, fp: answer.fp } : null));
     const answer = await sent;
     entry.landing = undefined;
     // Taken back by the page meanwhile: its editor heard how this ended through `landed`.
     if (this.held.get(edit.key) !== entry) return;
     // Not reached, or broken on the way (said when the page closed): again, after a longer pause.
     if ("failed" in answer) { this.later(entry); return; }
-    if (answer.ok) {
+    if ("ok" in answer) {
       this.held.delete(edit.key);
       this.tell({ kind: "saved", edit });
       return;

@@ -8,13 +8,13 @@ import type { ExecutedProposal } from "../../proposalResult.ts";
 import { ASSISTANT_ACTOR, chatOf, runIs, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { chatReader, pickChats, type NoteChats } from "./chats.ts";
-import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks } from "../../shell/pageTalks.ts";
 import { TalksMenu } from "../../shell/TalksMenu.tsx";
 import type { PageHeadSlots } from "../../shell/page.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
-import { useNotesAddresses } from "./addresses.ts";
+import { notesReason, useNotesAddresses } from "./addresses.ts";
 import { askedOfNotes, topLine, useMadeFromNotes, useTidying, useWrittenFromNotes, type PutFor, type TopLine } from "./tidying.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -492,8 +492,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (text === undefined) madeHere.current.add(made.id);
     else {
       const found = await api.query<PageDetail>("note.page", { id: made.id });
-      const copy = await notes.save({ library: found.library, id: made.id, base: found.fp, text });
-      if (!copy.ok || editor.current?.id !== at || editor.current.markdown() !== text) return;
+      await notes.save({ library: found.library, id: made.id, base: found.fp, text });
+      if (editor.current?.id !== at || editor.current.markdown() !== text) return;
       editor.current.copied();
     }
     if (parent) setOpen((was) => new Set(was).add(parent));
@@ -582,7 +582,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!fp) return;
     setStarting({ page: id, id: null });
     tidying.setNote(null);
-    let answer: TidyStart;
+    let answer: { id: string };
     try {
       answer = await notes.tidy({
         library: detail.library, id, fp,
@@ -590,19 +590,17 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       });
     } catch (error) {
       setStarting(null);
-      tell.failed(error);
+      // Refused: said by the notes' own reason where this page has words for it.
+      const why = failureKind(error) === "refused" ? notesReason(error) : undefined;
+      if (why === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
+      else if (why === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
+      else if (why === "changed") tell.say({ text: t("notes.tidy.changed") });
+      else tell.failed(error);
       return;
     }
-    if (answer.ok) {
-      // Known by its id from here on: finished quickly, it may come back already under the page's new name.
-      tidying.follow({ id: answer.id, page: id });
-      setStarting({ page: id, id: answer.id });
-      return;
-    }
-    setStarting(null);
-    if (answer.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
-    else if (answer.reason === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
-    else tell.say({ text: t(answer.reason === "changed" ? "notes.tidy.changed" : "notes.failed") });
+    // Known by its id from here on: finished quickly, it may come back already under the page's new name.
+    tidying.follow({ id: answer.id, page: id });
+    setStarting({ page: id, id: answer.id });
   });
 
   /** A file put in a page of the user's words, explained on a page of its own under it instead of merged in: a batch
@@ -610,9 +608,13 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const explainNew = act(async () => {
     const file = at ? offers[at]?.file : undefined;
     if (!detail || !file || starting) return;
-    const answer = await notes.batch({ library: detail.library, parent: detail.id, items: [{ path: file.path, title: guessTitle(file.name) }] });
-    if (answer.ok) { offer(detail.id, null); return; }
-    tell.say({ text: answer.reason === "too_many" ? t("notes.batch.tooMany", { n: 40 }) : t("notes.failed") });
+    const started = await notes.batch({ library: detail.library, parent: detail.id, items: [{ path: file.path, title: guessTitle(file.name) }] })
+      .then(() => true, (error: unknown) => {
+        if (notesReason(error) !== "too_many") throw error;
+        tell.say({ text: t("notes.batch.tooMany", { n: 40 }) });
+        return false;
+      });
+    if (started) offer(detail.id, null);
   });
 
   // A card reads its conversation from the list as it is now, so it follows a rename; one not listed (archived, or
@@ -651,12 +653,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!line) return;
     if (chatOf(material.ref)) { line.say(t("notes.square.sayChat", { words, title: material.name, address: material.ref })); return; }
     if (!/^https?:\/\//i.test(material.ref)) { line.say(t("notes.square.say", { words, what: material.ref })); return; }
-    void notes.keepWeb({ url: material.ref, page: at }).then((kept) => {
-      if (kept.ok) line.say(t("notes.square.sayWeb", { words, what: `[[${kept.name}]]`, url: material.ref }));
-      else if (kept.reason === "web_off") tell.say({ text: t("notes.square.webOff") });
+    void notes.keepWeb({ url: material.ref, page: at }).then((kept) => line.say(t("notes.square.sayWeb", { words, what: `[[${kept.name}]]`, url: material.ref })), (error: unknown) => {
+      if (notesReason(error) === "web_off") tell.say({ text: t("notes.square.webOff") });
       // Nothing to keep (a page of pictures, a site that will not be read this way): Zirma tries the address itself.
-      else line.say(t("notes.square.say", { words, what: material.ref }));
-    }, (error: unknown) => tell.failed(error));
+      else if (failureKind(error) === "refused") line.say(t("notes.square.say", { words, what: material.ref }));
+      else tell.failed(error);
+    });
   };
 
   /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
