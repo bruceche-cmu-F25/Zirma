@@ -91,3 +91,20 @@ test("an executor whose lease ran out stops its engine at the next beat, and the
   sweepRuns(w);
   assert.equal(runState(w, run.id), "interrupted");
 });
+
+test("a run nobody is there for is never given a tool that needs the user, under any name; a run someone is there for is", { timeout: 10_000 }, async () => {
+  const { w } = clocked();
+  // A tool that asks, under a name no list of names would know.
+  const asks: RunTool = { ...askUser, name: "check_with_you", needsUser: true };
+  const reads: RunTool = { name: "todo_list", label: "Todos", description: "", parameters: { type: "object" }, execute: () => "none" };
+  const both: Record<string, RunProfile> = {
+    here: { instructions: "", tools: [asks, reads] },
+    away: { instructions: "", tools: [asks, reads], unattended: true },
+  };
+  const given: Record<string, string[]> = {};
+  const engine: EnginePort = { submit: async (request) => { given[request.goal] = request.tools.map((tool) => tool.name); return { reply: "ok" }; } };
+  submitRun(w, { requestId: "r1", goal: "here", profile: "here" });
+  submitRun(w, { requestId: "r2", goal: "away", profile: "away" });
+  await createRunDrain(w, engine, { owner: "home", profiles: both }).kick();
+  assert.deepEqual(given, { here: ["check_with_you", "todo_list"], away: ["todo_list"] });
+});

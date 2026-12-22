@@ -24,9 +24,6 @@ const ASK: Record<Locale, { readPage: string; background: string }> = {
   zh: { readPage: "允许 {assistant} 读浏览器里这个页面吗？", background: "允许 {assistant} 在后台运行这条命令吗？" },
   en: { readPage: "Let {assistant} read this page in the browser?", background: "Let {assistant} run this command in the background?" },
 };
-/** Not for an automation's own runs: asking (nobody answers), making or changing automations and preferences (only
- * the user does), and forgetting a fact about the user (only on their asking; docs/design/memory.md 4.3). */
-const UNATTENDED_EXCLUDED = new Set(["ask_user", "automation_add", "automation_update", "area_add", "preference_add", "preference_remove", "note_forget"]);
 
 const PERSONA = `You are {assistant}, the user's personal assistant in Zirma, carrying out one request in a conversation.
 Use only the tools you have. Make exactly the changes the request asks for. If the request needs something
@@ -264,8 +261,10 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
     },
     [AUTOMATION_PROFILE]: {
       get instructions() { return named(world, [PERSONA, UNATTENDED, user(), guidance()].filter(Boolean).join("\n\n")); },
-      // Nothing irreversible is offered at all (not even to ask about), and nothing that asks.
-      get tools() { return [...runTools(world, modules, { askFor: [] }), ...assistantTools(world, modules), ...recall, ...online()].filter((tool) => !UNATTENDED_EXCLUDED.has(tool.name)); },
+      // Nothing irreversible is offered at all (not even to ask about). The tools that need the user (asking, the
+      // user's automations, areas and preferences, forgetting about them) are left out by the executor, which never
+      // gives them to an unattended run (core offeredTools; docs/design/unattended-rules.md).
+      get tools() { return [...runTools(world, modules, { askFor: [] }), ...assistantTools(world, modules), ...recall, ...online()]; },
       unattended: true,
     },
     // The modules' own background work (the notes' compile task): only the tools the module gives it. A job that

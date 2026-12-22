@@ -429,7 +429,7 @@ export function notesTools(context: NotesContext): NotesTools {
         execute: (world, params) => rememberSaid(world, ready(world).library, params, saidHere(world), userLocale(world)),
       }),
       defineTool({
-        name: "note_forget", label: "Forget about the user", level: "local",
+        name: "note_forget", label: "Forget about the user", level: "local", needsUser: true,
         description: "Take one fact off the notes' page about the user, when the user asks you to forget it. Copy the line as the page has it. It is not written again; the user sees a line under your reply that puts it back.",
         parameters: Type.Object({ fact: Type.String({ description: "The line to forget, as the page about the user has it" }) }),
         describe: (_world, params) => params.fact,

@@ -56,6 +56,15 @@ export interface RunTool {
   permission?(params: Record<string, unknown>): string;
   /** A short description of a call, shown as a step (e.g. the todo's title). */
   describe?(params: Record<string, unknown>): string;
+  /** Only for a run someone is there for: it asks the user, or it changes what only the user decides (their
+   * automations, areas, preferences, what Zirma remembers about them). An unattended run is never given it
+   * (offeredTools; docs/design/unattended-rules.md §3.1). */
+  needsUser?: true;
+}
+/** The tools a run under `profile` is given: all of its tools, except that a run nobody is there for never gets one
+ * that needs the user, whatever the profile put together (docs/design/unattended-rules.md §3.2). */
+export function offeredTools(profile: Pick<RunProfile, "tools" | "unattended">): readonly RunTool[] {
+  return profile.unattended ? profile.tools.filter((tool) => !tool.needsUser) : profile.tools;
 }
 /** A tool as an engine sees it: bound to the run, it answers with the text the model reads back. */
 export interface EngineTool extends Omit<RunTool, "execute"> {
@@ -276,7 +285,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     request: Parameters<RunToolContext["ask"]>[0] & { allowSession?: boolean },
     currentDecision?: () => "allow" | "deny" | undefined,
   ): Promise<string> => {
-    // Unattended: a question would wait for no one. The profile offers no tool that asks; this is the backstop.
+    // Unattended: a question would wait for no one. No tool that asks is offered (offeredTools); this is the backstop.
     if (profile.unattended) return Promise.reject(new Error("This run is unattended: nobody can answer. Propose the change instead."));
     const opened = openRequest(world, run.id, options.owner, {
       kind: request.kind ?? "input", question: request.question, options: request.options,
@@ -375,7 +384,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   // run's lease even if an engine loses the async context, and record each call.
   // What a tool read of the user's things is kept for an automation's run: its page shows it (run-sources.ts).
   const keepsSources = !!run.automationId;
-  const tools = profile.tools.map((tool): EngineTool => ({
+  const tools = offeredTools(profile).map((tool): EngineTool => ({
     ...tool,
     execute: async (params, signal) => {
       const step = newId();
