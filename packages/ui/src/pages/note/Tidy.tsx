@@ -10,8 +10,7 @@ import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { FileInfo } from "./addresses.ts";
 import { Slip } from "./Slip.tsx";
-
-export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+import { fileName } from "./tidying.ts";
 
 /** What the line offers to tidy the page with: words pasted into an empty page (Z2), as it counts them; or, on a page
  * with words of the user's own (docs/design/notes-study.md 3.1), words `added` to it or a `file` put in it. */
