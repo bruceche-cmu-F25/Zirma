@@ -8,8 +8,8 @@
  *
  * Without that permission a favorite is saved in Zirma only. A Gmail star cannot be removed from here then.
  */
-import { enqueueOutbound, listOutbound, localeOf, recordDomainEvent, userLocale, type Locale, type Outbound, type World, defineOp, Type, type Delivered, type ModuleServices } from "@zirma/module-kit";
-import { changeGmailLabel, MailLabelError } from "./labels.ts";
+import { enqueueOutbound, listOutbound, localeOf, recordDomainEvent, Refused, userLocale, type Locale, type Outbound, type World, defineOp, Type, type Delivered, type ModuleServices } from "@zirma/module-kit";
+import { changeGmailLabel } from "./labels.ts";
 
 export interface StarInput { account: string; id: string; starred: boolean }
 
@@ -46,10 +46,10 @@ export const favoriteOp = defineOp({
     return world.tx((db) => {
       const row = db.prepare(`SELECT m.starred, m.local_saved, m.subject, s.can_modify FROM mail_messages AS m
         LEFT JOIN mail_sources AS s ON s.account = m.account WHERE m.account = ? AND m.id = ?`).get(account, id);
-      if (!row) throw new MailLabelError("missing", "This message is no longer in Zirma Mail");
+      if (!row) throw new Refused("missing", "This message is no longer in Zirma Mail");
       const canModify = row.can_modify === 1;
       if (!canModify && !starred && row.starred === 1) {
-        throw new MailLabelError("permission", "Enable Gmail star syncing in Settings to remove a Gmail star");
+        throw new Refused("no_permission", "Enable Gmail star syncing in Settings to remove a Gmail star");
       }
       const scope: "gmail" | "local" = canModify || row.starred === 1 ? "gmail" : "local";
       // Starring in Gmail keeps a local save until Gmail has it (deliverStar clears it), so a star Gmail refuses

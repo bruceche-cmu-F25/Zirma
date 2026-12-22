@@ -1,14 +1,5 @@
 import { deliveryState, type Delivered, type Locale, type ModuleServices } from "@zirma/module-kit";
 
-export class MailLabelError extends Error {
-  override readonly name = "MailLabelError";
-  readonly code: "missing" | "permission";
-  constructor(code: MailLabelError["code"], message: string) {
-    super(message);
-    this.code = code;
-  }
-}
-
 const SAY = {
   en: { permission: "Gmail star and archive sync is not enabled for this account", missing: "This message no longer exists in Gmail" },
   zh: { permission: "这个账户没有开启 Gmail 星标和归档同步", missing: "这封邮件在 Gmail 里已经不在了" },

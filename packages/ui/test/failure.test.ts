@@ -20,7 +20,6 @@ test("a refusal is said by its code; a service's prefix does not hide it; an unk
   setLocale("zh");
   assert.equal(failureText(new ApiError(404, "Conversation not found", "missing")).text, "没做成：它已经不在了");
   assert.equal(failureText(new ApiError(409, "Reconnect Google", "google_reconnect")).text, "没做成：要重新连一下 Google");
-  assert.equal(failureText(new ApiError(409, "Reconnect Google", "mail_reconnect")).text, "没做成：要重新连一下 Google");
   const unknown = failureText(new ApiError(400, "The folder needs a full path", "bad_name"));
   assert.equal(unknown.text, "没做成");
   assert.equal(unknown.detail, "The folder needs a full path", "the home node's words only as the detail");

@@ -1,5 +1,5 @@
 /** Gmail's recent inbox and previously seen saved or important messages, mirrored for reading on the home node. */
-import { getSettings, listOutbound, localStamp, mailRemindersOn, recordDomainEvent, withDefaultActor, type World, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { getSettings, listOutbound, localStamp, mailRemindersOn, recordDomainEvent, Refused, withDefaultActor, type World, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
 import { archiveOp, deliverArchive, visibleMail } from "./archive.ts";
 import { deliverStar, favoriteOp, starsOnTheirWay } from "./favorites.ts";
 import { BODY_VERSION, INBOX_MAX, readInbox, unescapeHtml } from "./google.ts";
@@ -9,7 +9,6 @@ import type { MailCategory, MailDetail, MailMessage, MailSent, MailSnapshot, Mai
 
 export type { MailCategory, MailDetail, MailMessage, MailSent, MailSnapshot, MailSource } from "./types.ts";
 export { deliverStar, type StarInput } from "./favorites.ts";
-export { MailLabelError } from "./labels.ts";
 export { extractBody, mapMessage, parseAddress, type GmailMessage } from "./google.ts";
 export { htmlText, tidyText } from "./text.ts";
 export { buildRaw, checkAddress, deliverMail, type SendInput } from "./write.ts";
@@ -305,7 +304,11 @@ export const mailModule = defineModule({
     defineQuery({
       name: "mail.message",
       input: Type.Object({ id: Type.String({ maxLength: 64 }), account: Type.Optional(Type.String({ maxLength: 320 })) }),
-      run: (world, input) => getMail(world, input.id, input.account) ?? { error: "not_found" },
+      run: (world, input) => {
+        const found = getMail(world, input.id, input.account);
+        if (!found) throw new Refused("missing", "No such message in Zirma Mail");
+        return found;
+      },
     }),
   ],
   tools: [

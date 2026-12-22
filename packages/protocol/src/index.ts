@@ -779,7 +779,7 @@ export const REFUSAL_CODES = ["missing", "exists", "invalid", "changed", "confli
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 /** What the home node puts before the code of a refusal of the core's or of one of its services (server wire.ts):
  * `google_reconnect` is Google's `reconnect`. A module's refusal has none. */
-export const REFUSAL_PREFIXES = ["area_", "preference_", "file_", "git_", "process_", "terminal_", "voice_", "mail_", "google_", "skill_"] as const;
+export const REFUSAL_PREFIXES = ["area_", "preference_", "file_", "git_", "process_", "terminal_", "voice_", "google_", "skill_"] as const;
 export type RefusalPrefix = (typeof REFUSAL_PREFIXES)[number];
 
 /** A refusal, as a device gets it with a 4xx. `error`: the home node's words, English, for a log or a tooltip, never
