@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptProposal, claimNextRun, CORE_MIGRATIONS, declineProposal, finishRun, getProposal, listOpenProposals, openProposal, openWorld, submitRun, withCoreContext, type ProposalStep, type World } from "@zirma/core";
+import { acceptProposal, addProject, claimNextRun, CORE_MIGRATIONS, declineProposal, finishRun, getProposal, listOpenProposals, openProposal, openWorld, startSession, submitRun, trustProject, withCoreContext, type ProposalStep, type World } from "@zirma/core";
 import { applyStep, runTools, type ModuleServices } from "@zirma/module-kit";
 import { chatOfLine } from "@zirma/protocol";
 import { createNotesModule, Library } from "../src/index.ts";
@@ -307,6 +307,10 @@ test("with no cursor they go at the end; a page not open, Zirma's own or missing
 test("left out by code: already on the page, said twice, the page itself, no such page or conversation, not an address", async (t) => {
   const { world, running, tool, chat } = await setup(t);
   const run = running("ask-1");
+  // A development session: found by the search, but not a thing a page holds.
+  const folder = mkdtempSync(join(tmpdir(), "zirma-offer-project-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const session = startSession(world, { projectId: trustProject(world, addProject(world, { path: folder }).id).id, title: "Compare indexes" });
   // A link the page already has.
   await tool("note_put", run.id, { text: "See https://example.com/have." });
   const said = await tool("note_offer", run.id, { items: [
@@ -316,6 +320,7 @@ test("left out by code: already on the page, said twice, the page itself, no suc
     { address: "[[Indexes]]", why: "itself" },
     { address: "[[Nowhere]]", why: "missing" },
     { address: "zirma://chat/nope", why: "missing" },
+    { address: `zirma://chat/${session.id}`, why: "a session" },
     { address: "mailto:someone@example.com", why: "not a thing" },
   ] });
   assert.match(said, /^Laid out 1 /);
@@ -323,7 +328,8 @@ test("left out by code: already on the page, said twice, the page itself, no suc
   assert.match(said, /\(said twice\)/);
   assert.match(said, /\[\[Indexes\]\] \(the page itself\)/);
   assert.match(said, /\[\[Nowhere\]\] \(no such page\)/);
-  assert.match(said, /zirma:\/\/chat\/nope \(no such conversation of the user's\)/);
+  assert.match(said, /zirma:\/\/chat\/nope \(no such everyday conversation of the user's\)/);
+  assert.ok(said.includes(`zirma://chat/${session.id} (no such everyday conversation of the user's)`));
   assert.match(said, /mailto:someone@example\.com \(not a web address, a conversation or a page\)/);
   assert.equal(listOpenProposals(world).length, 1);
 
