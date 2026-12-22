@@ -517,3 +517,37 @@ for (const locale of ["zh", "en"]) {
     });
   }
 }
+
+test("The seven theme swatches preview both folder surfaces and the chosen colour survives a scheme change", async t => {
+  const { page, base, thing, broke } = await open(t, "zh", 1180);
+  await page.goto(`${base}/#p=goal.home&item=${thing}`);
+  await page.locator(".gl-settings").click();
+  const choices = page.locator(".gl-hue");
+  await choices.first().waitFor();
+  assert.equal(await choices.count(), 7);
+  const choice = page.locator('.gl-hue[aria-pressed="false"]').first();
+  const hue = await choice.getAttribute("data-k");
+  const swatch = () => page.locator(`.gl-hue[data-k="${hue}"]`).evaluate(el =>
+    ["::after", "::before"].map(part => getComputedStyle(el, part).backgroundColor));
+  const light = await swatch();
+  assert.notEqual(light[0], light[1]);
+  await choice.click();
+  await page.locator(".gl-card button[type=submit]").click();
+  await page.locator(`.gl-fhead[data-k="${hue}"]`).waitFor();
+  await page.locator(".gl-fback").click();
+  const folder = page.locator(`.gl-folder[data-id="${thing}"][data-k="${hue}"]`);
+  const surfaces = () => folder.evaluate(el =>
+    [".gl-f-front", ".gl-f-back"].map(part => getComputedStyle(el.querySelector(part)).backgroundColor));
+  await folder.waitFor();
+  await page.waitForFunction(() => !document.documentElement.dataset.folder);
+  assert.deepEqual(await surfaces(), light);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator('[data-scheme="dark"] .gl-folder').first().waitFor();
+  const dark = await surfaces();
+  assert.notDeepEqual(dark, light);
+  await folder.click();
+  await page.locator(".gl-settings").click();
+  await page.locator(`.gl-hue[data-k="${hue}"][aria-pressed="true"]`).waitFor();
+  assert.deepEqual(await swatch(), dark);
+  assert.deepEqual(broke, []);
+});
