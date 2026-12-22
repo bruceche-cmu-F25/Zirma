@@ -30,6 +30,7 @@ export interface JobTicket {
   subject: string | null;
   run: string;
   state: TicketState;
+  /** Why it ended; kept when an ended ticket is closed after. */
   ended: TicketEnding | null;
   at: string;
   /** When it stopped being open; null while it is. */

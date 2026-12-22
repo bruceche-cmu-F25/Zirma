@@ -75,7 +75,7 @@ test("a run that did its thing keeps its ticket done; a done or settled ticket s
 });
 
 test("the permit is the acting run's open ticket of that job, and nothing else", () => {
-  const { w, start } = setup();
+  const { w, start, finish } = setup();
   const { run, ticket } = start();
   const other = start("Postgres", "connect");
   const acting = (id: string | null, ask: () => unknown) => withCoreContext({ actor: ASSISTANT_ACTOR, ...(id ? { run: { id, owner: "exec" } } : {}) }, ask);
@@ -86,6 +86,11 @@ test("the permit is the acting run's open ticket of that job, and nothing else",
   assert.equal(ticketOf(w, { module: "notes", job: "tidy" }, run)?.id, ticket.id, "named outside a tool");
   closeTicket(w, ticket.id);
   assert.equal(ticketOf(w, { module: "notes", job: "tidy" }, run), null, "let go: it may no longer write");
+  // One that did not come off, put away after: closed, and still saying why it ended.
+  finish(run, "completed");
+  finish(other.run, "failed");
+  assert.equal(closeTicket(w, other.ticket.id), true);
+  assert.deepEqual([getTicket(w, other.ticket.id)?.state, getTicket(w, other.ticket.id)?.ended], ["closed", "failed"]);
 });
 
 test("a newer run of a job for the same thing takes the place of the one before; a start asked again keeps its ticket", () => {

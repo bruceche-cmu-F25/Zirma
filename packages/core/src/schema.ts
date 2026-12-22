@@ -541,7 +541,9 @@ CREATE TABLE core_job_tickets (
   ended TEXT CHECK (ended IS NULL OR ended IN ('failed', 'cancelled', 'interrupted', 'gone', 'no_result')),
   at TEXT NOT NULL,
   settled_at TEXT,
-  CHECK ((state = 'ended') = (ended IS NOT NULL)),
+  -- An ended ticket says why; a closed one keeps it, if it had ended before it was let go.
+  CHECK (state != 'ended' OR ended IS NOT NULL),
+  CHECK (ended IS NULL OR state IN ('ended', 'closed')),
   CHECK ((state = 'open') = (settled_at IS NULL))
 ) STRICT;
 CREATE INDEX core_job_tickets_run ON core_job_tickets(run_id);
