@@ -1,0 +1,90 @@
+/** What the notes module's parts share: its options, the library a world has open, and what a device or a tool learns
+ * when a library rule refuses something. index.ts makes one for each module and hands it to the ops and queries
+ * (ops.ts), the model's tools and what a run is told about them (tools.ts), and the work in the background (jobs.ts). */
+import { orElse, savedLocale, type World } from "@zirma/module-kit";
+import { libraryRow, type LibraryRow } from "./domain.ts";
+import { Library, LibraryError } from "./library.ts";
+import { clearSubjectPages, ensureAbout, mergeAbout } from "./layer.ts";
+import type { ReadPdf, ReadWeb } from "./material.ts";
+import type { ReadCard } from "./cards.ts";
+
+export interface NotesOptions {
+  /** Where a new install keeps its notes: `~/Documents/notes` for the installed app; a development or trial node
+   * keeps its own, next to its world, so it never writes into the user's real notes. */
+  defaultRoot: string;
+  /** A page moved or was renamed (and the pages under it): the home node lets the todo list follow (todo sources). */
+  onMoved?(world: World, from: string, to: string): void;
+  /** Opens a PDF and gives its text page by page: the PDFs put in pages are read with it, so Zirma can search and
+   * read them (notes-study.md 6). Without one, only text files are read. */
+  readPdf?: ReadPdf;
+  /** Reads a web page (the home node's careful reader): a web card asked about is kept as a text file
+   * (notes-interaction.md §7.3). Without one, nothing is kept and Zirma reads the address itself. */
+  readWeb?: ReadWeb;
+  /** Looks a web address up for its card (the home node's careful reader): its title, its site's icon, a video's
+   * cover (notes-interaction.md §3.2). Without one, an address in a page is shown as the address. */
+  readCard?: ReadCard;
+}
+
+/** The library a world has open: its folder, its id (a save made in another library is refused), and its row. */
+export interface OpenLibrary { library: Library; id: string; row: LibraryRow }
+
+/** What the notes module's ops, queries, tools and jobs share. */
+export interface NotesContext {
+  readonly options: NotesOptions;
+  /** The library as it is now: nothing is made. */
+  open(world: World): OpenLibrary;
+  /** The library, made if it is the default one and not there yet (the first time the notes are opened), with the
+   * page about the user in the user's language and Zirma's old pages on subjects cleared, each once per start. */
+  ready(world: World): OpenLibrary;
+}
+
+/** The empty page about the user, named in the user's language: not before one is saved (a node starts before the
+ * app first opens and saves the language it finds), so a Chinese user does not get "About you". */
+export const aboutWhenLocale = (world: World, library: Library): boolean => {
+  const locale = savedLocale(world);
+  if (locale) ensureAbout(world, library, locale);
+  return !!locale;
+};
+
+export function notesContext(options: NotesOptions): NotesContext {
+  const open = (world: World): OpenLibrary => {
+    const row = libraryRow(world, options.defaultRoot);
+    const library = new Library(row.root);
+    return { library, id: row.library, row };
+  };
+  /** The default library of each world once it was made, with its page about the user: not on every call again. */
+  const made = new WeakMap<World, string>();
+  /** Each world's library whose pages about the user were made one (mergeAbout): once per start, in any folder. */
+  const merged = new WeakMap<World, string>();
+  /** Each world's library looked at for Zirma's old pages on subjects (clearSubjectPages): once per start. */
+  const cleared = new WeakMap<World, string>();
+  const ready = (world: World): OpenLibrary => {
+    const found = open(world);
+    if (found.row.root === options.defaultRoot && made.get(world) !== found.row.root) {
+      found.library.ensure();
+      if (aboutWhenLocale(world, found.library)) made.set(world, found.row.root);
+    }
+    const locale = merged.get(world) === found.row.root ? null : savedLocale(world);
+    if (locale) {
+      mergeAbout(world, found.library, locale);
+      merged.set(world, found.row.root);
+    }
+    if (cleared.get(world) !== found.row.root) {
+      orElse("notes: clear Zirma's old pages on subjects", () => clearSubjectPages(world, found.library), []);
+      cleared.set(world, found.row.root);
+    }
+    return found;
+  };
+  return { options, open, ready };
+}
+
+/** What a device or a tool learns when a library rule refuses something. */
+export function refused(error: unknown): { error: string; code: string } {
+  if (error instanceof LibraryError) return { error: error.message, code: error.code };
+  throw error;
+}
+
+/** What `run` answers, or what a device learns when a library rule refuses it (`refused`). */
+export function refusing<T>(run: () => T): T | { error: string; code: string } {
+  try { return run(); } catch (error) { return refused(error); }
+}
