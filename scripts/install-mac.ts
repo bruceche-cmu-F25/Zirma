@@ -11,8 +11,9 @@
  * 4. Production's world is backed up to <data>/backups/ (the last ten are kept), so going back to an older tag can
  *    take the data back too: an older build may not read what a newer one migrated (docs/WORKFLOW.md §5).
  * 5. The new app is copied in beside the installed one and checked there (its signature, and that it is the commit
- *    asked for). Only then is the installed Zirma.app quit and switched for it, and the new one opened; if that fails,
- *    the one that was installed goes back (packages/desktop/src/replace-app.ts), and the old build goes to the Trash
+ *    asked for). Only then is the installed Zirma.app asked to quit and switched for it, and the new one opened; if it
+ *    does not quit, nothing is replaced (packages/desktop/src/quit-app.ts), and if the switch fails, the one that was
+ *    installed goes back (packages/desktop/src/replace-app.ts), and the old build goes to the Trash
  *    only once the new one is open. Its home node agent now names another build, so the app reloads it and the node
  *    runs the new code on the same world (docs/packaging.md §4.1). An app from before the rename (Isocline.app) is quit
  *    too and moved to the Trash; the new app retires its home node and moves its world to the new folder when it
@@ -25,14 +26,13 @@ import { basename, join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { dataDirNamed, stageDataDir } from "../packages/core/src/stage.ts";
+import { quitInstalledApp } from "../packages/desktop/src/quit-app.ts";
 import { type AppSteps, stageApp, switchApp } from "../packages/desktop/src/replace-app.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const target = "/Applications/Zirma.app";
 /** The app under its name before the rename: quit and moved to the Trash when Zirma.app goes in. */
 const OLD_TARGET = "/Applications/Isocline.app";
-/** An app's own process, not its home node (which runs the same executable with arguments). */
-const appProcess = (app: string) => `^${app}/Contents/MacOS/${app.replace(/^.*\/(.+)\.app$/, "$1")}$`;
 const ref = process.argv[2] ?? "HEAD";
 /** How many of the installer's world backups are kept. */
 const KEEP_BACKUPS = 10;
@@ -106,25 +106,10 @@ function toTrash(path: string): void {
   renameSync(path, join(homedir(), ".Trash", `${name} ${new Date().toISOString().replace(/[:.]/g, "-")}.app`));
 }
 
-/** Quits an installed app and waits for it: politely, then by signal, since a dialog left open keeps it from
- * quitting. Only the app's own process is ended: the home node is launchd's. */
+/** Quits an installed app and waits for it, never by force: it may be asking about notes not saved yet. */
 function quit(app: string): void {
-  const name = app.replace(/^.*\/(.+)\.app$/, "$1");
-  step(`Quitting the installed ${name}`);
-  const id = read("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleIdentifier", join(app, "Contents", "Info.plist")]);
-  try { read("/usr/bin/osascript", ["-e", `tell application id "${id}" to quit`]); } catch { /* not running */ }
-  for (let waited = 0; waited < 15_000 && running(app); waited += 500) execFileSync("/bin/sleep", ["0.5"]);
-  for (const signal of ["TERM", "KILL"]) {
-    if (!running(app)) break;
-    try { execFileSync("/usr/bin/pkill", [`-${signal}`, "-f", appProcess(app)]); } catch { /* gone already */ }
-    for (let waited = 0; waited < 5_000 && running(app); waited += 500) execFileSync("/bin/sleep", ["0.5"]);
-  }
-  if (running(app)) throw new Error(`${name} did not quit. Quit it from the menu bar and run this again.`);
-}
-
-/** Whether an installed app's own process is still running (its home node is launchd's, not the app's). */
-function running(app: string): boolean {
-  try { return read("/usr/bin/pgrep", ["-f", appProcess(app)]) !== ""; } catch { return false; }
+  step(`Asking the installed ${basename(app, ".app")} to quit`);
+  quitInstalledApp(app, read, step);
 }
 
 /** A copy of production's world, made with SQLite's own backup so the running node may keep writing. Named by time
