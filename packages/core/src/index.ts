@@ -2,7 +2,7 @@
  * Moved out of Robin's extension/robin/alfred-core; it knows nothing about
  * HTTP, pages, engines or any particular module.
  */
-export { openWorld, type Migration, type World } from "./world.ts";
+export { openWorld, type Migration, type World, type WorldOptions } from "./world.ts";
 /** What the core keeps that devices see too is declared in @zirma/protocol; the core speaks in those types. */
 export {
   ASSISTANT_ACTOR, ACTORS, RUN_STATES, NOTICE_STATES, NOTICE_CLASSES, PROPOSAL_STATES, AREA_COLOURS, REF_HOWS, THINKING_LEVELS, SPEEDS, LOCALES,

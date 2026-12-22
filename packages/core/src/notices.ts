@@ -10,7 +10,7 @@ import { noticeClass } from "./attention.ts";
 import { appendEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
 import { refreshResultRecaps } from "./result-delivery.ts";
-import type { World } from "./world.ts";
+import { nowOf, type World } from "./world.ts";
 import { type Notice as WireNotice, NOTICE_STATES, type NoticeState } from "@zirma/protocol";
 
 /** A notice as the core gives it: `class` always set, read from its kind and payload each time (attention.ts), not
@@ -44,7 +44,7 @@ function toNotice(row: Record<string, unknown>): Notice {
 
 /** Only inside a world transaction, next to the event it is about. */
 export function createNotice(db: DatabaseSync, input: { eventSeq: number; kind: string; payload: Record<string, unknown>; ttlMs?: number; now?: number }): Notice {
-  const now = input.now ?? Date.now();
+  const now = input.now ?? nowOf(db);
   const id = newId();
   db.prepare(`INSERT INTO core_notices (id, event_seq, kind, state, created_at, updated_at, expires_at, payload)
     VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`)
@@ -93,7 +93,7 @@ export function tellInWelcome(db: DatabaseSync, now: number): number {
 /** The notices not shown anywhere yet, oldest first: nobody's (`pending`), or handed to someone who has not shown
  * it (`claimed`). Unlike `listNotices` it only reads (no expiry pass), so it can be called after every commit
  * without causing one. */
-export function undeliveredNotices(world: World, now: number = Date.now()): Notice[] {
+export function undeliveredNotices(world: World, now: number = world.now()): Notice[] {
   return world.db.prepare(`SELECT * FROM core_notices WHERE state IN ('pending', 'claimed') AND (expires_at IS NULL OR expires_at > ?)
     ORDER BY created_at, rowid`).all(iso(now)).map(toNotice);
 }
@@ -108,7 +108,7 @@ export function isOpen(notice: Pick<Notice, "state" | "claimUntil">, now: number
 export function listNotices(world: World, options: {
   states?: NoticeState[]; limit?: number; now?: number; includeNeedsYou?: boolean; hiddenConversations?: readonly string[];
 } = {}): Notice[] {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   const states = options.states ?? ["pending", "claimed"];
   for (const state of states) if (!NOTICE_STATES.includes(state)) throw new Error("Unknown notice state");
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50), 1), 200);
@@ -134,7 +134,7 @@ export function listNotices(world: World, options: {
  * does the naming (server attention.ts). A device may still name itself: clients from before that did, and the
  * welcome is taken that way. */
 export function claimNotice(world: World, id: string, clientId: string, options: { ttlMs?: number; now?: number } = {}): Notice {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   const by = client(clientId);
   return world.tx((db) => {
     expire(db, now);
@@ -153,7 +153,7 @@ export function claimNotice(world: World, id: string, clientId: string, options:
 /** Its holder ran out of time without showing it: it is nobody's again. Returns who that was; null when there is
  * nothing to take back (it is still held, or it was shown after all). Not an event: the next handing over is. */
 export function releaseNotice(world: World, id: string, options: { now?: number } = {}): string | null {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   return world.tx((db) => {
     const notice = load(db, id);
     if (notice.state !== "claimed" || !isOpen(notice, now)) return null;
@@ -166,7 +166,7 @@ export function releaseNotice(world: World, id: string, options: { now?: number 
  * even if playback is then interrupted.
  */
 export function presentNotice(world: World, id: string, clientId: string, options: { now?: number } = {}): Notice {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   const by = client(clientId);
   return world.tx((db) => {
     const notice = load(db, id);
@@ -182,7 +182,7 @@ export function presentNotice(world: World, id: string, clientId: string, option
 /** The user dismissed or opened it. Allowed from any undelivered state. It is recorded as an event: devices redraw
  * when something happens, so without one the notice would stay on every screen, the one it was dismissed on too. */
 export function acknowledgeNotice(world: World, id: string, options: { now?: number } = {}): Notice {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   return world.tx((db) => {
     const notice = load(db, id);
     if (notice.state === "acknowledged") return notice;

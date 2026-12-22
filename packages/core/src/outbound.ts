@@ -91,7 +91,7 @@ export function enqueueOutbound(world: World, input: {
   /** Wait until this earlier outbound reaches a terminal state, including after retries or a restart. */
   afterId?: string;
 }): Outbound {
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   const preview = input.preview.trim().slice(0, 300);
   if (!preview) throw new Error("An outbound change needs a preview");
   return world.tx((db) => {
@@ -107,7 +107,7 @@ export function enqueueOutbound(world: World, input: {
 
 /** The oldest change waiting for this module, now marked as being sent; `skip` leaves out ones already tried in this
  * pass. Null when there is none. */
-export function claimOutbound(world: World, module: string, skip: ReadonlySet<string> = new Set(), now: number = Date.now()): Outbound | null {
+export function claimOutbound(world: World, module: string, skip: ReadonlySet<string> = new Set(), now: number = world.now()): Outbound | null {
   return world.tx((db) => {
     const row = db.prepare(`SELECT id FROM core_outbound AS next WHERE module = ? AND state = 'queued' AND id NOT IN (SELECT value FROM json_each(?))
       AND NOT EXISTS (SELECT 1 FROM core_outbound AS prior WHERE prior.id = next.after_id AND prior.state IN ('queued', 'sending'))
@@ -151,7 +151,7 @@ function tell(db: DatabaseSync, eventSeq: number, outbound: Outbound, state: Out
 
 /** How a delivery ended: done (with what the service answered), failed (refused, or given up), or unknown (it may or
  * may not have happened; the user is asked to check). */
-export function finishOutbound(world: World, id: string, outcome: { state: "done"; result?: unknown } | { state: "failed" | "unknown"; error: string }, now: number = Date.now()): Outbound {
+export function finishOutbound(world: World, id: string, outcome: { state: "done"; result?: unknown } | { state: "failed" | "unknown"; error: string }, now: number = world.now()): Outbound {
   return world.tx((db) => {
     const outbound = load(db, id);
     if (outbound.state !== "sending") throw new Error(`This change is ${outbound.state}, not being sent`);
@@ -161,7 +161,7 @@ export function finishOutbound(world: World, id: string, outcome: { state: "done
 
 /** An idempotent delivery that could not reach the service: back in the queue for the next pass, until it has been
  * tried OUTBOUND_MAX_ATTEMPTS times. A change that is not idempotent cannot be retried: it is unknown. */
-export function retryOutbound(world: World, id: string, error: string, now: number = Date.now()): Outbound {
+export function retryOutbound(world: World, id: string, error: string, now: number = world.now()): Outbound {
   return world.tx((db) => {
     const outbound = load(db, id);
     if (outbound.state !== "sending") throw new Error(`This change is ${outbound.state}, not being sent`);
@@ -174,7 +174,7 @@ export function retryOutbound(world: World, id: string, error: string, now: numb
 
 /** For a home node that has just started: deliveries the last one was in the middle of. Idempotent ones go back in the
  * queue; the rest are unknown, and the user is told. Returns how many there were. */
-export function interruptOutbound(world: World, now: number = Date.now()): number {
+export function interruptOutbound(world: World, now: number = world.now()): number {
   return world.tx((db) => {
     const rows = db.prepare("SELECT * FROM core_outbound WHERE state = 'sending'").all().map(toOutbound);
     for (const outbound of rows) {

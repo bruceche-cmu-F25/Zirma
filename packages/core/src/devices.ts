@@ -48,7 +48,7 @@ export function listDevices(world: World): Device[] {
 }
 
 /** Records a new device for a token the caller made; returns it. The token never enters the world. */
-export function pairDevice(world: World, input: { token: string; name: string; kind: DeviceKind; via?: string | null }, now: number = Date.now()): Device {
+export function pairDevice(world: World, input: { token: string; name: string; kind: DeviceKind; via?: string | null }, now: number = world.now()): Device {
   const name = input.name.trim().slice(0, 60);
   if (!name) throw new DeviceError("invalid", "A device needs a name");
   if (!DEVICE_KINDS.includes(input.kind)) throw new DeviceError("invalid", `kind must be one of: ${DEVICE_KINDS.join(", ")}`);
@@ -63,7 +63,7 @@ export function pairDevice(world: World, input: { token: string; name: string; k
 }
 
 /** The device a token belongs to, or null (unknown or revoked). Notes when it was last seen. */
-export function deviceForToken(world: World, token: string, now: number = Date.now()): Device | null {
+export function deviceForToken(world: World, token: string, now: number = world.now()): Device | null {
   if (!token) return null;
   const row = world.db.prepare("SELECT * FROM core_devices WHERE token_hash = ? AND revoked_at IS NULL").get(hashToken(token));
   if (!row) return null;
@@ -76,7 +76,7 @@ export function deviceForToken(world: World, token: string, now: number = Date.n
 }
 
 /** Takes effect at once: the device's next request is refused. Revoking twice is a no-op. */
-export function revokeDevice(world: World, id: string, now: number = Date.now()): Device {
+export function revokeDevice(world: World, id: string, now: number = world.now()): Device {
   return world.tx((db) => {
     const row = db.prepare("SELECT * FROM core_devices WHERE id = ?").get(id);
     if (!row) throw new DeviceError("missing", "No such device");
@@ -98,7 +98,7 @@ function activeDevice(world: World, id: string): Device {
 }
 
 /** Asking leaves every permission unchanged. A pending request survives restarts until the Mac answers it. */
-export function requestDevAccess(world: World, id: string, now: number = Date.now()): Device {
+export function requestDevAccess(world: World, id: string, now: number = world.now()): Device {
   return world.tx((db) => {
     const device = activeDevice(world, id);
     if (device.devAccessRequested || device.scopes.includes("dev")) return device;
@@ -109,7 +109,7 @@ export function requestDevAccess(world: World, id: string, now: number = Date.no
 }
 
 /** Turns one scope on or off for a device and resolves its pending request. Turning `dev` off also ends what the device allowed for a session. */
-export function setDeviceScope(world: World, id: string, scope: DeviceScope, enabled: boolean, now: number = Date.now(), onlyIfRequested = false): Device {
+export function setDeviceScope(world: World, id: string, scope: DeviceScope, enabled: boolean, now: number = world.now(), onlyIfRequested = false): Device {
   if (!(DEVICE_SCOPES as readonly string[]).includes(scope)) throw new DeviceError("invalid", `scope must be one of: ${DEVICE_SCOPES.join(", ")}`);
   return world.tx((db) => {
     const device = activeDevice(world, id);

@@ -121,7 +121,7 @@ export function getAutomation(world: World, id: string): Automation {
 /** A result in sections keeps enough of its start for its lead (the 「今天」 page shows it) to be read whole. */
 const LEAD_CHARS = 1200;
 
-export function listAutomations(world: World, now: number = Date.now()): AutomationView[] {
+export function listAutomations(world: World, now: number = world.now()): AutomationView[] {
   const rows = world.db.prepare("SELECT * FROM core_automations ORDER BY created_at, id").all().map(toAutomation);
   const lastRun = world.db.prepare("SELECT id, request_id, state, updated_at, outcome FROM core_runs WHERE id = ?");
   const locale = userLocale(world);
@@ -159,7 +159,7 @@ function option<T extends string>(value: unknown, allowed: readonly T[], field: 
 }
 const OPTIONS = { layout: AUTOMATION_LAYOUTS, keep: AUTOMATION_KEEPS, notify: AUTOMATION_NOTIFIES, k: AREA_COLOURS } as const;
 
-export function createAutomation(world: World, input: NewAutomation, now: number = Date.now()): Automation {
+export function createAutomation(world: World, input: NewAutomation, now: number = world.now()): Automation {
   const template = input.template ?? null;
   if (template !== null && !AUTOMATION_TEMPLATES.includes(template)) throw new AutomationError("invalid", "Unknown template");
   const name = input.name === undefined && template ? null : text(input.name, "name", 60);
@@ -185,7 +185,7 @@ export function createAutomation(world: World, input: NewAutomation, now: number
 export interface AutomationPatch { name?: unknown; goal?: unknown; schedule?: unknown; enabled?: unknown; layout?: unknown; keep?: unknown; notify?: unknown; k?: unknown; continueLast?: unknown }
 
 /** Rename, reword, reschedule, or turn on and off. Turning on or rescheduling starts from the next slot. */
-export function updateAutomation(world: World, id: string, patch: AutomationPatch, now: number = Date.now()): Automation {
+export function updateAutomation(world: World, id: string, patch: AutomationPatch, now: number = world.now()): Automation {
   const unknown = Object.keys(patch).filter((key) => !["name", "goal", "schedule", "enabled", "layout", "keep", "notify", "k", "continueLast"].includes(key));
   if (unknown.length) throw new AutomationError("invalid", `Unknown field: ${unknown.join(", ")}`);
   if (patch.enabled !== undefined && typeof patch.enabled !== "boolean") throw new AutomationError("invalid", "enabled must be true or false");
@@ -218,7 +218,7 @@ export function updateAutomation(world: World, id: string, patch: AutomationPatc
 }
 
 /** Its runs and conversation stay; they no longer have an automation behind them. */
-export function deleteAutomation(world: World, id: string, now: number = Date.now()): void {
+export function deleteAutomation(world: World, id: string, now: number = world.now()): void {
   world.tx((db) => {
     const automation = load(db, id);
     db.prepare("DELETE FROM core_automations WHERE id = ?").run(id);
@@ -286,7 +286,7 @@ export function fireDueAutomations(world: World, options: FireOptions): Run[] {
 }
 
 function fireDue(world: World, options: FireOptions): Run[] {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   const fired: Run[] = [];
   const rows = world.db.prepare("SELECT * FROM core_automations ORDER BY created_at, id").all().map(toAutomation);
   for (const automation of rows) {
@@ -368,12 +368,12 @@ export function firingContext(world: World, run: Pick<Run, "id" | "automationId"
 /** The user's "run it now": a run outside the schedule, which leaves the schedule as it was. */
 export function runAutomationNow(world: World, id: string, requestId: string, options: FireOptions): Run {
   if (requestId.length > 100) throw new AutomationError("invalid", "Request id too long");
-  return fire(world, getAutomation(world, id), { requestId: `auto-now:${requestId}`, slot: null, profile: options.profile, now: options.now ?? Date.now() });
+  return fire(world, getAutomation(world, id), { requestId: `auto-now:${requestId}`, slot: null, profile: options.profile, now: options.now ?? world.now() });
 }
 
 /** The automations Zirma ships with (the morning brief, todos from mail) are there from the start, switched off;
  * one the user has deleted is not made again. */
-export function ensureTemplates(world: World, now: number = Date.now()): void {
+export function ensureTemplates(world: World, now: number = world.now()): void {
   const made = world.db.prepare("SELECT 1 FROM core_events WHERE kind = 'automation.created' AND json_extract(payload, '$.template') = ? LIMIT 1");
   for (const template of AUTOMATION_TEMPLATES) {
     if (!made.get(template)) withDefaultActor("system", () => createAutomation(world, { template, schedule: TEMPLATE_SCHEDULE[template], enabled: false }, now));

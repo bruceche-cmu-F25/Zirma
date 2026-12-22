@@ -39,7 +39,7 @@ export function runCommand<T>(
     }
     const result = action();
     db.prepare("INSERT INTO core_commands (request_id, request_hash, command, at, result) VALUES (?, ?, ?, ?, ?)")
-      .run(request.requestId, hash, request.command, iso(request.now ?? Date.now()), JSON.stringify(result ?? null));
+      .run(request.requestId, hash, request.command, iso(request.now ?? world.now()), JSON.stringify(result ?? null));
     return { result, replayed: false };
   });
 }
