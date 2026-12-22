@@ -157,31 +157,28 @@ export function shownEvents(events: Shown[], { draft, targets, hidden, first, la
   return { shown, draftK };
 }
 
-/** The hours drawn, and which events sit in them. */
+/** Which events sit among the hours of the day, and the hour the page opens on. */
 export interface Timeline {
   /** Events with a place among the hours, and those in the row above them. */
   timed: Shown[];
   banner: Shown[];
-  /** The first hour drawn and the one after the last. */
-  from: number;
-  to: number;
-  hours: number[];
+  /** The hour at the top when these days are opened; the rest of the day is a scroll away, above and below. */
+  opens: number;
   /** Minutes into the day an event is drawn from and to (cut at the page's first and last day). */
   startMinute(event: Shown): number;
   endMinute(event: Shown): number;
 }
 
-/** Eight to eight at least, and wider when an event (or, on the single day, the hour it is now) needs it. */
-export function timelineOf(shown: Shown[], { single, first, last, now }: { single: boolean; first: string; last: string; now: number }): Timeline {
+/** The whole day, opened on eight in the morning, or on the first event when one is earlier. */
+export function timelineOf(shown: Shown[], { single, first, last }: { single: boolean; first: string; last: string }): Timeline {
   // On a single day, timed events that cross midnight occupy just the hours they cover today.
   const onTimeline = single ? (event: Shown) => !event.allDay && !!event.start && !!event.end : inGrid;
   const timed = shown.filter(onTimeline);
   const startMinute = (event: Shown) => event.startDate < first ? 0 : minutesOf(event.start!);
   const endMinute = (event: Shown) => event.endDate > last ? 1440 : minutesOf(event.end!) || 1440;
-  const hour = new Date(now).getHours();
-  const from = Math.min(8, single ? hour : 8, ...timed.map((event) => Math.floor(startMinute(event) / 60)));
-  const to = Math.max(20, single ? hour + 1 : 20, ...timed.map((event) => Math.ceil(endMinute(event) / 60)));
-  return { timed, banner: shown.filter((event) => !onTimeline(event)), from, to, hours: Array.from({ length: to - from }, (_, index) => from + index), startMinute, endMinute };
+  // One that began the day before is not an early start: it does not open the page on midnight.
+  const opens = Math.min(8, ...timed.filter((event) => event.startDate >= first).map((event) => Math.floor(startMinute(event) / 60)));
+  return { timed, banner: shown.filter((event) => !onTimeline(event)), opens, startMinute, endMinute };
 }
 
 /** A quarter of an hour: what a drag on the grid moves by. */
