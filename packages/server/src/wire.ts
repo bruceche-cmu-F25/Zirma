@@ -13,9 +13,9 @@ import type {
   RunError, SettingsError,
 } from "@zirma/core";
 import type { McpConnectorError, ModelSignInError, SkillError } from "@zirma/engine-pi";
-import type { OpInputError, RouteRefusal, ServiceError, UnknownOpError } from "@zirma/module-kit";
+import type { OpInputError, Refused as ModuleRefused, ServiceError, UnknownOpError } from "@zirma/module-kit";
 import type { MailLabelError } from "@zirma/module-mail";
-import type { ErrorResponse } from "@zirma/protocol";
+import type { ErrorResponse, RefusalCode, RefusalPrefix } from "@zirma/protocol";
 import type { UploadError } from "./files.ts";
 import type { GoogleError } from "./google.ts";
 import type { VoiceError } from "./model-process.ts";
@@ -133,7 +133,7 @@ export async function readJson<T = Record<string, unknown>>(req: IncomingMessage
 
 /** How a named refusal is said to a device. `by`: the status for some of its own codes, `otherwise` for the rest.
  * `code`: how its code is spelled on the wire (a prefix, `""` for as it is); left out, no code is sent. */
-interface Refusal<E = unknown> { by?: Partial<Record<CodeOf<E>, number>>; otherwise: number; code?: string }
+interface Refusal<E = unknown> { by?: Partial<Record<CodeOf<E>, number>>; otherwise: number; code?: "" | RefusalPrefix }
 type CodeOf<E> = E extends { readonly code?: infer C } ? Extract<C, string> : never;
 
 /** The classes of every refusal the home node's parts throw, under the name each throws by. */
@@ -188,18 +188,28 @@ const REFUSALS: Refusals = {
 };
 
 /** Two refusals said their own way, by the names their classes throw under. */
-const ROUTE_REFUSAL: RouteRefusal["name"] = "RouteRefusal";
+const MODULE_REFUSED: ModuleRefused["name"] = "Refused";
 const PROPOSAL_STATE: ProposalStateError["name"] = "ProposalStateError";
+
+/** The status a module's refusal gets by its reason, unless it says its own (module-kit `Refused`). */
+const REFUSED_STATUS: Record<RefusalCode, number> = {
+  missing: 404, exists: 409, changed: 409, conflict: 409, state: 409, busy: 409, no_permission: 403, invalid: 400, reconnect: 409,
+};
 
 /** The status and body an error is answered with. */
 export function statusOf(error: unknown): { status: number; body: ErrorResponse } {
   if (error instanceof HttpError) return { status: error.status, body: { error: error.message, ...(error.code ? { code: error.code } : {}) } };
   const name = error instanceof Error ? error.name : "";
   const message = error instanceof Error ? error.message : "Request failed";
-  // What a module's own address refuses with (module-kit `RouteRefusal`): the status and code are its to say.
-  if (name === ROUTE_REFUSAL) {
-    const { status, code } = error as { status?: unknown; code?: unknown };
-    return { status: typeof status === "number" && status >= 400 && status < 600 ? status : 400, body: { error: message, ...(typeof code === "string" ? { code } : {}) } };
+  // A module's refusal, from an operation, a query or its own address (module-kit `Refused`): its reason, and what
+  // the page needs to say more.
+  if (name === MODULE_REFUSED) {
+    const { status, code, detail } = error as Partial<Pick<ModuleRefused, "status" | "code" | "detail">>;
+    const own = typeof status === "number" && status >= 400 && status < 600 ? status : undefined;
+    return {
+      status: own ?? (code && REFUSED_STATUS[code]) ?? 400,
+      body: { error: message, ...(code ? { code } : {}), ...(detail && typeof detail === "object" ? { detail } : {}) },
+    };
   }
   const refusal = (REFUSALS as Partial<Record<string, { by?: Partial<Record<string, number>>; otherwise: number; code?: string }>>)[name];
   if (refusal) {

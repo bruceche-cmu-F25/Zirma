@@ -16,6 +16,7 @@ export {
 export { CORE_MIGRATIONS } from "./schema.ts";
 export { inPhase, statesIn } from "./run-phase.ts";
 export { runIs, type RunGroup, type RunPhase } from "@zirma/protocol";
+export { REFUSAL_CODES, type RefusalCode } from "@zirma/protocol";
 export { withCoreContext, withDefaultActor, coreContext, actingRun, type CoreContext } from "./context.ts";
 export { newId } from "./ids.ts";
 export {

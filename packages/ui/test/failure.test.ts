@@ -28,6 +28,28 @@ test("a refusal is said by its code; a service's prefix does not hide it; an unk
   assert.equal(failureText(new ApiError(409, "Busy", "busy")).text, "Didn’t work: busy, try again shortly");
 });
 
+test("every reason a module can refuse with has words, in both languages (refusals.md §6)", async () => {
+  const { REFUSAL_CODES } = await import("@zirma/protocol");
+  for (const locale of ["zh", "en"] as const) {
+    setLocale(locale);
+    const unknown = failureWhy(new ApiError(400, "", "no_such_reason"));
+    for (const code of REFUSAL_CODES) {
+      const why = failureWhy(new ApiError(400, "", code));
+      assert.notEqual(why, unknown, `${code} in ${locale}`);
+      assert.ok(!why.startsWith("fail."), `${code} in ${locale} is a key, not words`);
+    }
+  }
+});
+
+test("only a service's prefix is looked past: a code is never cut at its first underscore (refusals.md 1.3)", () => {
+  setLocale("en");
+  assert.equal(failureWhy(new ApiError(409, "", "voice_busy")), "busy, try again shortly", "a service's prefix");
+  assert.equal(failureWhy(new ApiError(409, "", "git_changed")), "it has changed since");
+  assert.equal(failureWhy(new ApiError(409, "", "archive_busy")), "busy, try again shortly", "the core's own code");
+  assert.equal(failureWhy(new ApiError(404, "", "not_found")), "Something went wrong", "not read as `found`");
+  assert.equal(failureWhy(new ApiError(400, "", "bad_state")), "Something went wrong", "not read as `state`");
+});
+
 test("Retry only where trying again could help: something broke, or the home node was busy or changing", () => {
   assert.equal(failureText(new ApiError(500, "Request failed (500)")).retryable, true);
   assert.equal(failureText(new TypeError("x is undefined")).retryable, true);

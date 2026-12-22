@@ -11,7 +11,7 @@ import {
   addArea, deleteAreaRow, describeAreas, listAreas, type Area, type ToolAnswer,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
   claimOutbound, finishOutbound, retryOutbound, type Outbound,
-  type ReminderEvent, type ReminderTodo, type ReminderMail,
+  type ReminderEvent, type ReminderTodo, type ReminderMail, type RefusalCode,
 } from "@zirma/core";
 import type { FileKind } from "@zirma/core";
 import { Type, type Static, type TSchema } from "typebox";
@@ -46,6 +46,7 @@ export {
   eventsAbout, latestEventSeq, conversationsAbout, type CoreEvent, type ThingConversation,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
+  REFUSAL_CODES, type RefusalCode,
 } from "@zirma/core";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";
 
@@ -480,12 +481,22 @@ export const logFailure = (what: string, log: (message: string) => void = operat
   return null;
 };
 
-/** What a route throws to refuse: the status and words the device gets, and a code its page can tell apart. */
-export class RouteRefusal extends Error {
-  override readonly name = "RouteRefusal";
-  readonly status: number;
-  readonly code?: string;
-  constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; }
+/** How a module says no, from an operation, a query or one of its own addresses (docs/design/refusals.md): it throws
+ * this, and nothing is changed. `code`: why, one of the reasons every module shares, which the interface says in the
+ * user's language. `words`: a few English words for the log and the model, never what a page says. `detail`: what
+ * the page needs to say more (the text as it is now, when a save met someone else's). `status`: only when the
+ * code's own (server wire.ts) is not right, such as 501 for what this machine cannot do. */
+export class Refused extends Error {
+  override readonly name = "Refused";
+  readonly code: RefusalCode;
+  readonly detail?: Record<string, unknown>;
+  readonly status?: number;
+  constructor(code: RefusalCode, words: string, detail?: Record<string, unknown>, status?: number) {
+    super(words);
+    this.code = code;
+    this.detail = detail;
+    this.status = status;
+  }
 }
 
 export class UnknownOpError extends Error {

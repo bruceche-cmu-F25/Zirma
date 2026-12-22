@@ -5,10 +5,10 @@
  */
 import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
-import { defineRoute, localDate, logFailure, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
+import { defineRoute, localDate, logFailure, recordDomainEvent, Refused, Type, userLocale, type JobRun, type ModuleRoute, type RefusalCode, type World } from "@zirma/module-kit";
 import { createPage, savePage } from "./domain.ts";
 import { jotOnPage } from "./jot.ts";
-import type { Library } from "./library.ts";
+import { LibraryError, type Library, type LibraryErrorCode } from "./library.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { NoteCard, TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
@@ -36,10 +36,13 @@ export interface NotesRoutesOptions {
   card(world: World, url: string, webOn: boolean): Promise<NoteCard | null>;
 }
 
-/** What the library refuses is the request's fault: said as it is, with its code. */
+/** The library's refusals, as the reasons every module shares. */
+const LIBRARY_REFUSAL: Record<LibraryErrorCode, RefusalCode> = { not_found: "missing", exists: "exists", bad_name: "invalid", outside: "invalid", not_empty: "state" };
+
+/** What the library refuses is the request's fault: said by its reason, in its own words. */
 function refusing<T>(work: () => T): T {
   try { return work(); } catch (error) {
-    if ((error as Error).name === "LibraryError") throw new RouteRefusal(400, (error as Error).message, (error as { code?: string }).code);
+    if (error instanceof LibraryError) throw new Refused(LIBRARY_REFUSAL[error.code], error.message);
     throw error;
   }
 }
@@ -257,7 +260,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
       method: "POST", path: "/api/notes/card", access: "device", body: { json: Type.Object({ url: Type.String({ minLength: 1, maxLength: 2000 }) }) },
       async handle({ world, body, web }) {
         const card = await notes.card(world, body.url, web.on);
-        if (!card) throw new RouteRefusal(400, "Not a web address", "not_web");
+        if (!card) throw new Refused("invalid", "Not a web address");
         return { status: 200, json: card };
       },
     }),
@@ -266,7 +269,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/attach", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
       async handle({ world, query, body: bytes, sniff, log }) {
-        if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
+        if (!bytes.length) throw new Refused("invalid", "The file is empty");
         const { library } = notes.library(world);
         const saved = refusing(() => library.saveAttachment(pageParam(query), (query.get("name") ?? "file").slice(0, 200), Buffer.from(bytes)));
         // A PDF or text file is read at once (notes-study.md 3.1): the page can say how many pages it has, and offer
@@ -283,11 +286,11 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/drop", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
       async handle({ world, query, body: bytes, log }) {
-        if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
+        if (!bytes.length) throw new Refused("invalid", "The file is empty");
         const { library } = notes.library(world);
         const given = (query.get("name") ?? "file").slice(0, 200);
         const parent = query.get("parent") || null;
-        if (parent && !existsSync(library.folder(parent))) throw new RouteRefusal(404, `No folder ${parent}`, "not_found");
+        if (parent && !existsSync(library.folder(parent))) throw new Refused("missing", `No folder ${parent}`);
         // A page dropped is that page, not a file in a new one.
         if (/\.(md|markdown)$/i.test(given)) {
           const title = given.replace(/\.(md|markdown)$/i, "").trim() || given;
@@ -316,7 +319,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const target = query.get("name") ?? query.get("path") ?? "";
         let found: string | null = null;
         try { found = target.length <= 1000 ? library.findFile(target, pageParam(query)) : null; } catch { found = null; }
-        if (!found || /\.md$/i.test(found)) throw new RouteRefusal(404, "No such file in the notes");
+        if (!found || /\.md$/i.test(found)) throw new Refused("missing", "No such file in the notes");
         const name = found.split(/[\\/]/).pop()!;
         // What it is, from its first bytes; a video or a recording, which a player must be told, from its name.
         // Sent as it is read, a part at a time when asked: a player seeks in a lecture, the page's PDF reader takes
@@ -344,7 +347,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         if (typeof body.id === "string" && body.id) {
           try { const file = library.file(body.id); if (existsSync(file)) target = file; } catch { /* the folder, then */ }
         }
-        if (process.platform !== "darwin") throw new RouteRefusal(501, "Only on a Mac");
+        if (process.platform !== "darwin") throw new Refused("state", "Only on a Mac", undefined, 501);
         execFile("/usr/bin/open", target === library.root ? [target] : ["-R", target], () => {});
         return { status: 200, json: {} };
       },
