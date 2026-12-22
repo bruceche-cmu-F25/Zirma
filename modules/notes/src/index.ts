@@ -17,7 +17,7 @@ import { everTidied, TIDY_MIGRATIONS, tidyStates } from "./tidy.ts";
 import { keepWebPage, MATERIAL_MIGRATIONS, readMaterialNow } from "./material.ts";
 import { BATCH_MIGRATIONS, batchStates } from "./batch.ts";
 import { starters, STARTERS_MIGRATIONS } from "./starters.ts";
-import { CONNECT_INTO_MIGRATIONS, CONNECT_MIGRATIONS, connectStates } from "./connect.ts";
+import { CONNECT_INTO_MIGRATIONS, CONNECT_MIGRATIONS, CONNECT_TICKET_MIGRATIONS, connectStates } from "./connect.ts";
 import { notesRoutes } from "./routes.ts";
 import { notesPages, type NotesPages } from "./pages-api.ts";
 import { MARK_MIGRATIONS } from "./marks.ts";
@@ -25,6 +25,7 @@ import { CARD_MIGRATIONS, cardFile, lookUpCard } from "./cards.ts";
 import { PLAYER_HOSTS, videoOf } from "./media.ts";
 import { REFS_MIGRATIONS } from "./refs.ts";
 import { LEVEL_ORDER_MIGRATIONS, levelOrders } from "./level-orders.ts";
+import { NOTE_MODULE } from "./follow.ts";
 import { notesContext, type NotesOptions } from "./context.ts";
 import { notesOps } from "./ops.ts";
 import { notesTools } from "./tools.ts";
@@ -44,7 +45,7 @@ export { startTidy } from "./routes.ts";
 export { startBatch, nextBatchRun, stopBatch, resumeBatch, retryItem, undoBatch, batchStates } from "./batch.ts";
 export { readMaterialNow, type ReadPdf } from "./material.ts";
 export { missingOwn, isFileLine, unsourcedLines } from "./merge.ts";
-export { askConnect, connectStarted, connectFailed, connectStates } from "./connect.ts";
+export { askConnect, connectStarted, connectStates, type ConnectAsk } from "./connect.ts";
 
 export { tidyStates } from "./tidy.ts";
 export { oldRules } from "./guide.ts";
@@ -104,9 +105,9 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   };
 
   const module = defineModule({
-    id: "note",
+    id: NOTE_MODULE,
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS, ...CONNECT_TICKET_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ...notesOps(context),
     tools: tools.chat,
@@ -131,7 +132,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
     snapshot,
     snapshotPatch: (before, after) => diffNotes(before as NotesSnapshot, after as NotesSnapshot),
     // Whether its passes are running is the runs' to say.
-    snapshotAfter: ["run."],
+    snapshotAfter: ["run.", "job."],
     // A finished tidying's line and a batch's go after an hour (tidy.ts, batch.ts).
     snapshotReadsClock: true,
   });

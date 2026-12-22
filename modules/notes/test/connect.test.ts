@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimNextRun, conversationsAbout, CORE_MIGRATIONS, finishRun, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, conversationsAbout, CORE_MIGRATIONS, finishRun, interruptOrphanedRuns, openTicket, openWorld, submitRun, tidyWorld, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
-import { askConnect, connectFailed, connectStarted, connectStates, createNotesModule } from "../src/index.ts";
+import { askConnect, connectStarted, connectStates, createNotesModule, type ConnectAsk } from "../src/index.ts";
 import { movePage } from "../src/domain.ts";
 import { retryConnect, scopeFor } from "../src/connect.ts";
 
@@ -23,11 +23,11 @@ function talked(world: World, requestId: string, goal: string, reply: string) {
   return run;
 }
 
-async function setup() {
+async function setup({ path = ":memory:", migrations }: { path?: string; migrations?(all: ReturnType<typeof createNotesModule>["migrations"]): ReturnType<typeof createNotesModule>["migrations"] } = {}) {
   const root = mkdtempSync(join(tmpdir(), "zirma-connect-test-"));
   const module = createNotesModule({ defaultRoot: root, readPdf: async (bytes) => { const pages = Buffer.from(bytes).toString("utf8").replace(/^%PDF\n?/, "").split("\f"); return { pages, total: pages.length }; } });
-  const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
-  world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', ?, '2026-01-01T00:00:00Z')").run(JSON.stringify("zh"));
+  const world: World = openWorld(path, [...CORE_MIGRATIONS, ...(migrations ? migrations(module.migrations) : module.migrations)]);
+  world.db.prepare("INSERT OR REPLACE INTO core_settings (key, value, updated_at) VALUES ('locale', ?, '2026-01-01T00:00:00Z')").run(JSON.stringify("zh"));
   const { library, id } = module.library(world);
   const put = (path: string, text: string) => { mkdirSync(join(root, ...path.split("/").slice(0, -1)), { recursive: true }); writeFileSync(join(root, ...path.split("/")), text); };
   put("机器学习.md", "一门课。\n");
@@ -49,7 +49,14 @@ async function setup() {
     async () => String(await runTools(world, [module]).find((one) => one.name === name)!.execute(params, new AbortController().signal)));
   const job = (run: string, name: string, params: Record<string, unknown>) => withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } },
     async () => String(await jobProfiles(world, [module])["note-connect"].tools.find((one) => one.name === name)!.execute(params, new AbortController().signal)));
-  return { root, module, world, library, libraryId: id, running, chat, job };
+  /** A save's run started the way the home node's `startJob` starts it: the run, its ticket, then the module told. */
+  const saving = (asked: ConnectAsk, requestId: string) => {
+    assert.ok(asked.ok);
+    const run = running(requestId, "note-connect").id;
+    connectStarted(world, asked, openTicket(world, { module: module.id, job: "connect", subject: asked.id, run, now: world.now() }).id);
+    return run;
+  };
+  return { root, module, world, library, libraryId: id, running, chat, job, saving };
 }
 
 test("in a conversation about some pages, search, read and list stay within them and their files, unless the user said to look outside", async () => {
@@ -80,7 +87,7 @@ test("in a conversation about some pages, search, read and list stay within them
 });
 
 test("saving a conversation: a line without a source is sent back, the page is written once in the user's layer with the conversation linked", async () => {
-  const { world, root, running, job } = await setup();
+  const { world, root, job, saving } = await setup();
   const talk = talked(world, "talk", "为什么只看支持向量？", "因为别的点的乘子是零。");
 
   assert.deepEqual(askConnect(world, { conversation: "nope", pages: SCOPE.pages, title: "机器学习 · 体系", parent: "机器学习" }, "zh"), { ok: false, reason: "conversation" });
@@ -90,8 +97,8 @@ test("saving a conversation: a line without a source is sent back, the page is w
   assert.ok(asked.ok);
   assert.match(asked.goal, /about 2 pages of their notes as one new page of theirs, named "机器学习 · 体系"/);
   assert.match(asked.goal, /## 骨架/);
-  const run = running("connect-1", "note-connect").id;
-  connectStarted(world, asked.id, run);
+  assert.deepEqual(connectStates(world), [], "nothing is kept until its run starts");
+  const run = saving(asked, "connect-1");
 
   // It reads the one conversation, and within the pages.
   assert.match(await job(run, "note_conversation_read", {}), /<conversation>\nUser: 为什么只看支持向量？\n\S+: 因为别的点的乘子是零。\n<\/conversation>/);
@@ -124,13 +131,12 @@ test("saving a conversation: a line without a source is sent back, the page is w
 });
 
 test("lines that still name no source after being sent back twice are left out, and the count is told", async () => {
-  const { world, running, job } = await setup();
+  const { world, job, saving } = await setup();
   const talk = talked(world, "talk", "讲个大概", "两讲。");
   const asked = askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "体系", parent: null, ask: "只要公式" }, "zh");
   assert.ok(asked.ok);
   assert.match(asked.goal, /<wanted>\n只要公式\n<\/wanted>/);
-  const run = running("connect-2", "note-connect").id;
-  connectStarted(world, asked.id, run);
+  const run = saving(asked, "connect-2");
   const text = "- 平方误差 [[L1 slides.pdf#page=1|p.1]]\n- 没有出处";
   await job(run, "note_connect_write", { text });
   await job(run, "note_connect_write", { text });
@@ -152,22 +158,79 @@ test("a page renamed or moved since the conversation began is still in its scope
   assert.match(await chat(run, "note_read", { page: "机器学习/第 1 讲" }), /线性回归/);
 });
 
-test("a save that ended without a page is asked again as it was; the old one is put away", async () => {
-  const { world } = await setup();
+test("a save that ended without a page is asked again as it was; the old one is put away once the new one starts", async () => {
+  const { world, saving } = await setup();
   const talk = talked(world, "talk", "讲个大概", "两讲。");
   const first = askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "体系", parent: "机器学习", ask: "只要公式" }, "zh");
   assert.ok(first.ok);
+  const run = saving(first, "connect-r1");
   assert.deepEqual(retryConnect(world, first.id, "zh"), { ok: false, reason: "not_failed" }, "only one that failed");
-  connectFailed(world, first.id);
+  finishRun(world, run, "test", { status: "failed", error: "model unavailable" });
+  assert.deepEqual(connectStates(world).map((one) => one.state), ["failed"]);
   const again = retryConnect(world, first.id, "zh");
   assert.ok(again.ok);
   assert.notEqual(again.id, first.id);
   assert.match(again.goal, /<wanted>\n只要公式\n<\/wanted>/, "with the same wish");
+  assert.deepEqual(connectStates(world).map((one) => one.state), ["failed"], "kept until the new one's run starts");
+  saving(again, "connect-r2");
   assert.deepEqual(connectStates(world).map((one) => [one.id === again.id, one.state]), [[true, "running"]], "the failed one is put away");
+  tidyWorld(world, { now: Date.now() + 40 * 86_400_000 });
+  assert.deepEqual(world.db.prepare("SELECT id FROM note_connect").all().map((row) => row.id), [again.id], "a month on, the one put away goes with its ticket");
+});
+
+test("a save whose run the home node lost in a restart says so at once, with nothing else happening", async () => {
+  const { world, job, saving } = await setup();
+  const talk = talked(world, "talk", "讲个大概", "两讲。");
+  const asked = askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "体系", parent: null }, "zh");
+  const run = saving(asked, "connect-lost");
+  assert.deepEqual(connectStates(world).map((one) => one.state), ["running"]);
+  // The home node starts again: the run it was leased to is over, and no module hears of it.
+  assert.equal(interruptOrphanedRuns(world, "home-2"), 1);
+  assert.deepEqual(connectStates(world).map((one) => one.state), ["failed"]);
+  assert.match(await job(run, "note_connect_write", { text: "- 平方误差 [[L1 slides.pdf#page=1|p.1]]" }), /^You were not asked/, "and its run may not write any more");
+  assert.ok(retryConnect(world, asked.ok ? asked.id : "", "zh").ok, "it can be asked again");
+});
+
+test("a page that could not be put leaves the save open for the run to try again; a run that stops without one has not saved", async () => {
+  const { world, job, saving } = await setup();
+  const talk = talked(world, "talk-into", "为什么只看支持向量？", "因为别的点的乘子是零。");
+  const asked = askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "x", parent: null, into: "机器学习" }, "zh");
+  const run = saving(asked, "connect-put");
+  const twice = "## 支持向量\n\n- 别的点乘子是零（对话）\n- 别的点乘子是零（对话）";
+  assert.match(await job(run, "note_connect_write", { text: twice }), /^Not written/);
+  assert.deepEqual(connectStates(world).map((one) => one.state), ["running"]);
+  finishRun(world, run, "test", { status: "completed", reply: "done" });
+  assert.deepEqual(connectStates(world).map((one) => one.state), ["failed"], "a run that ended with no page written");
+});
+
+test("saves kept before job tickets move onto them as they stand, a save whose run is already over shown as not done", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "zirma-connect-old-")), "world.sqlite");
+  const before = await setup({ path, migrations: (all) => all.filter((one) => one.id !== "note:24") });
+  const talk = talked(before.world, "talk", "讲个大概", "两讲。");
+  const going = before.running("connect-going", "note-connect").id;
+  const lost = before.running("connect-lost", "note-connect").id;
+  before.world.tx(() => interruptOrphanedRuns(before.world, "home-2"));
+  const kept = before.running("connect-kept", "note-connect").id;
+  const save = before.world.db.prepare(`INSERT INTO note_connect (id, conversation, pages, title, parent, locale, state, run, page, at)
+    VALUES (?, ?, '["机器学习/第 1 讲"]', ?, NULL, 'zh', ?, ?, ?, ?)`);
+  save.run("s-going", talk.conversationId, "还在做", "running", kept, null, "2026-12-01T00:00:01Z");
+  save.run("s-lost", talk.conversationId, "重启丢了", "running", lost, null, "2026-12-01T00:00:02Z");
+  save.run("s-done", talk.conversationId, "做好了", "done", going, "体系", "2026-12-01T00:00:03Z");
+  save.run("s-failed", talk.conversationId, "没成", "failed", null, null, "2026-12-01T00:00:04Z");
+  save.run("s-closed", talk.conversationId, "收起了", "closed", null, null, "2026-12-01T00:00:05Z");
+  save.run("s-never", talk.conversationId, "没开始", "running", null, null, "2026-12-01T00:00:06Z");
+  before.world.close();
+
+  const { world, job } = await setup({ path });
+  assert.deepEqual(connectStates(world).map((one) => [one.title, one.state, one.page]), [
+    ["没开始", "failed", null], ["没成", "failed", null], ["做好了", "done", "体系"], ["重启丢了", "failed", null], ["还在做", "running", null],
+  ]);
+  assert.match(await job(kept, "note_connect_write", { text: "- 平方误差 [[L1 slides.pdf#page=1|p.1]]" }), /^Wrote \[\[还在做\]\]\.$/, "the one still going may write");
+  assert.ok(retryConnect(world, "s-lost", "zh").ok, "a lost one can be asked again");
 });
 
 test("整理进这一页: the conversation goes at the end of a page that exists, through the one guarded write, the page's words untouched", async () => {
-  const { world, root, running, job } = await setup();
+  const { world, root, job, saving } = await setup();
   const talk = talked(world, "talk-into", "为什么只看支持向量？", "因为别的点的乘子是零。");
 
   assert.deepEqual(askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "x", parent: null, into: "zirma_notes/关于你" }, "zh"), { ok: false, reason: "into" });
@@ -177,8 +240,7 @@ test("整理进这一页: the conversation goes at the end of a page that exists
   assert.ok(asked.ok);
   assert.equal(asked.title, "机器学习", "named by the page");
   assert.match(asked.goal, /into their page \[\[机器学习\]\]/);
-  const run = running("connect-into", "note-connect").id;
-  connectStarted(world, asked.id, run);
+  const run = saving(asked, "connect-into");
   assert.match(await job(run, "note_read", { page: "机器学习" }), /一门课/);
 
   const twice = "## 支持向量\n\n- 别的点乘子是零（对话）\n- 别的点乘子是零（对话）";

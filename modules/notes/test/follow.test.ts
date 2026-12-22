@@ -36,8 +36,10 @@ function keep(world: World, pages: readonly string[]) {
       .run(`s${i}`, page, page, JSON.stringify([{ page, label: "it" }, { page: null, label: "a reply" }]), `k${i}`, AT);
     world.db.prepare("INSERT INTO note_batch (id, parent, state, items, at) VALUES (?, ?, 'done', ?, ?)")
       .run(`b${i}`, page, JSON.stringify([{ path: "a.pdf", title: "a", into: page, page: `${page}/a`, permit: null, status: "done" }]), AT);
-    world.db.prepare("INSERT INTO note_connect (id, conversation, pages, title, parent, locale, state, page, at) VALUES (?, 'c1', ?, 'saved', ?, 'zh', 'done', ?, ?)")
-      .run(`c${i}`, JSON.stringify([page, OTHER]), page, `${page}/saved`, AT);
+    world.db.prepare("INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, at, settled_at) VALUES (?, 'note', 'connect', ?, 'r', 'done', ?, ?)")
+      .run(`j${i}`, `c${i}`, AT, AT);
+    world.db.prepare("INSERT INTO note_connect (id, ticket, conversation, pages, title, parent, locale, page, at) VALUES (?, ?, 'c1', ?, 'saved', ?, 'zh', ?, ?)")
+      .run(`c${i}`, `j${i}`, JSON.stringify([page, OTHER]), page, `${page}/saved`, AT);
   });
 }
 
