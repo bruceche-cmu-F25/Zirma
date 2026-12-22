@@ -200,3 +200,21 @@ test("a job kept before tickets is carried onto one as the module had it, or, st
   assert.deepEqual(carried("closed", stopped), ["closed", null, false]);
   assert.equal(listEvents(w).events.filter((event) => event.kind === "job.ended").length, 0, "nobody is told: the module writes its rows in the same step");
 });
+
+test("a job done once its run completes: a completed run's ticket is done and nobody is told it ended; a failed one still ends", () => {
+  const { w, finish, ended } = setup();
+  const pass = (n: string) => {
+    const { run } = submitRun(w, { requestId: `pass-${n}`, goal: "Weekly pass", profile: "notes-compile" });
+    return { run: run.id, ticket: openTicket(w, { module: "notes", job: "compile", subject: null, run: run.id, completes: true }) };
+  };
+  const quiet = pass("1");
+  finish(quiet.run, "completed");
+  assert.deepEqual([getTicket(w, quiet.ticket.id)?.state, getTicket(w, quiet.ticket.id)?.ended], ["done", null], "it may rightly change nothing");
+  const broke = pass("2");
+  finish(broke.run, "failed");
+  assert.equal(getTicket(w, broke.ticket.id)?.ended, "failed");
+  assert.deepEqual(ended().map((one) => (one as { ended: string }).ended), ["failed"]);
+  const of = { module: "notes", job: "compile", subject: null };
+  assert.equal(latestTicket(w, of)?.id, broke.ticket.id);
+  assert.equal(latestTicket(w, { ...of, state: "done" })?.id, quiet.ticket.id, "the last time it came off");
+});

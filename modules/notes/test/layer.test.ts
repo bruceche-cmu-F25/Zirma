@@ -8,10 +8,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptProposal, CORE_MIGRATIONS, declineProposal, listOpenProposals, openWorld, type World } from "@zirma/core";
+import { acceptProposal, claimNextRun, CORE_MIGRATIONS, declineProposal, finishRun, listOpenProposals, openTicket, openWorld, submitRun, type World } from "@zirma/core";
 import { applyStep, invokeOp, jobProfiles, runQuery, runTools } from "@zirma/module-kit";
 import { ABOUT_MAX, aboutForRun, aboutId, createNotesModule, indexLibrary, listHistory, openSuggestions, readKept, setCompile, ZIRMA_DIR, type NotesSnapshot, type PageDetail } from "../src/index.ts";
-import { askCompile, compileDue, compileStarted, compileState } from "../src/compile.ts";
+import { askCompile, compileDue, compilePassRun, compileState } from "../src/compile.ts";
+import { NOTE_MODULE } from "../src/follow.ts";
 import { trashPage } from "../src/domain.ts";
 import { flipHistory } from "../src/history.ts";
 import { keepPage, pruneSources, rejectLine, adoptPage, returnPage, suggestEdit, suggestMove, suggestRemember } from "../src/layer.ts";
@@ -254,48 +255,90 @@ test("the weekly pass has its own profile: it reads the user's pages and writes 
 test("passes are off until the user switches them on: nothing of the notes goes to a model unasked", () => {
   const { world } = setup();
   assert.equal(compileState(world).enabled, false);
-  assert.equal(compileDue(world, { now: Date.now(), running: false, locale: "zh" }), null);
+  assert.equal(compileDue(world, { now: Date.now(), locale: "zh" }), null);
 });
 
-test("a pass is due the first time, when asked, and once a week; not after each change, never while one runs or when off", () => {
-  const { world, root, index } = setup();
+/** The weekly pass's clock (`at`, days from today and an hour), a change to a page at a time, and a pass started as the
+ * home node starts one (its run, its ticket that is done once the run completes, then the module told). */
+function passes(world: World, root: string, index: () => void) {
   setCompile(world, { enabled: true, time: "08:00" });
-  const at = (days: number, hour: number) => { const day = new Date(); day.setDate(day.getDate() + days); day.setHours(hour, 0, 0, 0); return day.getTime(); };
+  const at = (days: number, hour: number, minute = 0) => { const day = new Date(); day.setDate(day.getDate() + days); day.setHours(hour, minute, 0, 0); return day.getTime(); };
   const change = (when: number, text: string) => {
     writeFileSync(join(root, "周计划.md"), text);
     utimesSync(join(root, "周计划.md"), when / 1000, when / 1000);
     index();
   };
-  const first = compileDue(world, { now: at(0, 9), running: false, locale: "zh" })!;
+  const due = (now: number) => compileDue(world, { now, locale: "zh" });
+  const start = (now: number) => {
+    const run = compilePassRun(world, { now, runState: () => "gone" }, { locale: "zh", prune: () => {} });
+    if (!run) return null;
+    const id = submitRun(world, { requestId: run.requestId, goal: run.goal, profile: "note-compile" }).run.id;
+    run.started(id, openTicket(world, { module: NOTE_MODULE, job: "compile", subject: run.subject ?? null, run: id, now, completes: true }).id);
+    // Held until it ends, however long the test's clock says that is.
+    assert.equal(claimNextRun(world, "test", { now, leaseMs: 86_400_000 })?.id, id);
+    return id;
+  };
+  const end = (id: string, status: "completed" | "failed", now: number) => { finishRun(world, id, "test", { status }, { now }); };
+  return { at, change, due, start, end };
+}
+
+test("a pass is due the first time, when asked, and once a week; not after each change, never while one runs or when off", () => {
+  const { world, root, index } = setup();
+  const { at, change, due, start, end } = passes(world, root, index);
+  const first = due(at(0, 9))!;
   assert.equal(first.kind, "first");
   assert.match(first.goal, /“关于你”/);
-  assert.equal(compileDue(world, { now: at(0, 9), running: true, locale: "zh" }), null);
-  compileStarted(world, first, "run1");
+  const one = start(at(0, 9))!;
+  assert.equal(due(at(0, 9)), null, "not while one runs");
+  assert.equal(compileState(world).running, true);
+  end(one, "completed", at(0, 9, 5));
   // A change is not a pass of its own, an hour or a few days later.
   change(at(0, 10), "这周准备求职\n");
-  assert.equal(compileDue(world, { now: at(0, 11), running: false, locale: "zh" }), null);
-  assert.equal(compileDue(world, { now: at(5, 9), running: false, locale: "zh" }), null);
+  assert.equal(due(at(0, 11)), null);
+  assert.equal(due(at(5, 9)), null);
   // Asked: now, with what changed.
   askCompile(world);
-  const asked = compileDue(world, { now: at(5, 9), running: false, locale: "zh" })!;
+  const asked = due(at(5, 9))!;
   assert.equal(asked.kind, "asked");
   assert.match(asked.goal, /\[\[周计划\]\]/);
-  compileStarted(world, asked, "run2");
+  end(start(at(5, 9))!, "completed", at(5, 9, 5));
   // Off: nothing.
   setCompile(world, { enabled: false });
-  assert.equal(compileDue(world, { now: at(7, 9), running: false, locale: "zh" }), null);
+  assert.equal(due(at(7, 9)), null);
   setCompile(world, { enabled: true });
   // A week on, at the set time: the weekly pass. Nothing changed since the last pass, so it is only marked done.
-  const quiet = compileDue(world, { now: at(7, 9), running: false, locale: "zh" })!;
+  const quiet = due(at(7, 9))!;
   assert.deepEqual([quiet.kind, quiet.goal], ["weekly", ""]);
-  compileStarted(world, quiet, null);
+  assert.equal(start(at(7, 9)), null, "passed over, with no run");
   // The week after: not before the set time, then with what changed.
   change(at(10, 9), "下周面试\n");
-  assert.equal(compileDue(world, { now: at(13, 9), running: false, locale: "zh" }), null);
-  assert.equal(compileDue(world, { now: at(14, 7), running: false, locale: "zh" }), null);
-  const weekly = compileDue(world, { now: at(14, 9), running: false, locale: "zh" })!;
+  assert.equal(due(at(13, 9)), null);
+  assert.equal(due(at(14, 7)), null);
+  const weekly = due(at(14, 9))!;
   assert.equal(weekly.kind, "weekly");
   assert.match(weekly.goal, /\[\[周计划\]\]/);
+});
+
+test("a pass that does not come off moves nothing: it is tried again half an hour on with the same pages, not a week on", () => {
+  const { world, root, index } = setup();
+  const { at, change, due, start, end } = passes(world, root, index);
+  end(start(at(0, 9))!, "completed", at(0, 9, 5));
+  change(at(3, 9), "这周准备求职\n");
+  const failed = start(at(7, 9))!;
+  end(failed, "failed", at(7, 9, 1));
+  assert.equal(compileState(world).lastWeekly, new Date(at(0, 9)).toISOString(), "the last one that came off");
+  assert.equal(due(at(7, 9, 20)), null, "not at once");
+  const again = due(at(7, 9, 40))!;
+  assert.equal(again.kind, "weekly");
+  assert.match(again.goal, /\[\[周计划\]\]/, "the pages the one that failed was to read");
+  end(start(at(7, 9, 40))!, "completed", at(7, 9, 45));
+  assert.equal(due(at(8, 9)), null, "then a week on");
+  // A pass the user asked for that does not come off is asked again on its own.
+  change(at(9, 9), "下周面试\n");
+  askCompile(world);
+  end(start(at(9, 10))!, "failed", at(9, 10, 1));
+  assert.equal(due(at(9, 10, 20)), null);
+  assert.equal(due(at(9, 10, 40))?.kind, "asked");
 });
 
 test("a trashed page of Zirma's can be deleted by the user from the page, and the user's own trash still works", () => {

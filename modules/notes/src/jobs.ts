@@ -24,6 +24,8 @@ export function notesJobs(context: NotesContext, tools: Pick<NotesTools, "compil
       // The weekly pass that keeps the page about the user (notes-two-layers.md 4.5): the home node asks `due` when.
       compile: {
         instructions: (world) => compileInstructions(userLocale(world)), tools: tools.compile,
+        // A pass that reads the week's pages and finds nothing new about the user has done its job (compile.ts).
+        doneWhenCompleted: true,
         due: (world, clock) => {
           const locale = userLocale(world);
           return compilePassRun(world, clock, { locale, prune: () => { pruneSources(world, ready(world).library, locale); } });

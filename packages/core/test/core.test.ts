@@ -410,7 +410,7 @@ test("upgrading closes legacy interruption notices for completed runs and supers
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "world.sqlite");
   // Today's run code ends a job's ticket wherever a run stops (job-tickets.ts), so the old world has that table too.
-  const prior = openWorld(path, CORE_MIGRATIONS.filter((migration) => Number(migration.id.split(":")[1]) < 19 || migration.id === "core:44"));
+  const prior = openWorld(path, CORE_MIGRATIONS.filter((migration) => Number(migration.id.split(":")[1]) < 19 || ["core:44", "core:45"].includes(migration.id)));
   const stop = (id: string) => {
     assert.equal(claimNextRun(prior, "old-home")!.id, id);
     interruptOrphanedRuns(prior, "new-home");

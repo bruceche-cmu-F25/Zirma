@@ -38,14 +38,15 @@ function clockAt(world: Home["world"], now: number): JobClock {
  * job ticket is opened with it (core job-tickets.ts).
  * If it cannot be started, the job is told (`failed`) and the error thrown on. */
 export function startJob(home: Pick<Home, "world" | "modules" | "kick">, module: string, name: string, due: JobRun, now = Date.now()): string {
-  if (!home.modules.find((one) => one.id === module)?.jobs?.[name]) throw new Error(`Module ${module} has no job ${name}`);
+  const job = home.modules.find((one) => one.id === module)?.jobs?.[name];
+  if (!job) throw new Error(`Module ${module} has no job ${name}`);
   const { world } = home;
   let runId: string;
   try {
     runId = world.tx(() => {
       const { run } = submitRun(world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
       updateConversation(world, run.conversationId, { title: due.title, archived: true, now });
-      const ticket = openTicket(world, { module, job: name, subject: due.subject ?? null, run: run.id, now });
+      const ticket = openTicket(world, { module, job: name, subject: due.subject ?? null, run: run.id, now, completes: job.doneWhenCompleted === true });
       due.started(run.id, ticket.id);
       return run.id;
     });

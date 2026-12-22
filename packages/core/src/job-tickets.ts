@@ -90,15 +90,20 @@ export function carryTicket(db: DatabaseSync, job: {
 
 /** The ticket for a run of a job, opened in the transaction that queues the run. An open ticket of the same job for
  * the same thing is closed: the newer run takes its place. A start asked again (the same run) gets the ticket it has. */
-export function openTicket(world: World, input: { module: string; job: string; subject: string | null; run: string; now?: number }): JobTicket {
+export function openTicket(world: World, input: {
+  module: string; job: string; subject: string | null; run: string; now?: number;
+  /** The run has done the job once it completes, whether or not a tool marked it done (module-kit
+   * `ModuleJob.doneWhenCompleted`). */
+  completes?: boolean;
+}): JobTicket {
   const now = input.now ?? world.now();
   return world.tx((db) => {
     const had = db.prepare("SELECT * FROM core_job_tickets WHERE run_id = ? AND module = ? AND job = ?").get(input.run, input.module, input.job);
     if (had) return toTicket(had);
     db.prepare("UPDATE core_job_tickets SET state = 'closed', settled_at = ? WHERE module = ? AND job = ? AND subject IS ? AND state = 'open'")
       .run(iso(now), input.module, input.job, input.subject);
-    const row = db.prepare(`INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, at) VALUES (?, ?, ?, ?, ?, 'open', ?) RETURNING *`)
-      .get(newId(), input.module, input.job, input.subject, input.run, iso(now));
+    const row = db.prepare(`INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, at, completes) VALUES (?, ?, ?, ?, ?, 'open', ?, ?) RETURNING *`)
+      .get(newId(), input.module, input.job, input.subject, input.run, iso(now), input.completes ? 1 : 0);
     return toTicket(row!);
   });
 }
@@ -116,10 +121,11 @@ export function getTicket(world: World, id: string): JobTicket | null {
   return row ? toTicket(row) : null;
 }
 
-/** The newest ticket of a job for one thing (null `subject`: the job's own), whatever its state. */
-export function latestTicket(world: World, of: { module: string; job: string; subject?: string | null }): JobTicket | null {
-  const row = world.db.prepare("SELECT * FROM core_job_tickets WHERE module = ? AND job = ? AND subject IS ? ORDER BY at DESC, rowid DESC LIMIT 1")
-    .get(of.module, of.job, of.subject ?? null);
+/** The newest ticket of a job for one thing (null `subject`: the job's own), whatever its state or in `state`: the
+ * last time the job came off for it is the newest `done` one. */
+export function latestTicket(world: World, of: { module: string; job: string; subject?: string | null; state?: TicketState }): JobTicket | null {
+  const row = world.db.prepare(`SELECT * FROM core_job_tickets WHERE module = ? AND job = ? AND subject IS ? AND (? IS NULL OR state = ?)
+    ORDER BY at DESC, rowid DESC LIMIT 1`).get(of.module, of.job, of.subject ?? null, of.state ?? null, of.state ?? null);
   return row ? toTicket(row) : null;
 }
 
@@ -142,6 +148,8 @@ export function closeTicket(world: World, id: string, options: { now?: number } 
 export function endRunTickets(db: DatabaseSync, runId: string, state: RunState, now: number): void {
   const ending = (ENDING as Partial<Record<RunState, TicketEnding>>)[state];
   if (!ending) return;
+  // A run of a job that is done once it completes (`completes`): done, and nobody is told it ended.
+  if (state === "completed") db.prepare("UPDATE core_job_tickets SET state = 'done', settled_at = ? WHERE run_id = ? AND state = 'open' AND completes = 1").run(iso(now), runId);
   const rows = db.prepare("UPDATE core_job_tickets SET state = 'ended', ended = ?, settled_at = ? WHERE run_id = ? AND state = 'open' RETURNING *")
     .all(ending, iso(now), runId);
   for (const row of rows) told(db, toTicket(row), now);

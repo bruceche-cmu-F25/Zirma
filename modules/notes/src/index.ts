@@ -3,7 +3,7 @@
  * what a run is told about them (tools.ts), the work in the background (jobs.ts), the routes (routes.ts), and the
  * snapshot devices draw from; what they share is context.ts. The rules themselves are domain.ts and the files it
  * names. */
-import { acceptLanguage, ASSISTANT_ACTOR, defineModule, isRunUnfinished, orElse, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { acceptLanguage, ASSISTANT_ACTOR, defineModule, orElse, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { MIGRATIONS, ORDER_MIGRATIONS } from "./domain.ts";
 import { CREATED_MIGRATIONS, INDEX_MIGRATIONS, listPages, MATERIALS_MIGRATIONS } from "./page-index.ts";
 import { deletedPages } from "./history.ts";
@@ -12,7 +12,7 @@ import type { NotesSnapshot } from "./types.ts";
 import { diffNotes } from "./snapshot-patch.ts";
 import { LAYER_MIGRATIONS } from "./layer-store.ts";
 import { openSuggestions } from "./layer.ts";
-import { compileState } from "./compile.ts";
+import { COMPILE_TICKET_MIGRATIONS, compileState } from "./compile.ts";
 import { everTidied, TIDY_MIGRATIONS, TIDY_TICKET_MIGRATIONS, tidyStates } from "./tidy.ts";
 import { keepWebPage, MATERIAL_MIGRATIONS, readMaterialNow } from "./material.ts";
 import { BATCH_MIGRATIONS, batchStates } from "./batch.ts";
@@ -73,7 +73,6 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   const snapshot = (world: World): NotesSnapshot => {
     const { row, library } = open(world);
     const state = compileState(world);
-    const running = !!state.run && isRunUnfinished(world, state.run);
     // Zirma's last change to one of its pages, which the page tells once. Not the empty page about the user it puts
     // there when the notes are first opened: that is setting up, done as the page is looked at.
     const last = world.db.prepare(`SELECT id, page, at FROM note_history WHERE actor = ? AND page LIKE 'zirma\\_notes/%' ESCAPE '\\' AND undone = 0
@@ -85,7 +84,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
       pages: listPages(world),
       suggestions,
       kept: last ? { page: last.page as string, entry: last.id as string, at: last.at as string } : null,
-      compile: { enabled: state.enabled, time: state.time, running },
+      compile: { enabled: state.enabled, time: state.time, running: state.running },
       tidy: tidyStates(world),
       batches: batchStates(world),
       connects: connectStates(world),
@@ -107,7 +106,7 @@ export function createNotesModule(options: NotesOptions): ZirmaModule & NotesPag
   const module = defineModule({
     id: NOTE_MODULE,
     title: "Notes",
-    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS, ...CONNECT_TICKET_MIGRATIONS, ...TIDY_TICKET_MIGRATIONS],
+    migrations: [...MIGRATIONS, ...LAYER_MIGRATIONS, ...ORDER_MIGRATIONS, ...TIDY_MIGRATIONS, ...MATERIAL_MIGRATIONS, ...BATCH_MIGRATIONS, ...CONNECT_MIGRATIONS, ...INDEX_MIGRATIONS, ...CREATED_MIGRATIONS, ...MARK_MIGRATIONS, ...CONNECT_INTO_MIGRATIONS, ...STARTERS_MIGRATIONS, ...CARD_MIGRATIONS, ...MATERIALS_MIGRATIONS, ...REFS_MIGRATIONS, ...LEVEL_ORDER_MIGRATIONS, ...CONNECT_TICKET_MIGRATIONS, ...TIDY_TICKET_MIGRATIONS, ...COMPILE_TICKET_MIGRATIONS],
     views: [{ id: "list", title: "Notes" }],
     ...notesOps(context),
     tools: tools.chat,

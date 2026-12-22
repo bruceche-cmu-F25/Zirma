@@ -69,6 +69,10 @@ export interface ModuleJob {
   /** `given`: the job may also read the web addresses written in its own request (the one the home node started it
    * with), and no other. Left out, a job has nothing to do with the web. */
   web?: "given";
+  /** A run of this job has done it once it completes: a pass that may rightly change nothing (the notes' weekly one).
+   * Left out, a run has done it only when one of its tools said so (`doneTicket`); one that completes without is
+   * ended `no_result`. */
+  doneWhenCompleted?: boolean;
 }
 
 /** What a module gives a development session (`ZirmaModule.session`). */
