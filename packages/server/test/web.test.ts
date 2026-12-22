@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { lookup as dnsLookup } from "node:dns";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { answerRequest, claimNextRun, CORE_MIGRATIONS, finishRun, getConversation, getRun, openRequest, openWorld, splitAnswer, submitRun, withCoreContext, type RunToolContext, type World } from "@zirma/core";
+import { addProject, answerRequest, claimNextRun, CORE_MIGRATIONS, finishRun, getConversation, getRun, openRequest, openWorld, splitAnswer, startSession, submitRun, trustProject, updateConversation, withCoreContext, type RunToolContext, type World } from "@zirma/core";
 import { exaQuery, parseExaText } from "../src/web/providers/exa.ts";
 import { parseBocha } from "../src/web/providers/bocha.ts";
 import { SearchError, type ReaderProvider, type SearchProvider, type SearchResult } from "../src/web/providers/index.ts";
@@ -174,6 +174,33 @@ test("web_fetch opens what the user gave, a search found or an allowed site has;
     ["open", null], ["open", null], ["open", null], ["open", null], ["open", null], ["search", "fake"],
   ]);
   assert.deepEqual(web.today(), { fake: 1 });
+});
+
+test("web_fetch in a session set to always allow opens any address but one with a long query string; in ask mode it asks", async (t) => {
+  const { base, server } = await site((_req, res) => { res.writeHead(200, { "Content-Type": "text/html" }).end(ARTICLE); });
+  t.after(() => server.close());
+  const world = openWorld(":memory:", CORE_MIGRATIONS);
+  t.after(() => world.close());
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "zirma-web-shop-")));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const project = trustProject(world, addProject(world, { path: folder, name: "Shop" }).id);
+  const session = startSession(world, { projectId: project.id, title: "Shop", mode: "ask" });
+  const { run } = submitRun(world, { requestId: "now", goal: "Look up the docs", profile: "developer", conversationId: session.id });
+  claimNextRun(world, "home");
+  const fetchTool = webTools(world, { web: settings(t, []), lookup: local })[1];
+  const call = async (url: string, context: RunToolContext) =>
+    splitAnswer(await withCoreContext({ actor: "alfred", run: { id: run.id, owner: "home" } }, () => fetchTool.execute({ url }, new AbortController().signal, context))).text;
+
+  const asked = asking("deny");
+  assert.match(await call(`${base}/docs`, asked), /did not allow/);
+  assert.equal(asked.asked.length, 1, "ask mode");
+  updateConversation(world, session.id, { mode: "edits" });
+  const quiet = asking("deny");
+  assert.match(await call(`${base}/docs`, quiet), /<page>/, "the mode is read at each call");
+  assert.deepEqual(quiet.asked, []);
+  const leak = asking("deny");
+  assert.match(await call(`${base}/docs?d=${"x".repeat(80)}`, leak), /did not allow/);
+  assert.equal(leak.asked.length, 1);
 });
 
 test("web_fetch opens a saved link brought to a message without asking, in that message and the ones after it", async (t) => {

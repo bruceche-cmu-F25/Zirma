@@ -216,16 +216,17 @@ const PROBES: Probe[] = [
 
 const _ = null;
 /** What happens today, column by column: everyday, automation, and a development session in plan, ask and edits
- * mode. `null`: the call does not exist there (no project). The engine-seam.md §3.1 table, as the code has it. */
+ * mode. `null`: the call does not exist there (no project). The engine-seam.md §3.1 table, as the code has it; reading
+ * elsewhere is free in edits mode since 2026-12-22 (§3.1.2). */
 const TODAY: Record<string, Array<Outcome | null>> = {
   "read a skill": ["free", "free", "free", "free", "free"],
   "read a file sent with the turn": ["free", "free", "free", "free", "free"],
   "read in the project": [_, _, "free", "free", "free"],
   "search in the project": [_, _, "free", "free", "free"],
   "read in another trusted project": [_, _, "free", "free", "free"],
-  "read elsewhere": ["ask", "refuse", "ask", "ask", "ask"],
-  "read elsewhere, under another spelling": ["ask", "refuse", "ask", "ask", "ask"],
-  "read elsewhere, as a file: address": ["ask", "refuse", "ask", "ask", "ask"],
+  "read elsewhere": ["ask", "refuse", "ask", "ask", "free"],
+  "read elsewhere, under another spelling": ["ask", "refuse", "ask", "ask", "free"],
+  "read elsewhere, as a file: address": ["ask", "refuse", "ask", "ask", "free"],
   "write in the project": ["refuse", "refuse", "refuse", "ask", "free"],
   "write outside the project": ["refuse", "refuse", "refuse", "ask", "ask"],
   "write through a link into a new folder": [_, _, "refuse", "ask", "ask"],

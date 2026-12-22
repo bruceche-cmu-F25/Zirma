@@ -80,7 +80,7 @@ export { listDevices, pairDevice, deviceForToken, revokeDevice, requestDevAccess
 export {
   addFile, getFile, listRunFiles, dropUnattachedFiles, fileName, FileError, FILE_ID, MAX_FILES_PER_RUN,
 } from "./files.ts";
-export { simpleCommand, commandAllowed, normalizeCommand, listCommandGrants, grantCommand, revokeCommand, type CommandGrant } from "./shell.ts";
+export { simpleCommand, commandAllowed, normalizeCommand, sessionPermissions, listCommandGrants, grantCommand, revokeCommand, type CommandGrant } from "./shell.ts";
 export {
   listFolderGrants, grantFolder, listToolGrants, grantTool, revokeTool, forgetConnectorTools, toolKey, GrantError,
   type FolderGrant, type ToolGrant,

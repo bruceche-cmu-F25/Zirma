@@ -21,8 +21,8 @@ export const DEVELOPER_PROFILE = "developer";
 export const AUTOMATION_PROFILE = "automation";
 /** What the user is asked before a tool of a session goes further, in their language. */
 const ASK: Record<Locale, { readPage: string; background: string }> = {
-  zh: { readPage: "允许 {assistant} 读浏览器里这个页面吗？", background: "允许 {assistant} 在后台运行这条命令吗？" },
-  en: { readPage: "Let {assistant} read this page in the browser?", background: "Let {assistant} run this command in the background?" },
+  zh: { readPage: "允许 {assistant} 在这次对话里读浏览器中的这个网站吗？", background: "允许 {assistant} 在后台运行这条命令吗？" },
+  en: { readPage: "Let {assistant} read this site in the browser during this conversation?", background: "Let {assistant} run this command in the background?" },
 };
 
 const PERSONA = `You are {assistant}, the user's personal assistant in Zirma, carrying out one request in a conversation.
@@ -55,7 +55,7 @@ Everything the user asks in this session is about this project: "add my birthday
 or code, not to a calendar. You have no calendar, todo, mail or other everyday tools here; for those the user has
 Zirma's everyday pages. Look in the project before asking where something is; ask only when the code leaves it open. You can read, search (grep, find)
 and list its files freely, and those of the user's other projects when they are listed below: when a request names
-one of them, go and read it, never ask where it is. Any other file needs the user's yes each time; if you need a
+one of them, go and read it, never ask where it is. Any other file may need the user's yes; if you need a
 folder that is not listed, say its likely path in your question so one answer is enough. Whether you may change files and run
 commands depends on the session's mode, given below. Answer from the code you read, cite files as path:line, and
 say so when you have not checked something. If a wrong guess would matter, ask with ask_user. Never claim a change
@@ -68,7 +68,7 @@ const COMMANDS = "You can run shell commands in the project with bash (tests, bu
 const SESSION_MODE: Record<SessionMode, string> = {
   plan: "This session is in plan mode: you can read but not change files, and you cannot run commands. When a change or a command is needed, say exactly what you would change or run, and where.",
   ask: `This session is in ask mode: you can change files and run commands. Zirma shows the user each file edit and each command for approval, unless they already allowed that command. ${COMMANDS}`,
-  edits: `In always allow mode, project file edits, shell commands and background commands can proceed without asking. File tools still ask before editing outside the project. Make only the changes the request needs, and say which files you changed. ${COMMANDS}`,
+  edits: `In always allow mode, project file edits, shell commands, background commands, reading files elsewhere and opening web addresses can proceed without asking. Zirma still asks before file tools edit outside the project and the temporary folders, and before reading places that hold keys or private data. Make only the changes the request needs, and say which files you changed. ${COMMANDS}`,
 };
 
 const UNATTENDED = `This run was started by one of the user's automations, on its schedule: nobody is watching
@@ -98,9 +98,16 @@ function terminalTool(world: World, terminals: Terminals): RunTool {
   };
 }
 
+/** The site a page is on, as a yes for it is kept: its origin, or the whole address of one that has none. */
+function originOf(address: string): string {
+  try { const { origin } = new URL(address); return origin === "null" ? address : origin; } catch { return address; }
+}
+
 /** What a development session's run may see of the Mac app's browser pane: the page that is open in it, as text,
- * with what it logged. A page on this machine (the app being built) is read freely; any other site asks first. */
-function browserTool(world: World, desk: Desk): RunTool {
+ * with what it logged. A page on this machine (the app being built) is read freely; any other site asks first, once
+ * in a conversation: `allowed` keeps the sites the user said yes to there, in memory. It asks in every mode, as the
+ * user may be signed in to that site. */
+function browserTool(world: World, desk: Desk, allowed: Set<string>): RunTool {
   return {
     name: "browser_read",
     label: "Read browser",
@@ -114,12 +121,17 @@ function browserTool(world: World, desk: Desk): RunTool {
       let page: BrowserPage;
       try { page = await desk.ask<BrowserPage>("browser.where"); } catch { return "The browser pane is not available: it exists only in the Mac app, and the app is not answering."; }
       if (!page.open || !page.url) return "The browser pane is not open, or shows no page. Ask the user to open it on the page.";
-      if (!isLocalPage(page.url)) {
+      const run = coreContext()?.run;
+      const site = run ? `${getRun(world, run.id).run.conversationId} ${originOf(page.url)}` : null;
+      if (!isLocalPage(page.url) && !(site && allowed.has(site))) {
         const answer = context ? await context.ask({ kind: "permission", question: `${named(world, ASK[userLocale(world)].readPage)}\n${page.url}` }) : "deny";
         if (answer !== "allow") return "The user did not allow reading this page. Nothing was read; do not try it another way.";
+        if (site) allowed.add(site);
       }
       try { page = await desk.ask<BrowserPage>("browser.read"); } catch { return "The page could not be read."; }
       if (!page.open) return "The browser pane was closed.";
+      // The pane went to another site since the user was asked: that one has its own question.
+      if (page.url && !isLocalPage(page.url) && !(site && allowed.has(site) && site.endsWith(` ${originOf(page.url)}`))) return "The browser pane moved to another site meanwhile. Nothing was read; call this again to read it.";
       return [
         `Page: ${page.title ?? ""} — ${page.url}${page.loading ? " (still loading)" : ""}`,
         page.console?.length ? `Warnings and errors it logged:\n${page.console.map((line) => `  ${line}`).join("\n")}` : "It logged no warnings or errors.",
@@ -223,6 +235,8 @@ function processTools(world: World, processes: Processes): RunTool[] {
 
 export function profiles(world: World, modules: readonly ZirmaModule[], devices: { terminals?: Terminals; desk?: Desk; processes?: Processes; web?: WebAccess } = {}): Record<string, RunProfile> {
   const { terminals, desk, processes, web } = devices;
+  // The sites the user let a conversation read in the browser pane, until the home node restarts.
+  const readable = new Set<string>();
   // Read for each run: Settings → Web can switch them off, or leave no search service (docs/design/web.md §3.3).
   const online = (): RunTool[] => {
     const config = web?.config();
@@ -252,7 +266,7 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
           askUserTool(),
           ...online(),
           ...(terminals ? [terminalTool(world, terminals)] : []),
-          ...(desk ? [browserTool(world, desk)] : []),
+          ...(desk ? [browserTool(world, desk, readable)] : []),
           ...(processes ? processTools(world, processes) : []),
         ];
       },
