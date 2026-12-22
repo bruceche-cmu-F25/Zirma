@@ -2,7 +2,7 @@
  * retry after a dropped connection can never do the same thing twice.
  */
 import type { Area, Preference,
-  ArchivedConversation, Automation, AutomationHistory, RunSources, Schedule,
+  ArchivedConversation, Automation, AutomationHistory, FoundConversation, RunSources, Schedule,
   Conversation, ConversationDetail, CoreEvent, RefsResponse, DeviceInfo, FileInfo, DeviceKind, DeviceScopeRequest, LiveUpdate, ModelsResponse, Notice, OpResponse, PairingCode, Proposal, ProposalRequest, ProposalResponse,
   NewProjectDefaults, Project, ProjectBranches, StartSessionRequest, SessionBranch, SessionChanges, SessionMode, SessionProcess, SessionProcesses, SessionPublished, SessionPullRequest, PushInfo, PushResult, RemoteResponse, Run, StateResponse, SubmitRunRequest, SubmitRunResponse, ThinkingLevel, UserSettings, SettingsRequest, ViewContext, VoiceStatus, WebLockStatus,
 } from "@zirma/protocol";
@@ -159,6 +159,8 @@ export function createClient(transport: Transport = browser) {
       post<SubmitRunResponse>("/api/runs", { requestId: newRequestId(), goal, ...(conversationId ? { conversationId } : {}), ...(context ? { context } : {}), ...(attachments?.length ? { attachments } : {}), ...(tuning ?? {}) }),
     /** A file for the next message: kept on the home node, which says what it is (an image, a PDF, text) or refuses it. */
     upload: (file: Blob, name: string) => call<FileInfo>(`/api/files?name=${encodeURIComponent(name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file }),
+    /** The conversations in which these words were said (a development session only with development access). */
+    findConversations: (q: string) => call<{ conversations: FoundConversation[] }>(`/api/conversations/search?q=${encodeURIComponent(q)}`),
     archivedConversations: () => call<{ conversations: ArchivedConversation[] }>("/api/conversations/archived"),
     conversation: (id: string, query?: { before: string } | { runs: string[] }) => {
       const suffix = !query ? "" : "before" in query ? `?before=${encodeURIComponent(query.before)}` : `?runs=${query.runs.map(encodeURIComponent).join(",")}`;

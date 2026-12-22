@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
 import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
-import { findContent, findItems, type ContentSources, type FindItem, type FindSources } from "./find.ts";
+import type { FoundConversation } from "@zirma/protocol";
+import { findContent, findItems, findSaid, type ContentSources, type FindItem, type FindSources } from "./find.ts";
 import { Icon } from "./icons.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { appendDictation } from "../voice/wav.ts";
@@ -30,6 +31,29 @@ const SECTIONS: ReadonlyArray<{ kinds: readonly Kind[]; title: Key }> = [
   { kinds: ["conversation"], title: "pal.conversations" },
 ];
 
+/** One letter is in nearly everything said: too little to search the conversations by. (One character of Chinese is a
+ * word.) */
+const LONE_LETTER = /^[\x00-\x7f]$/;
+
+/** What the home node finds for the words, asked a moment after typing stops. Nothing while there are no words, or
+ * when it could not be asked. */
+function useSearched<T>(query: string, search: (q: string) => Promise<T[]>): T[] {
+  const [found, setFound] = useState<T[]>([]);
+  // The latest search, without being a reason to search again: only new words are.
+  const latest = useRef(search);
+  latest.current = search;
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) { setFound([]); return; }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      latest.current(q).then((hits) => { if (live) setFound(Array.isArray(hits) ? hits : []); }, () => { if (live) setFound([]); });
+    }, 120);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query]);
+  return found;
+}
+
 /** ⌘K, anywhere, like Spotlight: one field in the middle of the window that finds a page, a command, a todo, an
  * event, a letter, a site or a conversation, and opens it; or, at the foot, says the words to Zirma. What is listed
  * is grouped by kind, with the best match on top. The ask bar under the page is for talking to Zirma (`/`). */
@@ -41,25 +65,18 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => { input.current?.focus(); }, []);
 
-  // Notes are searched on the home node (their words are not in the state): a moment after typing stops.
-  const [notes, setNotes] = useState<FindItem[]>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: searched again when the words change, not at each render of the palette
-  useEffect(() => {
-    const q = query.trim();
-    if (!q || !content.notes) { setNotes([]); return; }
-    let live = true;
-    const timer = window.setTimeout(() => {
-      api.query<Array<{ id: string; title: string; line: string }>>("note.search", { q, limit: 6 }).then((hits) => {
-        if (!live || !Array.isArray(hits)) return;
-        setNotes(hits.map((hit) => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })));
-      }, () => { if (live) setNotes([]); });
-    }, 120);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [query, content.notes, content.onOpen]);
+  // The words of the notes, and what was said in conversations, are not in the state: they are searched on the home node.
+  const notes = useSearched(query, async (q) => (content.notes ? await api.query<Array<{ id: string; title: string; line: string }>>("note.search", { q, limit: 6 }) : []));
+  const said = useSearched<FoundConversation>(query, async (q) => (LONE_LETTER.test(q) ? [] : (await api.findConversations(q)).conversations));
 
   const { top, groups, items } = useMemo(() => {
     const q = query.trim();
-    const found = [...findItems(query, find), ...findContent(query, content), ...notes];
+    const named = findItems(query, find);
+    const found = [
+      ...named, ...findContent(query, content),
+      ...notes.map((hit): FindItem => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })),
+      ...findSaid(query, said, named, content),
+    ];
     // The best match: what Enter opens. A page or command named outright, else the first thing found in the order
     // the sections show them; a conversation only when nothing else matches, as in the ask bar.
     const ordered = SECTIONS.flatMap(({ kinds }) => found.filter((item) => kinds.includes(item.kind)));
@@ -70,7 +87,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
     // Nothing found: the words go to Zirma, the only row.
     const items: Item[] = [...(best ? [best] : []), ...groups.flatMap((group) => group.items), ...(ask ? [ask] : [])];
     return { top: best, groups, items };
-  }, [query, find, content, onAsk, notes]);
+  }, [query, find, content, onAsk, notes, said]);
 
   /** New words: the first row is chosen again. */
   const setWords = (next: SetStateAction<string>) => { setQuery(next); setIndex(0); };

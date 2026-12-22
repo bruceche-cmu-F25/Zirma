@@ -397,6 +397,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
             calendar: snapshotOf(state, "calendar"),
             mail: snapshotOf(state, "mail"),
             notes: !!snapshotOf(state, "note"),
+            onFound: chats.openFound,
             onOpen: goTo,
           }} />
         )}

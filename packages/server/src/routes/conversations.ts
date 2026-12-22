@@ -1,12 +1,13 @@
 /** Conversations (development sessions among them), project folders, and the Mac app's own channel. */
 import {
   againable, conversationRuns, conversationsAbout, defaultProjectParent, getConversation, getProject, isSession, listArchivedConversations, listRunActivity, listRunFiles, listRunReceipts,
-  markConversationReplyRead, versionsOf,
+  markConversationReplyRead, searchChats, versionsOf, type World,
 } from "@zirma/core";
 import { Type } from "@zirma/module-kit";
-import type { ConversationDetail, RefsResponse } from "@zirma/protocol";
+import type { ConversationDetail, FoundConversation, RefsResponse } from "@zirma/protocol";
 import { command } from "../commands.ts";
 import type { Home } from "../home.ts";
+import { ASSISTANT_PROFILE, DEVELOPER_PROFILE } from "../profiles.ts";
 import { projectBranches } from "../workspace.ts";
 import { HttpError, parseObject } from "../wire.ts";
 import { ANY_OBJECT, json, route, type RouteContext } from "./table.ts";
@@ -31,6 +32,21 @@ function conversationDetail(home: Home, id: string, query: URLSearchParams): Con
   };
 }
 
+/** How many conversations a search gives, and how many development sessions after them: sessions never take an
+ * everyday conversation's place (docs/design/memory.md 4.2). */
+const FOUND = 6, FOUND_SESSIONS = 4;
+
+/** The conversations in which all the words were said, one turn each, newest first. An automation's own results are
+ * left out, as ⌘K leaves out a conversation that is only those; what the user went on to ask there is found. */
+function foundConversations(world: World, query: string, dev: boolean): FoundConversation[] {
+  const find = (limit: number, of: { profiles: string[]; sessions?: string[] }) => {
+    const { hits, partial } = searchChats(world, { query, ...of, limit, each: 1 });
+    return partial ? [] : hits;
+  };
+  return [...find(FOUND, { profiles: [ASSISTANT_PROFILE] }), ...(dev ? find(FOUND_SESSIONS, { profiles: [], sessions: [DEVELOPER_PROFILE] }) : [])]
+    .map((hit) => ({ id: hit.conversationId, title: hit.title, project: hit.project, archived: hit.archived, turn: hit.turn, at: hit.at, line: hit.lines[0]?.text ?? "" }));
+}
+
 export const CONVERSATION_ROUTES = [
   route<Record<string, unknown>>({
     method: "POST", path: "/api/conversations", access: "dev", body: { json: ANY_OBJECT },
@@ -50,6 +66,10 @@ export const CONVERSATION_ROUTES = [
   route({
     method: "GET", path: "/api/conversations/archived", access: "device",
     handle: ({ home, dev }) => json(200, { conversations: listArchivedConversations(home.world, { includeSessions: dev }) }),
+  }),
+  route({
+    method: "GET", path: "/api/conversations/search", access: "device",
+    handle: ({ home, query, dev }) => json(200, { conversations: foundConversations(home.world, (query.get("q") ?? "").slice(0, 200), dev) }),
   }),
   route({
     method: "GET", path: "/api/conversations/:id", access: "device",
