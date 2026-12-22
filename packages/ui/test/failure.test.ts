@@ -6,7 +6,8 @@ import { test } from "node:test";
 // api.ts names this window when it is first read; a test has none (as in client.test.ts).
 (globalThis as { window?: unknown }).window ??= {};
 const { ApiError } = await import("../src/api.ts");
-const { Explained, failureText, failureWhy, opResult, refusedCode } = await import("../src/failure.ts");
+const { Explained, failureText, failureWhy, refusedCode } = await import("../src/failure.ts");
+const { ProposalNotExecuted, requireExecution } = await import("../src/proposalResult.ts");
 const { setLocale } = await import("@zirma/words/dict");
 
 test("not reached: said as not connected, in the interface's language, with nothing to try", () => {
@@ -73,11 +74,20 @@ test("only the why, for a sentence that already says what did not work", () => {
   assert.equal(failureWhy(new TypeError("x is undefined")), "Something went wrong");
 });
 
-test("an op's answer: its result when it worked, the refusal it answered with thrown", () => {
-  assert.deepEqual(opResult({ result: { id: "t1" } }), { id: "t1" });
-  assert.equal(opResult({ result: null }), null);
-  assert.throws(() => opResult({ result: { error: "Changed elsewhere", code: "conflict" } }), (error: unknown) =>
-    error instanceof ApiError && error.status === 400 && error.code === "conflict" && failureText(error).retryable);
+test("a yes a module refused a step of says why, in the user's language; without a reason, that it could not apply", () => {
+  const failed = (outcome: { error: string; code?: string }) => {
+    try { requireExecution({ proposal: { state: "failed", outcome } } as never); } catch (error) { return error; }
+    return assert.fail("a failed yes is thrown");
+  };
+  setLocale("zh");
+  const refused = failed({ error: "That page changed since", code: "changed" });
+  assert.ok(refused instanceof ProposalNotExecuted);
+  assert.deepEqual(failureText(refused), { kind: "refused", text: "未能执行这条提议：它已经变了。", retryable: false });
+  assert.equal(failureWhy(refused), "未能执行这条提议：它已经变了。");
+  setLocale("en");
+  assert.equal(failureText(failed({ error: "That page changed since", code: "changed" })).text, "Could not apply this proposal: it has changed since.");
+  assert.equal(failureText(failed({ error: "disk full" })).text, "Could not apply this proposal.");
+  assert.equal(failureText(failed({ error: "?", code: "not_a_reason" })).text, "Could not apply this proposal.");
 });
 
 test("a page that says a refusal in its own words gets its code; anything else goes on to be said as it is", () => {

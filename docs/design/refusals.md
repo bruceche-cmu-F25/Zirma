@@ -1,6 +1,6 @@
 # 拒绝只有一种样子
 
-> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「都批准」：第 9 节各条都按建议）。R1、R2、R3、R4 已做；R5 未开始。
+> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「都批准」：第 9 节各条都按建议）。R1–R5 都已做完。
 > 起因：2026-12-20 的架构审查第 3 条，2026-12-22 复查时仍在。模块说「不行」有七种样子，界面为每一种各写一套读法。有几处读错了：拒绝被当成成功，或者理由丢了，用户看到的是什么都没发生，或者只有一句「没做成」（1.3）。
 > 依据：代码 `modules/{notes,calendar,mail,todo,links}/src`、`packages/module-kit/src/index.ts`、`packages/server/src/{wire,http}.ts`、`packages/server/src/routes/modules.ts`、`packages/core/src/commands.ts`、`packages/protocol/src/index.ts`、`packages/ui/src/{failure,api}.ts`、`packages/ui/src/shell/{calendarRefusal,useOpAnswer,useRun}.ts`、`packages/ui/src/pages/note/*`，以 de4cbaa6 为准。七种样子和界面的读法由一个只读的子代理逐个盘点；1.3 列的问题我自己读代码核实过。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
@@ -105,6 +105,14 @@ export class Refused extends Error {
 - 笔记自己的原因放在 `detail.reason`：同是 `state` 或 `invalid`，页面要分开说的（网页关着、文件读不了、一次太多）靠它分。保存撞车时，文件现在的样子放在 `detail.current`，编辑器把它并进来。
 - `savePage`、`startTidy` 这些仍回模块自己的结果，在地址这一层由 `done()` 换成 `Refused`。
 - 界面：`addresses.ts` 的 `notesReason`、`changedPage` 取这两样。自动保存和关页后的补存被拒绝时停下，交给用户；只有连不上或出错才稍后再试。
+
+【R5 做成的样子】
+- 守护挪到了接口上，没有照第 6 节把按字样数的名单清空。名单里剩下的多是模块里面自己的结果，比如 `put.ts` 给工具和规整的原因（R3 定了留着），它们不是回答，数它们没有意义。现在：
+  - module-kit 的 `defineOp`、`defineQuery`：回答的类型可能是 `{ ok: false }` 或带 `error` 的，编译不过。
+  - 绕过类型的（写成 `unknown` 的），在回答的地方由 `answered` 拦下：`runOp`、`runQuery`、`applyStep`、服务器的模块地址。这算模块写错了（`RefusalAnswered`，500），不会被当成做成了。
+  - 按字样数的 `module-refusals.test.ts` 删了，换成 `module-kit/test/answers.test.ts`。
+- 界面的 `refusal()`、`opResult()`、`useOpAnswer` 删了，页面直接读 op 的 `result`。
+- 提议：一步被模块拒绝时，失败的提议在 `outcome.code` 记下原因，界面说「未能执行这条提议：它已经变了。」。
 
 ### 3.3 界面只有一条读法
 

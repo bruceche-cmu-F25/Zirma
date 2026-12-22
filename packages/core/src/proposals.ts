@@ -242,9 +242,14 @@ export function acceptProposal(world: World, id: string, apply: (step: ProposalS
         for (const step of proposalSteps) apply(step);
       }));
     } catch (error) {
-      const conflict = error instanceof Error && error.name.endsWith("ConflictError");
       const message = error instanceof Error ? error.message : String(error);
-      setState(db, id, conflict ? "stale" : "failed", now, { decided: true, outcome: { error: message.slice(0, 500) } });
+      // A step a module refused (module-kit `Refused`) keeps its shared reason, for the page to say why.
+      const refusedWith = error instanceof Error && error.name === "Refused" ? (error as Error & { code?: unknown }).code : undefined;
+      const code = typeof refusedWith === "string" ? refusedWith : undefined;
+      // Something a step touches changed under it (a `…ConflictError`, or a refusal for that reason): stale, as if
+      // seen before anything ran.
+      const conflict = error instanceof Error && (error.name.endsWith("ConflictError") || code === "changed" || code === "conflict");
+      setState(db, id, conflict ? "stale" : "failed", now, { decided: true, outcome: { error: message.slice(0, 500), ...(code ? { code } : {}) } });
       event(world, proposal, conflict ? "proposal.stale" : "proposal.failed", { error: message.slice(0, 200) }, now);
       closeNotices(db, id, now);
       return load(db, id);

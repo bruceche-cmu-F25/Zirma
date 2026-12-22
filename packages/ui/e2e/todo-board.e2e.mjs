@@ -71,7 +71,7 @@ for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
     }
 
     await page.locator(".todo-sources > .chip").click();
-    await page.route("**/api/ops/todo.sources", (route) => route.fulfill({ json: { result: { error: "Nope", code: "invalid" }, replayed: false } }));
+    await page.route("**/api/ops/todo.sources", (route) => route.fulfill({ status: 400, json: { error: "Nope", code: "invalid" } }));
     // The day-off words are one line with their count until opened.
     assert.equal(await page.locator(".off-words").count(), 0);
     await page.locator(".todo-words-toggle").click();

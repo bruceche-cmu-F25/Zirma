@@ -13,7 +13,7 @@ import type { CoreEvent, Proposal, Run } from "@zirma/protocol";
 import type { TodoSnapshot } from "@zirma/module-todo/types";
 import type { Client } from "../api.ts";
 import { useClient } from "../client.tsx";
-import { opResult, quietly } from "../failure.ts";
+import { quietly } from "../failure.ts";
 import { t } from "../i18n/index.ts";
 import type { PageLine } from "./about.ts";
 import { needsDetails } from "./ProposalSteps.tsx";
@@ -46,7 +46,7 @@ async function byRules(api: Pick<Client, "op">, put: Put): Promise<void> {
   const read = readLine(put.words, put.day);
   if (read.length !== 1) return;
   const [one] = read;
-  opResult(await api.op("todo.update", { id: put.todo, revision: put.revision, patch: { title: one.title, due: one.day ?? put.day, ...(one.start ? { at: one.start } : {}) } }));
+  await api.op("todo.update", { id: put.todo, revision: put.revision, patch: { title: one.title, due: one.day ?? put.day, ...(one.start ? { at: one.start } : {}) } });
 }
 
 export interface SaidInput {
@@ -80,7 +80,7 @@ export function useSaidLine(input: SaidInput): Said {
     if (!page || !lands(words)) return null;
     return (async () => {
       const { today: day, area } = now.current;
-      const todo = opResult(await api.op("todo.add", { title: words, said: words, due: day, ...(area ? { area } : {}) })) as { id: string; revision: string };
+      const todo = (await api.op("todo.add", { title: words, said: words, due: day, ...(area ? { area } : {}) })).result as { id: string; revision: string };
       const put: Put = { todo: todo.id, revision: todo.revision, words, day };
       try {
         const run = await page.land(words, { id: `todo:${todo.id}`, title: words.slice(0, 200) });
@@ -118,9 +118,9 @@ export function useSaidLine(input: SaidInput): Said {
       const undo = () => {
         const waiting = now.current.proposals.filter((proposal) => proposal.runId === runId && proposal.state === "open");
         Promise.all([
-          ...added.map((one) => api.op("todo.delete", { id: one.id, revision: one.revision }).then(opResult)),
+          ...added.map((one) => api.op("todo.delete", { id: one.id, revision: one.revision })),
           ...waiting.map((proposal) => api.decline(proposal.id)),
-          ...written.flatMap((slip) => (slip.made ? [api.op("calendar.delete", slip.made).then(opResult)] : [])),
+          ...written.flatMap((slip) => (slip.made ? [api.op("calendar.delete", slip.made)] : [])),
         ]).then(() => tell.say({ text: t("said.undone") }), (error: unknown) => tell.failed(error));
       };
       const text = written.length < automatic.length ? t("said.checkCalendar") : toldText(added, now.current.today, { written: written.length > 0, away: now.current.away && !slips.length });

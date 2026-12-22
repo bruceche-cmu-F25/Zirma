@@ -45,10 +45,9 @@ import type { PageLine } from "../../shell/about.ts";
 import type { PutReply } from "../../shell/putIn.ts";
 import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { failureKind, opResult, quietly, refusedCode } from "../../failure.ts";
+import { failureKind, quietly, refusedCode } from "../../failure.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { isEditable } from "../../editable.ts";
-import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "./History.tsx";
 import { NotesSide, type SideDesk, type TreeDrag } from "./NoteTree.tsx";
 import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedMoves, proposedOffer, proposedPages, putWhy, undoWhy, type OfferThing } from "./notesModel.ts";
@@ -193,7 +192,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const api = useClient();
   const notes = useNotesAddresses();
   const tell = useTell();
-  const op = useOpAnswer<NoteOp, OpAnswer>();
+  /** A notes op, answered with what it did (`{}` when it says nothing). A refusal is thrown (refusals.md 3.3). */
+  const op = (name: NoteOp, input: unknown) => api.op(name, input).then(({ result }) => (result ?? {}) as OpAnswer);
   const act = useAct();
   /** A move or rename refused because another page has the name is said as that; any other failure goes on, for
    * `act` to say. */
@@ -1237,7 +1237,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
                   listed,
                   put: (ref, words) => {
                     void api.op("todo.add", { title: words.slice(0, 500), source: { kind: "note", ref, label: detail.title } })
-                      .then(opResult).then(() => tell.say({ text: t("notes.putInTodo") }), (error: unknown) => tell.failed(error));
+                      .then(() => tell.say({ text: t("notes.putInTodo") }), (error: unknown) => tell.failed(error));
                   },
                 }}
                 links={{

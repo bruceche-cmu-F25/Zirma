@@ -632,8 +632,9 @@ export interface Proposal {
   updatedAt: string;
   expiresAt: string;
   decidedAt: string | null;
-  /** deliveryQueued records whether approving these steps queued an external change. Older outcomes omit it. */
-  outcome: { error?: string; receipts?: string[]; deliveryQueued?: boolean } | null;
+  /** deliveryQueued records whether approving these steps queued an external change. Older outcomes omit it. A yes
+   * that failed keeps `error`, and `code` when a module refused a step (`REFUSAL_CODES`). */
+  outcome: { error?: string; code?: string; receipts?: string[]; deliveryQueued?: boolean } | null;
   /** Open ones: something it touches changed since; accepting would run nothing. */
   stale?: boolean;
   /** Open ones: the user asked for a change and this run is writing the new version, which will take its place. */

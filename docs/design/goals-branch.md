@@ -124,6 +124,10 @@
 
 - 只有目标模式的浏览器测试，合并时不会跟着挪：7 个 `workbench-*.e2e.mjs`，还有 #325 带来的 `goal-thread.e2e.mjs`（#325 已经合进来的话）。它们还留在 `packages/desktop/test`，要 `git mv` 到 `packages/ui/e2e/`。`./browser.mjs` 那行 import 不用改。不挪的话，`packages/ui/test/e2e-place.test.ts` 会让 `npm test` 失败。
 - `packages/ui/package.json` 和 `package-lock.json` 会冲突：主线拆分时删了 `@zirma/module-goals` 这个依赖，`feat/goals` 上它还在。解决时保留它，同时收下主线的改动，再跑一次 `npm install`，重新生成 lock。
+- 主线的拒绝统一了（[refusals.md](refusals.md) R1–R5，#427 起）。目标模式要跟着改，同步的 PR 里另起一个提交做：
+  - `modules/goals/src/index.ts` 的 `refused()` 不再回 `{ error, code }`，改成抛 `Refused`，code 换成 `REFUSAL_CODES` 里的词。不改的话，编译不过（`defineOp`、`defineQuery`），运行时也会被 `answered` 拦成 500。
+  - 目标页面不再用 `useOpAnswer`、`opResult`、`refusal()`（主线已删），直接读 op 的 `result`，被拒绝的用 `catch` 接，要说自己的话就用 `refusedCode`。
+  - `calendarRefusal.ts` 主线也删了（R2），目标页面里用到它的地方照日历页的改法改。
 - 同步做完，就删掉这一段。
 
 ## 7. 没有选的做法

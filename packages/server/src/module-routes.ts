@@ -3,7 +3,7 @@
  * whether that body is what the route asked for are settled by the dispatcher, before the module's code runs, as for
  * every other address. Nothing in this file knows a module by name.
  */
-import type { ModuleRoute, ZirmaModule } from "@zirma/module-kit";
+import { answered, type ModuleRoute, type ZirmaModule } from "@zirma/module-kit";
 import { sniff } from "./files.ts";
 import { startJob } from "./module-host.ts";
 import type { Route } from "./routes/table.ts";
@@ -13,12 +13,17 @@ import type { Route } from "./routes/table.ts";
 function asRoute(module: string, one: ModuleRoute): Route {
   return {
     method: one.method, path: one.path, access: one.access, body: one.body,
-    handle: ({ home, query, body }) => one.handle({
-      world: home.world, query, body, sniff, log: home.log,
-      changed: () => home.changed(module),
-      startJob: (job, run) => startJob(home, module, job, run),
-      web: { on: home.web.config().on },
-    }),
+    handle: async ({ home, query, body }) => {
+      const answer = await one.handle({
+        world: home.world, query, body, sniff, log: home.log,
+        changed: () => home.changed(module),
+        startJob: (job, run) => startJob(home, module, job, run),
+        web: { on: home.web.config().on },
+      });
+      // A refusal is thrown, never answered (module-kit `answered`).
+      if ("json" in answer) answered(`${one.method} ${one.path}`, answer.json);
+      return answer;
+    },
   };
 }
 

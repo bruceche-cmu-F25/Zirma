@@ -178,11 +178,12 @@ test("another app writes the page in the instant of the save: its version stays,
   Library.prototype.beforeSwap = () => writeFileSync(join(root, "Indexes.md"), theirs);
   let done: ReturnType<typeof accept>;
   try { done = accept(offer.id); } finally { delete Library.prototype.beforeSwap; }
-  assert.equal(done.state, "failed");
-  assert.equal(done.outcome?.error, "Not brought: changed");
+  // The page changed under it: stale, as if seen before anything ran (refusals.md R5).
+  assert.equal(done.state, "stale");
+  assert.deepEqual(done.outcome, { error: "Not brought: changed", code: "changed" });
   assert.equal(text("Indexes"), theirs, "the other app's words are on the page, none of the offer's");
   assert.deepEqual(history("Indexes"), []);
-  // Asked again, the same things can be laid out and go in: a yes that failed was not a no.
+  // Asked again, the same things can be laid out and go in: a yes that went stale was not a no.
   const again = await offered();
   assert.equal(accept(again.id).state, "executed");
   assert.equal(text("Indexes"), `${withLines(A, B)}\nTyped in another app.\n`);

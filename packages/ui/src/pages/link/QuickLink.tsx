@@ -5,7 +5,6 @@ import { useState, type FormEvent } from "react";
 import { parseLinkPaste } from "@zirma/module-links/url";
 import type { Clip } from "@zirma/module-links/types";
 import { useClient } from "../../client.tsx";
-import { opResult } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -25,7 +24,7 @@ export function QuickLink({ autoFile, onClose }: { autoFile: boolean; onClose():
     event.preventDefault();
     if (!found || busy) return;
     void act(async () => {
-      const kept = opResult(await api.op("link.save", linkSaveFields(found))) as { clip: Clip; existing: boolean };
+      const kept = (await api.op("link.save", linkSaveFields(found))).result as { clip: Clip; existing: boolean };
       onClose();
       sayKept(api, tell, kept, t("links.kept", { where: t(autoFile ? "links.topic.auto" : "links.tree.none") }));
     });

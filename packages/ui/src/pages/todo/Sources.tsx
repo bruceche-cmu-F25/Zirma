@@ -8,7 +8,6 @@ import type { Automation } from "@zirma/protocol";
 import type { CalendarSource } from "@zirma/module-calendar/types";
 import { calendarKey, type CalendarMode } from "@zirma/module-todo/types";
 import { useClient } from "../../client.tsx";
-import { opResult } from "../../failure.ts";
 import { t, type Key } from "../../i18n/index.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { Select } from "../../shell/Select.tsx";
@@ -31,7 +30,7 @@ export function Sources({ mode, words, skip, calendars, picking }: { mode: Calen
   /** One change at a time; the panel's line is cleared as it starts and says why it did not work, a refusal too. */
   const act = (action: () => Promise<unknown>, then?: () => void) => void run(async () => { await action(); then?.(); });
   const sources = (change: { fromCalendar: CalendarMode } | { offWords: string[] } | { skipCalendars: string[] }, then?: () => void) =>
-    act(() => api.op("todo.sources", change).then(opResult), then);
+    act(() => api.op("todo.sources", change), then);
   // A choice's own list (a Select's) is drawn over the window, outside the panel, and is part of it.
   usePressAway(open, (pressed) => !!pressed.closest(".todo-sources, .choice-menu"), () => setOpen(false));
   return (

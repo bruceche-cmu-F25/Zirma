@@ -33,6 +33,8 @@ test("a module's address is served: its body read and checked first, its answer 
         if (body.words === "gone") throw new Refused("missing", "Nothing there");
         if (body.words === "late") throw new Refused("changed", "Changed since", { now: "b" });
         if (body.words === "here") throw new Refused("state", "Only on a Mac", undefined, 501);
+        // The old way, a refusal answered as if done: the module's mistake, said as one (module-kit `answered`).
+        if (body.words === "answered") return { status: 409, json: { ok: false, reason: "not that" } };
         said.value = body.words;
         changed();
         return { status: 201, json: { heard: body.words } };
@@ -68,6 +70,7 @@ test("a module's address is served: its body read and checked first, its answer 
     assert.deepEqual(await refused("gone"), [404, { error: "Nothing there", code: "missing" }]);
     assert.deepEqual(await refused("late"), [409, { error: "Changed since", code: "changed", detail: { now: "b" } }]);
     assert.deepEqual(await refused("here"), [501, { error: "Only on a Mac", code: "state" }]);
+    assert.equal((await post("/api/demo/say", { words: "answered" })).status, 500, "never sent on as an answer");
 
     const put = await fetch(`${base}/api/demo/put?name=a.txt`, { method: "POST", body: "abc" });
     assert.deepEqual(await put.json(), { size: 3, text: true, name: "a.txt" });
