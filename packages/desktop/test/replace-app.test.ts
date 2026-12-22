@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { quitInstalledApp } from "../src/quit-app.ts";
 import { type AppSteps, besideApp, stageApp, switchApp } from "../src/replace-app.ts";
 
 /** A folder for Applications, Trash and the build, with an app of a given build in it. */
@@ -108,4 +109,55 @@ test("a Trash that refuses does not make a finished install a failure", () => {
   assert.equal(buildOf(target), "new");
   assert.equal(buildOf(besideApp(target).previous), "old", "kept beside it; the next install moves it");
   assert.match(said.at(-1)!, /stays as .*Zirma\.app\.previous/);
+});
+
+/** An install over an app that is open, with stand-ins for the Mac's commands. `quits`: after how many half seconds
+ * the app is gone once it is asked to quit (never, when the user chose Stay). */
+function installOver(running: boolean, quits: number, answer = (is: boolean) => String(is)) {
+  const { target, built, steps, done } = machine("old");
+  const said: string[] = [];
+  steps.say = (text) => said.push(text);
+  let asked = false, waited = 0;
+  steps.quit = (app) => quitInstalledApp(app, (command, args) => {
+    if (command === "/bin/sleep") { waited++; return ""; }
+    assert.equal(command, "/usr/bin/osascript", "nothing is ever ended by a signal");
+    assert.ok(args.at(-1)!.includes(JSON.stringify(target)), "only the app at the installed path is meant");
+    if (args.at(-1)!.includes("app.terminate")) { asked = true; return ""; }
+    return answer(running && !(asked && waited >= quits));
+  }, steps.say);
+  const staged = stageApp(built, target, steps);
+  return { target, staged, done, said, waited: () => waited, asked: () => asked, install: () => switchApp(staged, target, steps) };
+}
+
+test("an app that stays open keeps its place: the install stops after two minutes, and says what it waits for", () => {
+  const { install, target, staged, done, said, waited } = installOver(true, Infinity);
+  assert.throws(install, /Zirma\.app did not quit, so nothing was replaced/);
+  assert.equal(buildOf(target), "old");
+  assert.ok(!existsSync(staged) && !existsSync(besideApp(target).previous));
+  assert.deepEqual(done, ["copy", "check"]);
+  assert.equal(waited(), 240);
+  assert.equal(said.filter((one) => /still open/.test(one)).length, 1);
+});
+
+test("an answer that does not say whether the app is running stops the install", () => {
+  const { install, target, staged, asked } = installOver(true, 0, () => "");
+  assert.throws(install, /Could not tell whether/);
+  assert.equal(buildOf(target), "old");
+  assert.ok(!existsSync(staged) && !asked());
+});
+
+test("the new build goes in once the app has quit: at once, or when the user takes a while to answer", () => {
+  for (const quits of [0, 1, 40]) {
+    const { install, target, waited } = installOver(true, quits);
+    install();
+    assert.equal(buildOf(target), "new");
+    assert.equal(waited(), quits);
+  }
+});
+
+test("an app that is not open is not asked to quit", () => {
+  const { install, target, asked } = installOver(false, 0);
+  install();
+  assert.equal(buildOf(target), "new");
+  assert.ok(!asked());
 });
