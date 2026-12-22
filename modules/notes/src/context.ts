@@ -7,6 +7,8 @@ import { Library, LibraryError } from "./library.ts";
 import { clearSubjectPages, ensureAbout, mergeAbout } from "./layer.ts";
 import type { ReadPdf, ReadWeb } from "./material.ts";
 import type { ReadCard } from "./cards.ts";
+import { indexOne } from "./page-index.ts";
+import { recoverEdits } from "./writes.ts";
 
 export interface NotesOptions {
   /** Where a new install keeps its notes: `~/Documents/notes` for the installed app; a development or trial node
@@ -31,7 +33,8 @@ export interface OpenLibrary { library: Library; id: string; row: LibraryRow }
 /** What the notes module's ops, queries, tools and jobs share. */
 export interface NotesContext {
   readonly options: NotesOptions;
-  /** The library as it is now: nothing is made. */
+  /** The library as it is now: nothing is made. The first time after a start, proposed edits that were cut off
+   * halfway are finished or taken back (writes.ts, recoverEdits). */
   open(world: World): OpenLibrary;
   /** The library, made if it is the default one and not there yet (the first time the notes are opened), with the
    * page about the user in the user's language and Zirma's old pages on subjects cleared, each once per start. */
@@ -47,9 +50,16 @@ export const aboutWhenLocale = (world: World, library: Library): boolean => {
 };
 
 export function notesContext(options: NotesOptions): NotesContext {
+  /** Each world's library whose cut-off edits were looked after (recoverEdits): once per start. */
+  const recovered = new WeakMap<World, string>();
   const open = (world: World): OpenLibrary => {
     const row = libraryRow(world, options.defaultRoot);
     const library = new Library(row.root);
+    if (recovered.get(world) !== row.library && library.exists()) {
+      const pages = recoverEdits(world, library);
+      recovered.set(world, row.library);
+      if (pages.length) world.tx(() => { for (const page of pages) indexOne(world, library, page); });
+    }
     return { library, id: row.library, row };
   };
   /** The default library of each world once it was made, with its page about the user: not on every call again. */
