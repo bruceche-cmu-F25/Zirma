@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { AREA_COLOURS, AUTOMATION_KEEPS, AUTOMATION_LAYOUTS, AUTOMATION_NOTIFIES, type Automation, type Run, type StateResponse } from "@zirma/protocol";
+import { AREA_COLOURS, AUTOMATION_KEEPS, AUTOMATION_LAYOUTS, AUTOMATION_NOTIFIES, runIs, type Automation, type Run, type StateResponse } from "@zirma/protocol";
 import { type AutomationOptions } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { automationTitle, scheduleText, whenText } from "../../shell/automationText.ts";
@@ -18,7 +18,7 @@ const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 function lastText(automation: Automation): string {
   const run = automation.lastRun;
   if (!run) return t("auto.never");
-  if (run.state === "queued" || run.state === "running" || run.state === "cancelling") return t("auto.lastRunning");
+  if (runIs(run.state, "going")) return t("auto.lastRunning");
   // A firing that failed before doing anything is tried again (core automation-retries.ts): say when.
   if (run.retryAt) return t("auto.retryAt", { when: whenText(run.retryAt) });
   if (run.state === "failed" || run.state === "interrupted") return run.tries ? t("auto.lastFailedTries", { n: run.tries, when: whenText(run.at) }) : t("auto.lastFailed", { when: whenText(run.at) });

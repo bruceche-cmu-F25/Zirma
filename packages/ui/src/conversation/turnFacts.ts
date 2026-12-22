@@ -4,7 +4,6 @@
 import type { CoreEvent, Run, RunDoing } from "@zirma/protocol";
 import { t } from "../i18n/index.ts";
 
-export const BUSY = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
 export const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 /** 950, 1.2k, 34k, 1.3M */

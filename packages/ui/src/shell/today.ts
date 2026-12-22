@@ -18,6 +18,7 @@ import type { Clip } from "@zirma/module-links/types";
 import type { MailMessage } from "@zirma/module-mail/types";
 import type { Todo } from "@zirma/module-todo/types";
 import type { Run, StateResponse } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 import { automationTitle, whenText } from "./automationText.ts";
 import { addDays, localDate, localTime, pad2 } from "../time.ts";
 import { t } from "@zirma/words/dict";
@@ -103,7 +104,6 @@ export interface TodayModel {
   advice?: { text: string; name: string; k: string; automationId: string; inbox?: string };
 }
 
-const GOING = new Set(["queued", "running", "cancelling"]);
 const TOP = 3, MAIL_ROWS = 4, DONE_ROWS = 6, STUDY_ROWS = 2, OVERDUE_ROWS = 3;
 /** Whole days from one date to a later one. */
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -185,7 +185,7 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
 
   // One row a conversation: its newest run that is still going.
   const seen = new Set<string>();
-  const doing = state.runs.filter((run) => GOING.has(run.state) && !seen.has(run.conversationId) && !!seen.add(run.conversationId)).map((run) => {
+  const doing = state.runs.filter((run) => runIs(run.state, "going") && !seen.has(run.conversationId) && !!seen.add(run.conversationId)).map((run) => {
     const conversation = state.conversations.find((candidate) => candidate.id === run.conversationId);
     const automation = state.automations?.find((candidate) => candidate.id === run.automationId);
     const title = (automation ? automationTitle(automation) : conversation?.title) || run.goal.slice(0, 80);
