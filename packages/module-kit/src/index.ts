@@ -148,7 +148,11 @@ export interface ModuleTool<P extends TSchema = TSchema> {
   name: string;
   label: string;
   description: string;
+  /** How much consent a call needs. Choosing it, ask too whether this is something only the user decides (`needsUser`). */
   level: PermissionLevel;
+  /** Only for a run someone is there for: it changes what only the user decides (what Zirma remembers about them, say).
+   * A run nobody is there for (an automation's) is never given it, under any name (core RunTool.needsUser). */
+  needsUser?: true;
   parameters: P;
   /** Its answer; one that has to wait for something outside the world (the Mac app's browser pane) may come later.
    * A tool that reads the user's things also says what it read, as small records by kind (`ToolAnswer.sources`):
@@ -561,6 +565,7 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
     parameters: tool.parameters as unknown as Record<string, unknown>,
     execute: (params) => tool.execute(world, parse(params)),
     ...(tool.describe ? { describe: (params) => safely(() => tool.describe!(world, parse(params))) ?? "" } : {}),
+    ...(tool.needsUser ? { needsUser: true } : {}),
   };
   if (!levels.includes(tool.level)) {
     runTool.permission = (params) => safely(() => tool.confirm?.(world, parse(params))) ?? `${tool.label}？`;
@@ -626,6 +631,7 @@ export function askUserTool(): RunTool {
   return {
     name: "ask_user",
     label: "Ask",
+    needsUser: true,
     description: "Ask the user a short question when you cannot go on without their choice. A last resort: use it only when there is nothing sensible to guess and a wrong guess could not be put right afterwards; otherwise act on your best guess and say what you assumed. Ask about one thing, and offer 2–4 short options that each answer the whole question. Returns their answer.",
     parameters: Type.Object({
       question: Type.String({ description: "One short question about one thing, in the language the user wrote in" }),
@@ -761,6 +767,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "automation_add",
     label: "New automation",
+    needsUser: true,
     description: [
       "Make an automation: something you will do on your own, on a schedule, when the user asks for something recurring (\"every Monday morning, go over my todos\").",
       "Its runs are unattended: they read and make reversible changes, and propose anything else. It starts switched on.",
@@ -781,6 +788,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "automation_update",
     label: "Change automation",
+    needsUser: true,
     description: "Change one of the user's automations: rename it, reword what it does, move its time or days, or switch it on or off. Get its id from automation_list.",
     parameters: Type.Object({
       id: Type.String(),
@@ -813,6 +821,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "area_add",
     label: "New area",
+    needsUser: true,
     description: "Make a new area when the user asks for one (\"add an area for my kids\"). Not for sorting a single thing: use an area the user already has, or none.",
     parameters: Type.Object({
       name: Type.String({ minLength: 1, maxLength: 40, description: "Its name, in the user's language" }),
@@ -825,6 +834,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "preference_add",
     label: "Remember",
+    needsUser: true,
     description: [
       "Write down something lasting the user has said about how they like things: how to answer, what to call things, habits and rules",
       "(\"keep answers short\", \"my week starts on Monday\", \"no meetings before 10\"). Only what they said or plainly asked you to remember,",
@@ -842,6 +852,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "preference_remove",
     label: "Forget",
+    needsUser: true,
     description: "Remove a preference when the user says it no longer holds or asks you to forget it. Ids are in the list at the start of your instructions.",
     parameters: Type.Object({
       id: Type.String({ minLength: 1, maxLength: 64 }),

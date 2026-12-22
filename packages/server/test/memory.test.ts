@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { claimNextRun, finishRun, listRunReceipts, submitRun, withCoreContext, type RunTool } from "@zirma/core";
+import { claimNextRun, finishRun, listRunReceipts, offeredTools, submitRun, withCoreContext, type RunTool } from "@zirma/core";
 import { aboutId, createNotesModule } from "@zirma/module-notes";
 import { openHome } from "../src/home.ts";
 import { ASSISTANT_PROFILE, AUTOMATION_PROFILE, DEVELOPER_PROFILE, profiles } from "../src/profiles.ts";
@@ -27,7 +27,8 @@ function open(t: TestContext) {
   };
   const finish = (runId: string) => finishRun(home.world, runId, "home", { status: "completed", reply: "好。" });
   const all = profiles(home.world, [notes]);
-  const tool = (profile: string, name: string): RunTool | undefined => all[profile]!.tools.find((candidate) => candidate.name === name);
+  /** A tool as a run under `profile` is given it. */
+  const tool = (profile: string, name: string): RunTool | undefined => offeredTools(all[profile]!).find((candidate) => candidate.name === name);
   const call = (runId: string, name: string, params: Record<string, unknown>, profile = ASSISTANT_PROFILE) =>
     withCoreContext({ actor: "alfred", run: { id: runId, owner: "home" } }, () => tool(profile, name)!.execute(params, new AbortController().signal)) as string;
   const file = () => { try { return readFileSync(join(root, `${aboutId("zh")}.md`), "utf8"); } catch { return ""; } };

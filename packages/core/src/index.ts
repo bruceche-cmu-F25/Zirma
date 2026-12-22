@@ -54,7 +54,7 @@ export {
 } from "./presence.ts";
 export { ENGINE_FAILURES, EngineError, isEngineFailure, type EngineFailure } from "./executor.ts";
 export {
-  executeNextRun, createRunDrain,
+  executeNextRun, createRunDrain, offeredTools,
   type EnginePort, type EngineRequest, type EngineTool, type ExecuteOptions, type RunDrain, type TurnUsage, type LiveUpdate, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
 } from "./executor.ts";
 export {
