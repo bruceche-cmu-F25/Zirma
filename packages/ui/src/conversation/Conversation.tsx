@@ -175,6 +175,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   // words typed while it asks a question are the answer to that question; a yes-or-no on a change stays a button.
   const waitingOn = runs.find((run) => run.request);
   const asking = waitingOn?.request?.kind === "input" ? waitingOn : undefined;
+  // The turns are drawn once there are any: until then the page says how to start.
+  const listed = (!!id && runs.length > 0) || !!sentNow;
   // Following a reply keeps its end in view. Someone else's new turn does not interrupt a reader in the past.
   const atEnd = useRef(true);
   // Scrolled up away from the end: a button brings the reader back to the latest.
@@ -214,6 +216,15 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     const el = list.current;
     if (el && atEnd.current && !anchor.current) el.scrollTop = el.scrollHeight;
   }, []);
+  // Made shorter (a phone's keyboard came up, the box grew a line), the list keeps its top in place and loses its end:
+  // someone reading there is kept at it.
+  useEffect(() => {
+    const el = list.current;
+    if (!listed || !el) return;
+    const observer = new ResizeObserver(follow);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [listed, follow]);
 
   const loadEarlier = async () => {
     const listElement = list.current;
@@ -364,7 +375,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           <button type="button" className="link" onClick={() => onView("note", "list")}>{t("conv.scope.open")}</button>
         </div>
       )}
-      {(!id || runs.length === 0) && !sentNow ? (
+      {!listed ? (
         <div className="empty">
           <p className="empty-title">{t("conv.emptyTitle")}</p>
           <p className="quiet">{t("conv.emptyHint")}</p>

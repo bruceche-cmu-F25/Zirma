@@ -24,7 +24,7 @@ for (const [locale, width] of [["en", 320], ["zh", 390]]) {
     const words = WORDS[locale];
     const browser = await chrome(t);
     const { dataDir, serve } = throwawayWorld(t, "notes-phone-sheet");
-    const reply = Array.from({ length: 8 }, () => words.reply).join("\n\n");
+    const reply = Array.from({ length: 20 }, () => words.reply).join("\n\n");
     const { home, base, op } = await serve({ modules: [createNotesModule({ defaultRoot: join(dataDir, "Notes") })], engine: { submit: async () => ({ reply }) } });
     await op("note.create", { title: words.page });
     updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
@@ -77,13 +77,26 @@ for (const [locale, width] of [["en", 320], ["zh", 390]]) {
     const seen = await page.evaluate(() => {
       const box = (selector) => { const { top, bottom } = document.querySelector(selector).getBoundingClientRect(); return { top, bottom }; };
       return { scrolls: window.testKeyboard.rootScrolls, top: visualViewport.offsetTop, height: visualViewport.height,
-        head: box(".zirma .talk-head"), composer: box(".zirma .composer"), vvTop: getComputedStyle(document.documentElement).getPropertyValue("--vv-top") };
+        head: box(".zirma .talk-head"), composer: box(".zirma .composer"), reply: box(".zirma .reply-text > :last-child"), vvTop: getComputedStyle(document.documentElement).getPropertyValue("--vv-top") };
     });
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `notes-phone-sheet-${locale}.png`), clip: { x: 0, y: seen.top, width, height: seen.height } });
     assert.ok(seen.scrolls > 0, "the browser's slide is undone for a field in the sheet");
     assert.equal(seen.vvTop, "0px", "the note behind is not moved down with it");
     assert.ok(seen.head.top >= seen.top, `the sheet's head is on the screen (${JSON.stringify(seen)})`);
     assert.ok(seen.composer.bottom <= seen.top + seen.height, `the composer is above the keyboard (${JSON.stringify(seen)})`);
+    assert.ok(seen.reply.bottom <= seen.composer.top, `the end of the reply stays in sight above the composer (${JSON.stringify(seen)})`);
+    await keyboardDown();
+
+    // Someone reading further up stays where they were.
+    const top = () => sheet.locator(".turn").first().evaluate((turn) => Math.round(turn.getBoundingClientRect().top));
+    await sheet.locator(".turn").first().evaluate((turn) => turn.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(100);
+    const before = await top();
+    await sheet.locator(".composer textarea").focus();
+    await keyboardUp();
+    await page.waitForFunction(() => document.documentElement.hasAttribute("data-keyboard"));
+    await page.waitForTimeout(150);
+    assert.equal(await top(), before, "a reader further up is not taken to the end");
     await keyboardDown();
 
     // The note's own words still follow the slide, as before (notes-mobile.e2e.mjs).
