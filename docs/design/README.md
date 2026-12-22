@@ -20,6 +20,7 @@
 | [user-defined.md](user-defined.md) | 去掉写死：领域、早报、放假词等都是你的数据 |
 | [in-control.md](in-control.md) | 人始终在控制：产品、地图、决策 |
 | [errors.md](errors.md) | 出错时界面怎么说 |
+| [refusals.md](refusals.md) | 模块说「不行」只有一种方式：抛带 code 的 `Refused`，界面只有一条读法 |
 | [writing-style.md](writing-style.md) | Zirma 怎么写页：先写一版，在这页上改 |
 
 ## 今天、待办、日历、提醒
