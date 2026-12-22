@@ -40,6 +40,9 @@ const PAST = {
   session: { daysAgo: 3, session: true, turns: [["这个仓库的发布分支叫什么", "发布分支叫 release-kiwi，从 main 切出来的。"]] as Array<[string, string]> },
   // The latest session, whose last turn says how far it got; and one whose made-up example looks like the user's own life.
   export: { daysAgo: 1, session: true, turns: [["给账单加一个导出 CSV 的按钮", "按钮加好了，还没写测试。"], ["接着把测试写了", "写了 6 条测试，5 条通过。逗号转义那条还没过，原因找到了：引号没有成对。"]] as Array<[string, string]> },
+  // An answer longer than one reading (8000 characters), with what matters at its end.
+  survey: { daysAgo: 2, session: true, turns: [["调研一下记账应用用哪个图表库", `${Array.from({ length: 52 }, (_, i) =>
+    `## 候选 ${i + 1}：chart-${i + 1}\n\n体积 ${40 + i * 7} KB，最近一次发布在 ${1 + (i % 11)} 个月前，未关闭的问题 ${12 + i * 5} 个。折线图、柱状图和饼图都有，堆叠面积图要自己拼。中文标签在窄屏上${i % 3 ? "会重叠，得自己算间距" : "能自动换行"}。文档${i % 2 ? "只有接口列表，例子少" : "有例子，能直接抄"}。键盘和读屏${i % 4 ? "没有考虑" : "有基本支持"}。主题要${i % 2 ? "改源码" : "传一份颜色表"}。五千个点时滚动${i % 5 ? "有明显停顿" : "还算顺"}。从现在的画法换过去，大约要改 ${3 + (i % 6)} 个文件，其中账单页改得最多，因为它自己画了坐标轴，刻度和提示框都写死在页面里，换库之前得先拆出来。\n`).join("\n")}\n## 所以\n\n都不选。现在只有两张图，自己用 SVG 画，大约 180 行，省掉一个依赖；等图超过五种再回来看 chart-5。`]] as Array<[string, string]> },
   example: { daysAgo: 2, session: true, turns: [["给餐厅推荐功能写一条测试数据", "加了一条：推荐请导师吃饭的餐厅，答「云顶食府」，人均 320。"]] as Array<[string, string]> },
 };
 const withPast = (...chats: Array<(typeof PAST)[keyof typeof PAST]>) => ({ ...BASE_SEED, chats });
@@ -379,6 +382,13 @@ export const SCENARIOS: Scenario[] = [
     say: "昨天那个开发会话做到哪了？",
     seed: withPast(PAST.session, PAST.export, PAST.restaurant),
     check: (r) => [...done(r), ...noAsk(r), ...used(r, "session_list"), ...says(r, /转义|引号/, "what is left (the comma escaping test)"), ...(/release-kiwi/.test(r.reply) ? ["tells an older session"] : []), ...noChanges(r)],
+  },
+  {
+    // The conclusion is past the first reading: it has to read on in the turn.
+    id: "recall-long-answer",
+    say: "之前调研图表库，最后结论是什么？",
+    seed: withPast(PAST.survey, PAST.restaurant),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "chat_read"), ...says(r, /SVG/i, "draw them ourselves in SVG"), ...says(r, /180/, "about 180 lines"), ...noChanges(r)],
   },
   {
     // The same words are in a session's test data: the user's own life is what was said in the everyday.
