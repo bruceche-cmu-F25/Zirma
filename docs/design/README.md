@@ -77,6 +77,7 @@
 | [browser.md](browser.md) | Zirma 用你登录过的 Chrome |
 | [engine-seam.md](engine-seam.md) | 引擎接缝：放不放行、运行读了什么、失败原因都回到核心，引擎只报事实，模块交出结构化来源 |
 | [module-host.md](module-host.md) | 模块宿主：模块的后台、模块之间的桥、状态刷新、路由表 |
+| [core-state-rules.md](core-state-rules.md) | 核心的状态规则只写在一处：运行的阶段在 `protocol`，通知只在 `notices.ts` 里结清或撤下，世界有自己的时钟 |
 
 ## 设置、账号、开发
 
