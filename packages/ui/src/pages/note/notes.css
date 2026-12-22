@@ -544,9 +544,13 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 
 /* The colours over selected words (notes-links-chats.md §3): a row above the bar. The bar is ink, so a dot is the
    hue's solid, which stands out on it in both modes; on the page the words take the hue's text colour. */
-.nt-bar .nt-bar-color { min-width: 30px; padding: 0 7px; }
+.nt-bar .nt-bar-color { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 30px; padding: 0 7px; opacity: 1; }
+/* Its word only beside a full-width column: a narrower page may hold the tree as well (window under 860), and with
+   the word the bar in English would run past the page's edge. */
+@container page (max-width: 880px) { .nt-bar-word { display: none; } }
 .nt-aa { display: grid; justify-items: center; line-height: 1; font-weight: 700; }
-.nt-aa::after { content: ""; width: 12px; height: 3px; margin-top: 2px; border-radius: 2px; background: currentColor; }
+.nt-aa-line { display: flex; width: 16px; height: 4px; margin-top: 2px; border-radius: 2px; overflow: hidden; }
+.nt-aa-line i { flex: 1; background: var(--k-solid); }
 .nt-aa[data-color] { color: var(--k-solid); }
 .nt-palette { position: absolute; left: 0; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 2px; width: max-content; max-width: calc(100cqw - 8px); padding: 4px; border-radius: 12px; background: var(--ink); box-shadow: var(--shadow); }
 .nt-bar .nt-palette button { flex: none; display: grid; place-items: center; width: 28px; min-width: 28px; height: 28px; padding: 0; border-radius: 50%; opacity: 1; }
