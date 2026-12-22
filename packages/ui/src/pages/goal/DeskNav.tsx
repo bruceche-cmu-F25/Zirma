@@ -1,5 +1,5 @@
 /** Saved desks belong to the folder. Tabs are the independently ordered subset open now. */
-import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -18,7 +18,7 @@ interface Props {
   names(id: string): string[];
   update(next: Desks, visit?: string | null): void;
 }
-type Dialog = { kind: "new" | "all" } | { kind: "menu" | "rename" | "copy"; row: SavedDesk };
+type Dialog = { kind: "new" | "all" } | { kind: "menu" | "rename" | "copy" | "next"; row: SavedDesk };
 const label = (row: SavedDesk) => row.name || t("thing.desk");
 
 export function useDeskNav({ goal, goalName, bar, book, current, names, startEmpty, update }: Props) {
@@ -30,7 +30,7 @@ export function useDeskNav({ goal, goalName, bar, book, current, names, startEmp
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => { if (dialog) field.current?.select(); }, [dialog]);
   const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!bar) return;
     bar.hold(true);
     return () => bar.hold(false);
@@ -72,6 +72,8 @@ export function useDeskNav({ goal, goalName, bar, book, current, names, startEmp
     show(null);
     update(next, id === current ? (next.tabs.length ? next.last : null) : undefined);
   };
+  const editNext = (row: SavedDesk) => { setName(row.next); show({ kind: "next", row }); };
+  const expanded = !book.folded.includes("desks");
   const tabs = (
     <div className="gl-tabs">
       <button type="button" className="gl-goal-home" title={`${goalName} · ${t("thing.home")}`}
@@ -84,6 +86,8 @@ export function useDeskNav({ goal, goalName, bar, book, current, names, startEmp
           return (
             <div key={id} className="gl-tab" {...draggable("tabs", id)}>
               <button type="button" aria-current={id === current ? "page" : undefined} onClick={() => open(id)} title={label(row)}>{label(row)}</button>
+              {id === current && <button type="button" className="nt-ib gl-tab-next" data-folded={!expanded || undefined}
+                aria-label={t("desks.next")} title={row.next || t("desks.next")} onClick={() => editNext(row)}><Icon name="flag" /></button>}
               <button type="button" className="nt-ib" aria-label={t("desks.close")} title={t("desks.close")} onClick={() => remove(id)}><Icon name="close" /></button>
             </div>
           );
@@ -93,7 +97,6 @@ export function useDeskNav({ goal, goalName, bar, book, current, names, startEmp
       {!!book.rows.length && <button type="button" className="nt-ib gl-all-desks" onClick={() => show({ kind: "all" })} aria-label={t("desks.all")} title={t("desks.all")}><Icon name="down" /></button>}
     </div>
   );
-  const expanded = !book.folded.includes("desks");
   const fold = () => update({ ...book, folded: expanded ? [...book.folded, "desks"] : book.folded.filter(key => key !== "desks") });
   const side = (tuck: () => void) => (
     <>
@@ -108,15 +111,21 @@ export function useDeskNav({ goal, goalName, bar, book, current, names, startEmp
       {expanded && live.map(row => {
         const out = names(row.id);
         return (
-          <div key={row.id} className="gl-drow" {...draggable("rows", row.id)}>
-            <button type="button" className="gl-place" data-place="desk" aria-current={current === row.id ? "page" : undefined} onClick={() => { tuck(); open(row.id); }}>
-              <Icon name="desk" />
-              <span className="gl-two"><span>{label(row)}</span>
-                {!!out.length && <span className="gl-out">{out.map((one, at) => <span key={at ? "right" : "left"}>{one}</span>)}</span>}
-              </span>
-            </button>
-            <button type="button" className="nt-ib gl-manage" onClick={() => show({ kind: "menu", row })} title={t("desks.manage")} aria-label={t("desks.manage")}><Icon name="more" /></button>
-          </div>
+          <Fragment key={row.id}>
+            <div className="gl-drow" {...draggable("rows", row.id)}>
+              <button type="button" className="gl-place" data-place="desk" aria-current={current === row.id ? "page" : undefined} onClick={() => { tuck(); open(row.id); }}>
+                <Icon name="desk" />
+                <span className="gl-two"><span>{label(row)}</span>
+                  {!!out.length && <span className="gl-out">{out.map((one, at) => <span key={at ? "right" : "left"}>{one}</span>)}</span>}
+                </span>
+              </button>
+              <button type="button" className="nt-ib gl-manage" onClick={() => show({ kind: "menu", row })} title={t("desks.manage")} aria-label={t("desks.manage")}><Icon name="more" /></button>
+            </div>
+            {current === row.id && row.next && <button type="button" className="gl-next" onClick={() => editNext(row)}
+              title={row.next} aria-label={t("desks.next") + " · " + row.next}>
+              <Icon name="flag" /><span>{row.next}</span>
+            </button>}
+          </Fragment>
         );
       })}
       {(expanded || !live.length) && !!archived.length && <button type="button" className="gl-place gl-archive" onClick={() => show({ kind: "all" })}>{t("desks.archived")}</button>}
@@ -132,6 +141,7 @@ export function useDeskNav({ goal, goalName, bar, book, current, names, startEmp
         <b>{label(row)}</b>
         <button type="button" onClick={() => { setName(label(row)); show({ kind: "rename", row }); }}>{t("desks.rename")}</button>
         <button type="button" onClick={() => { setName(t("desks.copyName", { name: label(row) })); show({ kind: "copy", row }); }}>{t("desks.copy")}</button>
+        <button type="button" className="gl-edit-next" onClick={() => editNext(row)}>{t("desks.next")}<small>{row.next}</small></button>
         {index > 0 && <button type="button" onClick={() => move(index - 1)}>{t("desks.up")}</button>}
         {index + 1 < live.length && <button type="button" onClick={() => move(index + 1)}>{t("desks.down")}</button>}
         {shown && <button type="button" onClick={() => remove(row.id)}>{t("desks.close")}</button>}
@@ -152,27 +162,27 @@ export function useDeskNav({ goal, goalName, bar, book, current, names, startEmp
         </>}
       </div>
     );
+    const memo = dialog.kind === "next";
     const submit = () => {
-      if (!name.trim()) return;
+      if (!memo && !name.trim()) return;
       dismiss();
+      if (dialog.kind === "next") return update(editDesk(book, dialog.row.id, { next: name.trim() }));
       if (dialog.kind === "rename") return update(editDesk(book, dialog.row.id, { name: name.trim() }));
       const id = newId();
       if (dialog.kind === "copy") copyLayout(deskScope(goal, dialog.row.id), deskScope(goal, id));
       update(addDesk(book, id, name.trim()), id);
     };
-    const title = t(dialog.kind === "rename" ? "desks.rename" : dialog.kind === "copy" ? "desks.copy" : "desks.new");
+    const title = dialog.kind === "next" ? label(dialog.row) + " · " + t("desks.next") : t(dialog.kind === "rename" ? "desks.rename" : dialog.kind === "copy" ? "desks.copy" : "desks.new");
     return (
       <form className="ev-edit gl-card gl-name" onSubmit={event => { event.preventDefault(); submit(); }}>
-        <label className="gl-field">{title}<input ref={field} value={name} onChange={event => setName(event.target.value)} maxLength={80} /></label>
+        <label className="gl-field">{title}<input ref={field} value={name} onChange={event => setName(event.target.value)} maxLength={memo ? 180 : 80} /></label>
         <div className="gl-foot"><button type="button" className="nt-btn" onClick={dismiss}>{t("common.cancel")}</button>
-          <button type="submit" className="nt-btn nt-pri" disabled={!name.trim()}>{title}</button></div>
+          <button type="submit" className="nt-btn nt-pri" disabled={!memo && !name.trim()}>{memo ? t("goals.card.save") : title}</button></div>
       </form>
     );
   };
-  const row = activeRow(book, current);
   return {
     side,
     top: <>{bar && createPortal(tabs, bar.host)}{dialog && <Pop onClose={dismiss}>{modal()}</Pop>}{warning && <div role="alert" className="gl-warning">{t("desks.unsaved")}</div>}</>,
-    next: row && <label className="gl-next">{t("desks.next")}<input value={row.next} maxLength={180} onChange={event => update(editDesk(book, row.id, { next: event.target.value }))} /></label>,
   };
 }

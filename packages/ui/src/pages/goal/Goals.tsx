@@ -2,7 +2,7 @@
  * and the goal switcher share local desk IDs and the same originals as the editor.
  * Phones keep their cover and page list (desk.md §14). */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
 import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalOp, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplates } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
@@ -35,7 +35,7 @@ import { Preview } from "./Preview.tsx";
 import { activeRow, addDesk, deskScope, loadDesks, newId, saveDesks, type Desks } from "./desks.ts";
 import { EMPTY, halfOf, inUse, intoUse, keepDesk, readDesk, replaceHalf, sidesOf, toBeside, type OnDesk, type Half } from "./onDesk.ts";
 import { nameOf } from "./names.tsx";
-import { ShelfSide } from "./ShelfSide.tsx";
+import { ShelfSide, ShelfTools } from "./ShelfSide.tsx";
 import { shapeOf, TemplatesCard, useSetTemplates } from "./TemplatesCard.tsx";
 import { localDate } from "../../time.ts";
 
@@ -97,6 +97,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   const [lines, setLines] = useState<Record<string, GoalShelfLine>>({});
   const world = useMemo<WidgetWorld>(() => ({ pages: notes?.pages ?? [], modules, areas, open: (id) => go("note.list", id) }), [notes?.pages, modules, areas, go]);
   const actions = useRef<FolderActions | null>(null);
+  const [named, setNamed] = useState("");
   const [finding, setFinding] = useState(false);
   useEffect(() => {
     if (phone) return;
@@ -154,11 +155,11 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
     <WidgetWorldContext value={world}>
       {where.goal
         ? <Folder actions={actions} find={() => setFinding(true)} key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} templates={snapshot?.templates} side={side} bar={bar} go={go} phone={phone} talk={talk} conversations={conversations} {...forNotes} />
-        : <Shelf openPage={material} phone={phone} goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={go} side={phone ? null : side} />}
+        : <Shelf bar={bar} find={() => setFinding(true)} named={named} phone={phone} goals={goals} templates={snapshot?.templates} notes={notes} covers={things.covers} lines={lines} onLines={setLines} fresh={where.fresh} go={(page, item) => { setNamed(""); go(page, item); }} />}
       {external()}
       {finding && !phone && <Pop onClose={() => setFinding(false)}><div className="ev-edit gl-card gl-finder">
-        <ShelfSide goals={goals} pages={notes?.pages ?? []} covers={things.covers} focus onThing={jump} onPage={material}
-          onNew={() => { setFinding(false); leaving(() => go(PAGE, "new")); }} />
+        <ShelfSide goals={goals} pages={notes?.pages ?? []} covers={things.covers} onThing={jump} onPage={material}
+          onNew={(name) => { setFinding(false); leaving(() => { setNamed(name ?? ""); go(PAGE, "new"); }); }} />
       </div></Pop>}
     </WidgetWorldContext>
   );
@@ -275,8 +276,10 @@ function FolderCard({ phone, notes, goal, line, pages, nth, sort, onOpen }: { ph
 /** The folders have been in view since the app was opened: their papers settle in the first time only. */
 let seen = false;
 
-function Shelf({ openPage, phone, goals, templates, notes, covers, lines, onLines, fresh, go, side }: {
-  openPage(id: string, page: string): void;
+function Shelf({ bar, find, named, phone, goals, templates, notes, covers, lines, onLines, fresh, go }: {
+  bar: PageBar | null;
+  find(): void;
+  named: string;
   phone: boolean; goals: readonly GoalSummary[]; templates: GoalTemplates | undefined; notes: NotesSnapshot | undefined;
   /** The things' workbenches, which are pages of the notes but are not counted among a folder's pages. */
   covers: ReadonlySet<string>;
@@ -284,8 +287,6 @@ function Shelf({ openPage, phone, goals, templates, notes, covers, lines, onLine
   /** The card for a new folder is open. */
   fresh: boolean;
   go(page: string, item?: string): void;
-  /** Where the goals' sidebar is drawn; none on a phone. */
-  side: HTMLElement | null;
 }) {
   const api = useClient();
   const op = useOp();
@@ -296,8 +297,6 @@ function Shelf({ openPage, phone, goals, templates, notes, covers, lines, onLine
   useEffect(() => { seen = true; }, []);
   /** The order the user just dragged the folders into, until the home node's list says the same. */
   const [placed, setPlaced] = useState<readonly string[] | null>(null);
-  /** The name typed in the sidebar for a new thing, which the card for it starts with; the templates' card. */
-  const [named, setNamed] = useState("");
   const [tpls, setTpls] = useState(false);
   // When each closed folder was last worked in comes from its own pages: read when the folders come into view, and
   // again when a page of one of the things changes. Not read, they only do not say it.
@@ -361,13 +360,9 @@ function Shelf({ openPage, phone, goals, templates, notes, covers, lines, onLine
           </div>
         </div>
       </div>
+      {bar && <ShelfTools bar={bar} goals={inOrder} open={open} find={find} />}
       {fresh && <NewCard templates={templates} name={named} onTemplates={() => { go(PAGE); setTpls(true); }} onClose={() => go(PAGE)} onMade={open} />}
       {tpls && <TemplatesCard templates={templates} onClose={() => setTpls(false)} />}
-      {side && createPortal(
-        <ShelfSide goals={inOrder} pages={notes?.pages ?? []} covers={covers} onThing={open} onPage={openPage}
-          onNew={(name) => { setNamed(name ?? ""); go(PAGE, "new"); }} />,
-        side,
-      )}
     </section>
   );
 }
@@ -376,7 +371,7 @@ function Shelf({ openPage, phone, goals, templates, notes, covers, lines, onLine
  * user's: one can be deleted here, and the first ones brought back. */
 function NewCard({ templates, name: given, onTemplates, onClose, onMade }: {
   templates: GoalTemplates | undefined;
-  /** What the name starts as: typed in the sidebar's search, or nothing. */
+  /** What the name starts as: typed in the goal search, or nothing. */
   name: string;
   /** The templates' own card, to rename them (the folders' sidebar no longer has a row for them: the user, 2026-12-16). */
   onTemplates(): void;

@@ -1,6 +1,8 @@
 /** Folder search is also the goal switcher. Only explicit visits affect its recent order. */
 import { activeRow, loadDesks, recentDesks, type SavedDesk } from "./desks.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { PageBar } from "../../shell/page.ts";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -29,38 +31,73 @@ export function foundIn(goals: readonly GoalSummary[], pages: readonly NotePage[
   return [...things, ...desks, ...inThings];
 }
 
-export function ShelfSide({ goals, pages, covers, focus, onThing, onPage, onNew }: {
+/** Actual visits only. A removed goal or archived desk has no shortcut. */
+function visited(goals: readonly GoalSummary[]) {
+  return recentDesks().flatMap(({ goal: key, id }): Exclude<Found, { kind: "page" }>[] => {
+    const goal = goals.find(one => one.id === key);
+    if (!goal) return [];
+    if (!id) return [{ kind: "thing", goal }];
+    const row = activeRow(loadDesks(key), id);
+    return row ? [{ kind: "desk", goal, row }] : [];
+  });
+}
+
+export function ShelfTools({ bar, goals, open, find }: {
+  bar: PageBar;
+  goals: readonly GoalSummary[];
+  open(id: string, desk?: string | null): void;
+  find(): void;
+}) {
+  const recent = useMemo(() => visited(goals).slice(0, 3), [goals]);
+  useLayoutEffect(() => {
+    bar.hold(true);
+    return () => bar.hold(false);
+  }, [bar]);
+  return createPortal(
+    <div className="gl-shelf-tools">
+      <h1 className="topbar-title" data-k="violet"><Icon name="scope" /><span>{t("page.goals")}</span></h1>
+      {!!recent.length && <nav className="gl-recent" aria-label={t("shelf.recent")}>
+        <span>{t("shelf.recent")}</span>
+        {recent.map(one => {
+          const { goal } = one;
+          const id = one.kind === "desk" ? one.row.id : null;
+          const name = one.kind === "desk" ? one.row.name || t("thing.desk") : t("thing.home");
+          return <button key={goal.id + "/" + id} type="button" data-k={goal.hue} title={goal.name + " / " + name}
+            onClick={() => open(goal.id, id)}>
+            <Icon name={id ? "desk" : "home"} /><span>{goal.name}</span><b>{name}</b>
+          </button>;
+        })}
+      </nav>}
+      <button type="button" className="gl-search" onClick={find} aria-label={t("shelf.find")} title={t("shelf.find")}><Icon name="search" /><span>{t("shelf.find")}</span></button>
+    </div>, bar.host,
+  );
+}
+
+export function ShelfSide({ goals, pages, covers, onThing, onPage, onNew }: {
   goals: readonly GoalSummary[];
   /** The notes' pages, for the pages' names and icons. */
   pages: readonly NotePage[];
   covers: ReadonlySet<string>;
-  focus?: boolean;
   onThing(id: string, desk?: string | null): void;
   onPage(goal: string, page: string): void;
   /** 「新的」, with the name typed when there is one. */
   onNew(name?: string): void;
 }) {
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (focus) field.current?.focus(); }, [focus]);
+  useEffect(() => { field.current?.focus(); }, []);
   const [find, setFind] = useState("");
   const typed = !!find.trim();
   const found = useMemo(() => {
     if (typed) return foundIn(goals, pages, covers, find);
-    const recent = recentDesks().flatMap(({ goal: key, id }): Found[] => {
-      const goal = goals.find(one => one.id === key);
-      if (!goal) return [];
-      if (!id) return [{ kind: "thing", goal }];
-      const row = activeRow(loadDesks(key), id);
-      return row ? [{ kind: "desk", goal, row }] : [];
-    });
-    if (focus) for (const goal of goals) {
+    const recent: Found[] = visited(goals);
+    for (const goal of goals) {
       if (!recent.some(one => one.kind === "thing" && one.goal.id === goal.id)) recent.push({ kind: "thing", goal });
       for (const row of loadDesks(goal.id).rows) {
         if (!row.archived && !recent.some(one => one.kind === "desk" && one.goal.id === goal.id && one.row.id === row.id)) recent.push({ kind: "desk", goal, row });
       }
     }
     return recent;
-  }, [goals, pages, covers, typed, find, focus]);
+  }, [goals, pages, covers, typed, find]);
   const go = (one: Found) => {
     setFind("");
     if (one.kind === "page") onPage(one.goal.id, one.page.id);
@@ -87,8 +124,8 @@ export function ShelfSide({ goals, pages, covers, focus, onThing, onPage, onNew 
         <label className="nt-find-field"><Icon name="search" />
           <input ref={field} value={find} placeholder={t("shelf.find")} aria-label={t("shelf.find")} onChange={(event) => setFind(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Escape") { setFind(""); return; }
-              if (event.key !== "Enter" || event.nativeEvent.isComposing || (!typed && !focus)) return;
+              if (event.key === "Escape" && find) { event.stopPropagation(); setFind(""); return; }
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
               event.preventDefault();
               if (found.length) go(found[0]); else make();
             }} />
@@ -96,7 +133,6 @@ export function ShelfSide({ goals, pages, covers, focus, onThing, onPage, onNew 
         <button type="button" className="nt-ib" onClick={() => onNew()} aria-label={t("shelf.newThing")} title={t("shelf.newThing")}><Icon name="plus" /></button>
       </div>
       <div className="nt-side-scroll">
-        {!typed && !focus && !!found.length && <div className="nt-label">{t("shelf.recent")}</div>}
         <div className="gl-side-found">
             {found.map((one) => (one.kind === "desk" ? (
               <div key={one.goal.id + "/" + one.row.id} className="nt-node gl-side-row">

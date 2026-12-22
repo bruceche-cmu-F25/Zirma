@@ -1,5 +1,5 @@
 /** The place for long-term things is a folder for each (docs/design/workbench.md §3, §4.3, §7, §16.14; W2). The goals
- * page opens on the folders, under no name of its own, with the goals' sidebar beside them (workbench-side.e2e.mjs
+ * page opens on the folders, under no name of its own, with no sidebar (workbench-side.e2e.mjs
  * looks at it): each drawn as a folder in its colour (a blank tab at the left end
  * of its board; on its front its name and how many pages it holds; no paper showing; what it is for is said when the
  * pointer rests on it), the ones put down on a lower row, faded, and 「新的」 last, which
@@ -197,13 +197,12 @@ for (const locale of ["zh", "en"]) {
       assert.deepEqual(outline, { tab: true, dashed: true });
       // The page has no name of its own for them: the old word is nowhere on it.
       assert.equal(await page.getByText(w.old, { exact: true }).count(), 0);
-      // The goals' sidebar is beside the folders, as it is beside an open folder (§16.14): the frame stays the same
-      // on the way in, and the top bar keeps its button to fold it.
+      // Only the open folder has a sidebar. The workspace switch remains available on the shelf.
       const sidebar = () => page.locator(".sidebar[data-visible]").count();
       if (wide) {
-        assert.equal(await sidebar(), 1);
-        assert.equal(await page.locator(".side-host > .gl-side").count(), 1);
-        assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 1);
+        assert.equal(await sidebar(), 0);
+        assert.equal(await page.locator(".gl-search").count(), 1);
+        assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 0);
       }
       assert.deepEqual(await untidy(page), TIDY);
 
@@ -333,7 +332,7 @@ for (const locale of ["zh", "en"]) {
         assert.deepEqual(await page.evaluate(() => window.moved), ["open", "close"]);
         assert.equal(await page.locator(".gl-folder[data-moving]").count(), 0);
         assert.deepEqual(address(), ["goal.home", null]);
-        assert.equal(await page.locator(".side-host > .gl-side").count(), 1, "back out: the things again");
+        assert.equal(await sidebar(), 0, "back out to the full shelf");
       } else await page.goto(`${base}/#p=goal.home`);
       await page.locator("[data-resting] .gl-folder-name", { hasText: "LeetCode" }).waitFor();
       assert.match(file(`${folder}/${locale === "zh" ? "目标" : "Goal"}`), /^state: paused$/m);

@@ -1,12 +1,5 @@
-/** The goals' sidebar (docs/design/workbench.md §16.14). On the folders screen the sidebar is there, as it is beside
- * an open folder, with only what the folders do not show: 「最近」, the pages lately written in across the things (a
- * thing's own file, cover and note left out), each in its thing's colour with when it was written; the templates at
- * its foot. The things themselves are not listed again. A page pressed opens its folder's desk with that page in the
- * middle, and the sidebar goes into the folder; 「全部」 comes back out. The search field finds things and their pages,
- * opens the first, or starts a new thing with the name typed. The templates' card renames (not to a name another
- * has), deletes with the way back, and brings back the first ones. In Chinese and English, light and dark,
- * wide and narrow; no words overlap. A real home node on a throwaway world; nothing asks a model.
- * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
+/** The shelf keeps search and recent visits above the folders. Only an open goal has a sidebar.
+ * Search and template management in both languages, wide and narrow, in a throwaway world. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -34,7 +27,7 @@ const WORDS = {
 /** Words that overlap other words or lie outside the window. A card over the page is checked by itself. */
 const untidy = (page) => page.evaluate(() => {
   const seen = [];
-  for (const root of document.querySelectorAll(".goals, .sidebar .side-host, main.page > .ask, .ev-pop")) {
+  for (const root of document.querySelectorAll(".gl-shelf-tools, .goals, .sidebar .side-host, main.page > .ask, .ev-pop")) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement, style = getComputedStyle(el);
@@ -104,8 +97,8 @@ async function open(t, locale, width, colorScheme = "light") {
   page.setDefaultTimeout(5000);
   const broke = [];
   page.on("pageerror", (error) => broke.push(error.message));
-  const side = page.locator(".side-host > .gl-side");
-  /** The sidebar's rows as they are drawn: each name, and what stands at its right. */
+  const side = page.locator(".gl-finder .gl-side");
+  /** The finder's rows as they are drawn: each name, and what stands at its right. */
   const rows = () => side.locator(".nt-side-scroll .nt-node").evaluateAll((all) => all.map((row) => `${row.querySelector(".nt-name").textContent}${row.querySelector(".gl-side-aside") ? `|${row.querySelector(".gl-side-aside").textContent}` : ""}`));
   const address = () => { const hash = new URLSearchParams(new URL(page.url()).hash.slice(1)); return [hash.get("p"), hash.get("item")]; };
   return {
@@ -115,23 +108,27 @@ async function open(t, locale, width, colorScheme = "light") {
 }
 
 for (const locale of ["zh", "en"]) {
-  test(`The goals' sidebar (${locale}, 1440px): no thing listed twice; 「最近」 opens a page on its thing's desk, the sidebar goes in, 「全部」 comes out`, async (t) => {
+  test(`The folder shelf (${locale}, 1440px): search opens a desk with a sidebar and Recent restores it`, async (t) => {
     const { page, base, w, broke, ids, side, rows, address, shot } = await open(t, locale, 1440);
     await page.goto(`${base}/#p=goal.home`);
-    await side.locator(".nt-find input").waitFor();
     await page.locator(".gl-folder").first().waitFor();
-
-    // Beside the folders, the sidebar, holding only what they do not show: no row is one of the things.
-    assert.equal(await page.locator(".sidebar[data-visible]").count(), 1);
-    assert.deepEqual(await rows(), [], "no recent visits until a goal or desk is opened");
+    assert.equal(await page.locator(".sidebar[data-visible]").count(), 0);
+    assert.equal(await page.locator(".gl-recent").count(), 0, "no visits yet");
+    await page.locator(".mode-switch").waitFor();
+    assert.equal(await page.locator(".topbar .gl-search").count(), 1);
+    assert.equal(await page.locator(".topbar h1").count(), 1);
+    await page.locator(".top-menu > button").click();
+    await page.locator(".top-menu-card .top-menu-go", { hasText: locale === "zh" ? "设置" : "Settings" }).waitFor();
+    await page.keyboard.press("Escape");
+    await shot("1-folders");
+    await page.locator(".gl-search").click();
     await side.locator(".nt-find input").fill(w.page);
     assert.deepEqual(await rows(), [w.page + "|" + w.things[1][0]]);
     // Each page in its thing's colour, as the thing's folder is.
     assert.equal(await side.locator(".gl-side-row").first().getAttribute("data-k"), await page.locator(`.gl-folder[data-id="${ids[1]}"]`).getAttribute("data-k"));
     // No row for the templates at its foot (the user, 2026-12-16): they are reached from the card for a new thing.
     assert.equal(await side.getByText(w.templates, { exact: true }).count(), 0);
-    assert.deepEqual(await untidy(page), TIDY, "the folders and their sidebar");
-    await shot("1-folders");
+    assert.deepEqual(await untidy(page), TIDY, "the finder");
 
     // A page pressed: its thing's folder opens (one movement, as from the folder), with that page in the middle, and
     // the sidebar has gone into the folder.
@@ -153,18 +150,26 @@ for (const locale of ["zh", "en"]) {
     await shot("2-inside");
     // 「全部」 comes back out.
     await page.locator(".gl-fback").click();
-    await side.locator(".nt-find input").waitFor();
+    await page.locator(".gl-search").waitFor();
     await page.waitForFunction(() => !document.documentElement.dataset.folder);
     assert.deepEqual(address(), ["goal.home", null]);
-    assert.equal((await rows())[0].split("|")[1], w.things[1][0], "just reading a page leaves its desk in Recent");
-    assert.deepEqual(await page.evaluate(() => window.moved), ["open", "close"]);
+    assert.equal(await page.locator(".gl-recent button span").first().textContent(), w.things[1][0], "reading a page leaves its desk in Recent");
+    assert.equal(await page.locator(".topbar h1").count(), 1);
+    await page.setViewportSize({ width: 780, height: 820 });
+    assert.deepEqual(await untidy(page), TIDY, "recent and search on a narrow title bar");
+    await shot("recent");
+    await page.setViewportSize({ width: 1440, height: 820 });
+    await page.locator(".gl-recent button").first().click();
+    await page.locator(".dk-sheet .nt-title").waitFor();
+    assert.equal(await page.locator(".dk-sheet .nt-title").inputValue(), w.page);
+    assert.deepEqual(await page.evaluate(() => window.moved), ["open", "close", "open"]);
     assert.deepEqual(broke, []);
   });
 
-  test(`The goals' sidebar (${locale}, 1440px): search finds things and their pages or starts a new thing; templates are renamed, deleted and brought back`, async (t) => {
+  test(`The folder shelf (${locale}, 1440px): search finds things and their pages or starts a new thing; templates are renamed, deleted and brought back`, async (t) => {
     const { page, base, w, broke, side, rows, shot } = await open(t, locale, 1440);
     await page.goto(`${base}/#p=goal.home`);
-    await side.locator(".nt-find input").waitFor();
+    await page.locator(".gl-search").click();
     const field = side.locator(".nt-find input");
     assert.equal(await field.getAttribute("placeholder"), w.find);
 
@@ -178,8 +183,9 @@ for (const locale of ["zh", "en"]) {
     await page.locator(".dk-sheet .nt-title").waitFor();
     assert.equal(await page.locator(".dk-sheet .nt-title").inputValue(), w.page);
     await page.locator(".gl-fback").click();
-    await side.locator(".nt-find input").waitFor();
+    await page.locator(".gl-search").waitFor();
     await page.waitForFunction(() => !document.documentElement.dataset.folder);
+    await page.locator(".gl-search").click();
     // Escape empties it.
     await field.fill("x");
     await field.press("Escape");
@@ -192,7 +198,7 @@ for (const locale of ["zh", "en"]) {
     await card.waitFor();
     assert.equal(await card.locator("input").first().inputValue(), w.fresh);
     await settled(page);
-    assert.deepEqual(await untidy(page), TIDY, "the new card from the sidebar");
+    assert.deepEqual(await untidy(page), TIDY, "the new card from search");
 
     // The templates, from the card for a new thing: renamed in place; not to a name another has.
     await card.getByRole("button", { name: w.manage }).click();
@@ -224,16 +230,17 @@ for (const locale of ["zh", "en"]) {
     assert.deepEqual(broke, []);
   });
 
-  test(`The goals' sidebar (${locale}, 880px, dark): folded at first, as every sidebar is in a narrow window; brought back beside the folders`, async (t) => {
+  test(`The folder shelf (${locale}, 880px, dark): no rail and the finder stays available`, async (t) => {
     const { page, base, w, broke, side, rows, shot } = await open(t, locale, 880, "dark");
     await page.goto(`${base}/#p=goal.home`);
     await page.locator(".gl-folder").first().waitFor();
     assert.equal(await page.locator(".sidebar[data-visible]").count(), 0, "a window under 900 starts with the sidebar folded");
-    await page.locator(".topbar-lead > .icon-btn").click();
-    await side.locator(".nt-find input").waitFor();
-    assert.deepEqual(await rows(), []);
-    assert.deepEqual(await untidy(page), TIDY, "a narrow window with the sidebar");
+    assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 0);
+    assert.deepEqual(await untidy(page), TIDY, "a narrow shelf");
     await shot("4-narrow");
+    await page.locator(".gl-search").click();
+    await side.locator(".nt-find input").fill(w.page);
+    assert.deepEqual(await rows(), [w.page + "|" + w.things[1][0]]);
     assert.deepEqual(broke, []);
   });
 }

@@ -136,21 +136,14 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 @keyframes gl-fade-out { to { opacity: 0; } }
 @keyframes gl-fade-in { from { opacity: 0; } }
 
-/* ── The goals' sidebar on the folders screen (ShelfSide.tsx; workbench.md §16.14) ── */
-/* The same column, rows and field as a folder's own side (note/notes.css, shell/side-tree.css), one level out, with
-   only what the folders do not show: a search, the pages lately written in (each page's icon in its thing's colour,
-   when it was written at its right), the templates at its foot. */
+/* Search in the folder switcher. */
 .gl-side .nt-find { padding-top: 8px; }
 .gl-side-row .nt-node-main > :first-child { color: var(--k-solid, var(--muted)); }
 .gl-side-aside { flex: none; max-width: 42%; overflow: hidden; color: var(--muted); font-size: .75rem; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* In and out of a folder: the sidebar goes into the thing as the folder opens, and back out as it shuts (the
-   folder's own movement is above, "Into a folder and back out"; html[data-folder] is set only while it runs). */
 @media (prefers-reduced-motion: no-preference) {
   html[data-folder="open"] .side-host > .nt-in-app:not(.gl-side) { animation: gl-side-in 280ms var(--ease) backwards; }
-  html[data-folder="close"] .side-host > .gl-side { animation: gl-side-out 280ms var(--ease) backwards; }
 }
 @keyframes gl-side-in { from { opacity: 0; transform: translateX(20px); } }
-@keyframes gl-side-out { from { opacity: 0; transform: translateX(-20px); } }
 
 /* The templates' card: a row each, renamed in place. */
 .gl-tpl-list { margin: 0; padding: 0; list-style: none; }
@@ -282,8 +275,12 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-options > b, .gl-options small { color: var(--muted); font-size: .75rem; }
 .gl-options small { margin-left: 12px; }
 .gl-options > button:hover, .gl-places details button:hover { background: var(--wash); }
-.gl-next { flex: none; padding: 0 18px; gap: 14px; background: var(--bg); color: var(--muted); border-top: 1px solid var(--line-soft); font-size: .8125rem; }
-.gl-next input { min-width: 0; flex: 1; background: transparent; border: 0; padding: 10px 0; font: inherit; color: var(--ink); }
+.gl-next { margin: 1px 0 4px 25px; gap: 5px; padding: 3px 6px; border-radius: 5px; text-align: left; font-size: .75rem; line-height: 1.4; color: var(--muted); }
+.gl-next svg { flex: none; width: 13px; height: 13px; }
+.gl-next span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.gl-next:hover { background: var(--wash); color: var(--ink); }
+.workspace[data-nav="full"] .gl-tab-next:not([data-folded]) { display: none; }
+.gl-tab:has(.gl-tab-next[data-folded]), .workspace[data-nav="hidden"] .gl-tab:has(.gl-tab-next) { min-width: 148px; }
 .gl-warning { font-size: .8125rem; padding: 8px; color: var(--ink); background: var(--wash); }
 
 .gl-tile { position: relative; min-width: 0; }
@@ -304,3 +301,21 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-choices { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 .gl-choices small { flex: 1 0 100%; color: var(--muted); overflow-wrap: anywhere; }
 .gl-choices .nt-btn { overflow: hidden; max-width: 100%; white-space: nowrap; text-overflow: ellipsis; }
+
+/* The folder shelf uses the title bar for its shortcuts. Allow drag everywhere between buttons. */
+.gl-shelf-tools, .gl-recent, .gl-shelf-tools button { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.gl-shelf-tools { flex: 1; padding-left: 4px; color: var(--muted); font-size: .8125rem; }
+.gl-shelf-tools button { border-radius: 7px; height: 32px; padding: 0 9px; }
+.gl-shelf-tools button:hover { background: var(--wash); color: var(--ink); }
+.gl-shelf-tools button svg { flex: none; width: 16px; height: 16px; }
+.gl-shelf-tools .gl-search { flex: none; margin-left: auto; background: var(--wash); }
+.gl-shelf-tools .topbar-title { flex: none; }
+.gl-recent { margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--line); }
+.gl-recent > span { flex: none; margin-right: 3px; }
+.gl-recent button svg { color: var(--k-solid); }
+.gl-recent button span, .gl-recent button b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 9em; }
+.gl-recent button b { color: var(--ink); font-weight: 550; }
+@container topmain (max-width: 1050px) { .gl-recent button:nth-of-type(n+3) { display: none; } }
+@container topmain (max-width: 840px) { .gl-recent button:nth-of-type(n+2) { display: none; } }
+@container topmain (max-width: 660px) { .gl-search span, .gl-recent > span { display: none; } }
+@container topmain (max-width: 455px) { .gl-recent { display: none; } }

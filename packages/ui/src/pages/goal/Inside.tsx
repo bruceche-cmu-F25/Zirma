@@ -457,7 +457,7 @@ function Workspace({ id, book, save, actions, thing, main, reread, sentence, pro
               )}
             </div>
           )
-          : <Desk scopeKey={scopeKey} next={nav.next} thing={thing} desk={desk} named={named} where={where} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash}
+          : <Desk scopeKey={scopeKey} thing={thing} desk={desk} named={named} where={where} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash}
             width={width} sized={sized} lead={lead} status={status} titles={titles} titleOf={titleOf} talkName={talkName} talk={talk} line={line} keepOf={keepOf}
             othersThan={othersThan} foot={setAskSlot} apply={apply} moved={moved} go={go} beside={openBeside} holds={holds.current} forNotes={forNotes} room={room} />}
         </ThreadDraftsContext>

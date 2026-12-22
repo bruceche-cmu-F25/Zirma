@@ -40,8 +40,7 @@ function deskAt(state: AppState, item: string | null) {
 export const goalPages = [
   modulePage("goal", {
     // The third workspace (docs/design/workbench.md §3): the folders, and each folder open with its own side (its
-    // pages) and its own top, so the page is bare and brings its side column. The folders have one too (§16.14): the
-    // things, grouped, and the templates; opening a folder goes into it.
+    // pages) and its own top. Only an open folder draws the side column.
     // Zirma is at the desk (§16.6; D1): the bar is under the page, and a question says which thing's desk it is asked
     // from and which page is in use in the middle (D2: the address names it; a second one beside it is said in the
     // line). That page is a page of the notes (`things`), as it is on the notes' page.
