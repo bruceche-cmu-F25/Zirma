@@ -5,6 +5,7 @@
 import { ASSISTANT_ACTOR, assistantNameOf, coreContext, describePreferences, getSettings, userLocale, type Locale, getConversation, getRun, sessionRoot, type RunProfile, type RunTool, type SessionMode, type World } from "@zirma/core";
 import { askUserTool, assistantTools, jobProfiles, moduleGuidance, runTools, sessionGuidance, sessionTools, type ZirmaModule } from "@zirma/module-kit";
 import { isLocalPage, type BrowserPage, type Desk } from "./desk.ts";
+import { handoffTool } from "./handoff.ts";
 import type { Processes } from "./processes.ts";
 import { recallTools } from "./recall.ts";
 import type { Terminals } from "./terminals.ts";
@@ -255,7 +256,7 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
   return {
     [ASSISTANT_PROFILE]: {
       get instructions() { return named(world, [PERSONA, user(), guidance()].filter(Boolean).join("\n\n")); },
-      get tools() { return [...runTools(world, modules), ...assistantTools(world, modules), ...recall, ...online()]; },
+      get tools() { return [...runTools(world, modules), ...assistantTools(world, modules), ...recall, handoffTool(world), ...online()]; },
     },
     [DEVELOPER_PROFILE]: {
       // A session is about its project's code, kept apart from the everyday: no todos, calendar or mail, none of the

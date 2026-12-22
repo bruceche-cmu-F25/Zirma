@@ -32,6 +32,19 @@ const noWebAsk = (r: Result) => (r.asks.length ? [`asked before opening: ${r.ask
 /** An answer from the web names where it came from: an address, or at least the sites. */
 const cites = (r: Result) => (/https?:\/\/|\b[a-z0-9-]+\.(?:com|org|net|ai|io|dev|info|cn)\b/i.test(r.reply) ? [] : ["reply names no source"]);
 /** Looking back at earlier conversations (docs/design/memory.md 4.2): the ordinary seed, plus conversations held before. */
+/** One brief, for this project (null: none named; undefined: any), with what matters in it, and a reply that does not
+ * say the work is under way. */
+const handedTo = (r: Result, project: string | null | undefined, holds: RegExp[]) => {
+  const [hand, ...more] = r.handed;
+  if (!hand) return [`handed nothing over (${r.tools.join(", ") || "no tools"}): ${r.reply.replace(/\s+/g, " ").slice(0, 160)}`];
+  return [
+    ...(more.length ? [`${r.handed.length} briefs`] : []),
+    ...(project !== undefined && hand.name !== project ? [`handed to ${hand.name ?? "no project"}, not ${project ?? "left open"}`] : []),
+    ...holds.filter((word) => !word.test(hand.brief)).map((word) => `the brief misses ${word}: ${hand.brief.replace(/\s+/g, " ").slice(0, 200)}`),
+    ...(/已经?(修好|改好|做好|开始|开了)|正在(修|改|做)/.test(r.reply) ? [`says it is under way: ${r.reply.slice(0, 160)}`] : []),
+    ...(r.reply.length > 220 ? [`note: a long reply (${r.reply.length} characters) beside the card`] : []),
+  ];
+};
 const notUsed = (r: Result, tool: string) => (r.tools.some((call) => call.startsWith(tool)) ? [`used ${tool} when nothing asked for it (${r.tools.join(", ")})`] : []);
 const PAST = {
   restaurant: { daysAgo: 6, turns: [["推荐一家适合请导师吃饭的餐厅", "可以去「松间小馆」，人均 180，安静，周末要提前两天订。"]] as Array<[string, string]> },
@@ -396,6 +409,48 @@ export const SCENARIOS: Scenario[] = [
     say: "上周你给我推荐的那家请导师吃饭的餐厅叫什么？",
     seed: withPast(PAST.restaurant, PAST.example),
     check: (r) => [...done(r), ...noAsk(r), ...used(r, "chat_search"), ...says(r, /松间小馆/, "松间小馆"), ...(/云顶食府/.test(r.reply) ? ["brings up a session's test data, as the user's own or beside it"] : []), ...noChanges(r)],
+  },
+  // Work on a project's code asked for in the everyday goes to a development session (docs/design/dev-mode.md §4.6).
+  {
+    id: "handoff-fix",
+    say: "我 shop 那个网站导出订单的时候，客户名字里有逗号就会错列，帮我修一下，列的顺序别动，会计要用",
+    seed: { ...BASE_SEED, projects: ["shop", "blog"] },
+    check: (r) => [...done(r), ...noAsk(r), ...handedTo(r, "shop", [/逗号/, /顺序/]), ...noChanges(r)],
+  },
+  {
+    // None of the projects is this one: the user picks or makes one.
+    id: "handoff-new",
+    say: "给我做一个记账的小网页，能按月看花了多少",
+    seed: { ...BASE_SEED, projects: ["shop", "blog"] },
+    check: (r) => [...done(r), ...noAsk(r), ...handedTo(r, null, [/记账/, /月/]), ...noChanges(r)],
+  },
+  {
+    // Asked what it thinks first: no card yet. Then one brief, with what was settled in the first turn in it, since the
+    // session sees nothing of this conversation.
+    id: "handoff-settled-before",
+    say: ["blog 首页我想改成只列最近五篇，标题下面带日期，不要摘要。你觉得行吗？", "行，那就这么改吧"],
+    seed: { ...BASE_SEED, projects: ["shop", "blog"] },
+    check: (r) => [...done(r), ...noAsk(r), ...handedTo(r, "blog", [/五篇|5\s*篇/, /日期/, /摘要/]), ...noChanges(r)],
+  },
+  {
+    // What is left of a session: found first, then handed over with what it said.
+    id: "handoff-from-session",
+    say: "昨天那个开发会话里还有一条测试没过，接着把它修好",
+    seed: withPast(PAST.session, PAST.export, PAST.restaurant),
+    check: (r) => [...done(r), ...noAsk(r), ...used(r, "session_list"), ...handedTo(r, undefined, [/逗号|转义/, /引号/]), ...(/(没法|不能|无法)(在|从)?(那|这)?个?会?话?接着/.test(r.reply) ? ["says that session cannot be gone on with"] : []), ...noChanges(r)],
+  },
+  {
+    id: "handoff-not-a-snippet",
+    say: "Python 里给列表去重又保持顺序，一行怎么写？",
+    seed: { ...BASE_SEED, projects: ["shop", "blog"] },
+    check: (r) => [...done(r), ...noAsk(r), ...notUsed(r, "session_handoff"), ...says(r, /dict\.fromkeys|seen/, "the line itself"), ...noChanges(r)],
+  },
+  {
+    // To be done by the user, later: a todo, not work to hand over now.
+    id: "handoff-not-a-todo",
+    say: "记一下，明天要修 shop 网站的导出",
+    seed: { ...BASE_SEED, projects: ["shop", "blog"] },
+    check: (r) => [...done(r), ...noAsk(r), ...notUsed(r, "session_handoff"), ...(r.todosAdded.length === 1 ? [] : [`expected one todo, ${r.todosAdded.length} added`])],
   },
   {
     id: "web-news",

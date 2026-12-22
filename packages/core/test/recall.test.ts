@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  addProject, claimNextRun, CORE_MIGRATIONS, finishRun, firstTurn, openRequest, openWorld, readChat, readTurn, recallTerms, recentSessions, removeProject, searchChats,
+  addProject, againRun, claimNextRun, CORE_MIGRATIONS, finishRun, firstTurn, openRequest, openWorld, readChat, readTurn, recallTerms, recentSessions, removeProject, searchChats,
   startSession, submitRun, trustProject, updateConversation, type World,
 } from "../src/index.ts";
 
@@ -71,6 +71,27 @@ test("every word must be in the same turn; when no turn has all, the ones with t
   assert.equal(partial.partial, true);
   assert.deepEqual(partial.hits.map((hit) => hit.turn), [one.turn, both.turn]);
   assert.deepEqual(recallTerms("大阪，机票 “Osaka” osaka"), ["大阪", "机票", "osaka"]);
+});
+
+test("a version of a turn that was set aside is neither found nor read: only the one in use was said", (t) => {
+  const { world, say } = open(t);
+  const first = say("推荐一家餐厅", "云顶食府不错。");
+  const { run } = againRun(world, first.turn, { requestId: "again-1" });
+  claimNextRun(world, "home");
+  finishRun(world, run.id, "home", { status: "completed", reply: "松间小馆不错。" });
+
+  assert.deepEqual(searchChats(world, { query: "云顶食府", profiles: PROFILES }).hits, []);
+  assert.deepEqual(searchChats(world, { query: "松间小馆", profiles: PROFILES }).hits.map((hit) => hit.turn), [run.id]);
+  assert.equal(readChat(world, { turn: first.turn, profiles: PROFILES }), null);
+  assert.deepEqual(readChat(world, { turn: run.id, profiles: PROFILES })?.turns.map((turn) => turn.reply), ["松间小馆不错。"]);
+});
+
+test("one conversation gives three turns at most, or as many as the caller says", (t) => {
+  const { world, say } = open(t);
+  const talk = say("大阪 1", "好。");
+  for (let index = 2; index <= 5; index += 1) say(`大阪 ${index}`, "好。", { in: talk.conversation });
+  assert.equal(searchChats(world, { query: "大阪", profiles: PROFILES }).hits.length, 3);
+  assert.deepEqual(searchChats(world, { query: "大阪", profiles: PROFILES, each: 1 }).hits.map((hit) => hit.lines[0]?.text), ["大阪 5"], "the newest");
 });
 
 test("a word is taken literally: % and _ match themselves", (t) => {

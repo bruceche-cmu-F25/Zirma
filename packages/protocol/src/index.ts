@@ -15,6 +15,8 @@
  *                                           after a drop) and `live` updates (data: LiveUpdate, never replayed).
  *                                           Add `&delta=1` to accept incremental live updates.
  *   GET  /api/conversations/archived        { conversations: ArchivedConversation[] }, most recently archived first
+ *   GET  /api/conversations/search?q=       { conversations: FoundConversation[] }, by what was said in them; development
+ *                                           sessions only for a device with development access
  *   GET  /api/conversations/:id             ConversationDetail (?before=<run id> for an older page, ?runs=<ids> to refresh changed turns)
  *   GET  /api/projects/:id/branches         ProjectBranches (trusted project, development access)
  *   POST /api/conversations                 StartSessionRequest -> Conversation (a development session in a trusted project)
@@ -287,6 +289,19 @@ export interface Conversation {
 
 export type ArchivedConversation = Pick<Conversation, "id" | "title" | "projectId"> & { archivedAt: string };
 
+/** A conversation found by what was said in it: its newest turn that has all the words, and that turn's line around
+ * them, the user's own words when they have them, else the answer's. */
+export interface FoundConversation {
+  id: string;
+  title: string;
+  /** The project's name when it is a development session; null for an everyday conversation. */
+  project: string | null;
+  archived: boolean;
+  turn: string;
+  at: string;
+  line: string;
+}
+
 /** `plan` is read-only. `ask` requests approval for edits and commands, respecting saved command grants.
  * `edits` allows project file edits and shell commands for this conversation. File tools ask before editing outside the project. */
 export const SESSION_MODES = ["plan", "ask", "edits"] as const;
@@ -363,6 +378,11 @@ export interface CreateProjectRequest { requestId?: string; parent?: string; nam
 export interface NewProjectDefaults { parent: string }
 /** Local branch names for a trusted repository. Paths to other worktrees stay on the home node. */
 export interface ProjectBranches { current: string | null; branches: Array<{ name: string; checkedOut: boolean }> }
+/** Work an everyday run handed to a development session, for the user to open and send (dev-mode.md §4.6): the
+ * payload of its `run.handoff`. No project: the user picks it. */
+export interface HandOff { project: string | null; name: string | null; brief: string }
+/** The longest brief handed over. */
+export const MAX_HANDOFF = 6000;
 export interface StartSessionRequest {
   requestId?: string;
   projectId: string;
@@ -407,7 +427,7 @@ export interface ConversationDetail {
   files?: Record<string, FileInfo[]>;
   /** Per run: its receipts (the events it wrote). */
   receipts: Record<string, CoreEvent[]>;
-  /** Per run: how it went (`run.step`, `run.view`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
+  /** Per run: how it went (`run.step`, `run.view`, `run.handoff`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
   activity: Record<string, CoreEvent[]>;
   /** The last turn's run id when it can be regenerated or edited right now (POST /api/runs/:id/again); null when it
    * cannot. Absent from an older home node. */
