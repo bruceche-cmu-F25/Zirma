@@ -34,6 +34,21 @@ html.desktop .ask { -webkit-app-region: no-drag; }
 .ask-about button { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; color: inherit; opacity: .7; }
 @media (hover: hover) { .ask-about button:hover { opacity: 1; background: var(--alf-soft); } }
 .ask-about svg { width: 11px; height: 11px; }
+/* The page's door, come down to the line (docs/design/one-line.md 7.3, shell/Door.tsx): its label is hidden while the
+   pill is on its way, and the field it lands in lifts a little, takes a Zirma edge and sends a ring out once. The bar
+   and the panel's input alike. */
+.ask-door[data-landing] { opacity: 0; }
+:is(.ask-form, .composer)[data-arriving] { border-color: var(--alf); animation: door-lift 520ms var(--ease) both, door-ring 900ms var(--ease) 120ms both; }
+/* In the panel's input the label has a row of its own, over the words, as pages and files brought there do. */
+.composer-door { display: flex; flex: 0 0 100%; min-width: 0; padding: 2px 0 2px; }
+.composer:has(> .composer-door) { flex-wrap: wrap; }
+.composer-door .ask-about { max-width: 100%; }
+@keyframes door-lift { 0% { transform: translateY(10px) scale(.985); } 60% { transform: translateY(-3px); } 100% { transform: none; } }
+@keyframes door-ring {
+  0% { box-shadow: inset 0 0 0 1px var(--alf), 0 0 0 0 color-mix(in oklab, var(--alf) 55%, transparent), 0 6px 20px oklch(0 0 0 / .06); }
+  100% { box-shadow: inset 0 0 0 1px var(--alf), 0 0 0 18px color-mix(in oklab, var(--alf) 0%, transparent), 0 6px 20px oklch(0 0 0 / .06); }
+}
+@media (prefers-reduced-motion: reduce) { :is(.ask-form, .composer)[data-arriving] { animation: none; } }
 
 /* Over the page, above the bar: the card, then the suggestions or what was found, next to the field. */
 .ask-over { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }

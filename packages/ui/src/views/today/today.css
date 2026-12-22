@@ -43,6 +43,9 @@
 /* 一句: a greeting, the one thing that is next, and the way in. */
 .today-lede { min-width: 0; }
 .today-hi { margin: 0; color: var(--muted); font-size: .875rem; }
+/* The greeting, and the page's door at its right end (one-line.md 7.3). */
+.today-lede-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-width: 0; }
+.today-lede-top .today-hi { min-width: 0; }
 .today-next { margin: 4px 0 0; color: var(--muted); font-size: 1.375rem; line-height: 1.45; font-weight: 400; letter-spacing: -.01em; text-wrap: pretty; overflow-wrap: anywhere; }
 .today-reason { margin: 6px 0 0; color: var(--copy); font-size: .9375rem; line-height: 1.6; overflow-wrap: anywhere; }
 .today-next b { color: var(--ink); font-weight: 600; }

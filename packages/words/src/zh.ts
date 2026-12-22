@@ -927,6 +927,15 @@ export const zh = {
   "line.cal.rest": "，或问哪天有空…",
   "line.notes.job": "整理这一页",
   "line.notes.rest": "，或问笔记…",
+  // A page's door (one-line.md 7.3): the Zirma-coloured pill at the end of the page's own row, and what the line says
+  // once it has flown down and become the line's label.
+  "door.today": "记一件事",
+  "door.today.hint": "说吧，待办还是日程我来分",
+  "door.todo": "新建待办",
+  "door.todo.hint": "说这件事，哪天几点都可以带上",
+  "door.cal": "新建日程",
+  "door.cal.hint": "说什么时候、做什么",
+  "door.close": "收回",
   // A page's three sayings: one to put something in, one to keep it right, one to understand it. Tapped, they are put
   // in the field to be changed or sent, so the ones that put something in are examples.
   "sug.today.event": "下午3点和小王开会",

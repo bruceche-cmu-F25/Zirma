@@ -6,6 +6,7 @@ import { Detail } from "./Detail.tsx";
 import { inboxItems } from "../../shell/inbox.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import type { PageLine } from "../../shell/about.ts";
+import { DoorButton } from "../../shell/Door.tsx";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { when as ago } from "../../shell/when.ts";
 import { dayStrip, todayFocus, todayLine, todayModel, untilText, type DayStrip, type LineRow, type TodayFocus, type TodayModel } from "../../shell/today.ts";
@@ -82,8 +83,10 @@ function useNoModel(): boolean {
 }
 
 /** 一句: a greeting, then the one thing that is next, with the way in under it. */
-function Lede({ model, focus, over, name, go, doing, noModel, back }: {
+function Lede({ model, focus, over, name, go, doing, noModel, back, line }: {
   model: TodayModel; focus: TodayFocus; over: number; name: string | null; go: TodayProps["go"]; doing: Doing; noModel: boolean;
+  /** The line under the page, where the page's door sends you. */
+  line: PageLine;
   /** The user is back after a while away: the greeting says so, and what went on meanwhile. */
   back: string | null;
 }) {
@@ -120,7 +123,12 @@ function Lede({ model, focus, over, name, go, doing, noModel, back }: {
   }
   return (
     <section className="today-lede" data-notice-item={decision?.id} data-new={(decision && doing.arrived.has(decision.id)) || undefined} data-k={decision ? "warm" : undefined}>
-      <p className="today-hi" data-new={back ? "" : undefined}>{hello}</p>
+      <div className="today-lede-top">
+        <p className="today-hi" data-new={back ? "" : undefined}>{hello}</p>
+        {/* The page's door, beside the greeting: Today has no row of its own (one-line.md 7.3). Not while there is no
+            model: the card's own button, to connect one, is the step to take then. */}
+        {!noModel && <DoorButton line={line} label={t("door.today")} hint={t("door.today.hint")} />}
+      </div>
       <h2 className="today-next">{said}</h2>
       {decision ? (
         <>
@@ -472,7 +480,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
       <div className="today-col" data-two={hasSide || undefined}>
         {/* The first block, on a light sheet across both columns: the sentence, and beside it the day as a strip. */}
         <header className="today-head">
-          <Lede model={model} focus={focus} over={line.past.length} name={name} go={go} doing={inPlace} noModel={noModel} back={back} />
+          <Lede model={model} focus={focus} over={line.past.length} name={name} go={go} doing={inPlace} noModel={noModel} back={back} line={bar} />
           {strip && <Strip strip={strip} onOpen={() => go("calendar.week")} />}
         </header>
         <div className="today-main">

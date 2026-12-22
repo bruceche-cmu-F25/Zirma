@@ -4,7 +4,7 @@ import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { dropSent, handSent } from "../conversation/sentTurn.ts";
 import { desktop } from "../desktop.ts";
-import type { About, AskPlace, PageLine, Picked, Scope, TalkHold } from "../shell/about.ts";
+import type { About, AskPlace, Door, PageLine, Picked, Scope, TalkHold } from "../shell/about.ts";
 import { continues, PAGE_CONTINUE_MS } from "../shell/ask.ts";
 import type { PageTalks } from "../shell/pageTalks.ts";
 import type { PutIn } from "../shell/putIn.ts";
@@ -27,6 +27,9 @@ export interface Talk {
   /** What the user picked on the page to say something about: the bar's next words go to it (shell/about.ts). */
   about: About | null;
   setAbout(about: About | null): void;
+  /** The page's door, while its label is in the line or the panel's input (PageLine.openDoor). */
+  door: Door | null;
+  setDoor(door: Door | null): void;
   /** What a page is given to ask about one thing on it. */
   line: PageLine;
   /** The conversations about the thing open on the page (notes-agent.md §3.1). */
@@ -172,7 +175,9 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
   // A page may have several parts that each show answers themselves (the two sheets of a desk): each part's turns
   // stand until that part says otherwise, so one part saying "none of mine" does not bring up the card for another's.
   const [shownBy, setShownBy] = useState<ReadonlyMap<string, readonly string[]>>(() => new Map());
-  useEffect(() => { setAbout(null); setShownBy(new Map()); }, [pageKey]);
+  // A page's door is that page's: another page starts without one.
+  const [door, setDoor] = useState<Door | null>(null);
+  useEffect(() => { setAbout(null); setDoor(null); setShownBy(new Map()); }, [pageKey]);
   const show = useCallback((ids: readonly string[], by = "") => setShownBy((was) => {
     const had = was.get(by) ?? [];
     if (ids.length === had.length && ids.every((id, at) => id === had[at])) return was;
@@ -186,6 +191,8 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     ...(holding ? runs.filter((run) => run.conversationId === holding).map((run) => run.id) : [])]), [shownBy, holding, runs]);
   const attach = useCallback((next: About | null, how?: { show?: boolean }) => {
     setAbout(next);
+    // A thing picked on the page is what the words are about now, not the page's door.
+    if (next) setDoor(null);
     // The bar is where the words are written.
     if (next && how?.show !== false) showBar();
   }, [showBar]);
@@ -243,6 +250,14 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     if (!fields.current.bar) showBar();
     requestAnimationFrame(() => focus());
   }, [focus, showBar]);
+  /** The door's label goes where the words are written: the bar, or the panel's input while the panel is open, which
+   * stays open (one-line.md 7.3). The cursor follows it there, a frame from now, once the label is drawn. */
+  const openDoor = useCallback((next: Door | null) => {
+    setDoor(next);
+    if (!next) return;
+    setAbout(null);
+    requestAnimationFrame(() => focus());
+  }, [focus]);
   const scoped = useMemo(() => (selected && selectedScope ? { conversation: selected, scope: selectedScope } : null), [selected, selectedScope]);
   const leave = useCallback(() => { setAbout(null); go({ selected: null }); }, [go]);
   const offerPut = useCallback((offer: PutIn) => {
@@ -257,9 +272,9 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     requestAnimationFrame(() => { const into = fields.current.bring; (into?.bar ?? into?.composer)?.(input); });
   }, [focusLine]);
   const line = useMemo<PageLine>(() => ({
-    about: about?.key ?? null, attach, focus: focusLine, ask: askPicked, land, showTurn, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks,
+    about: about?.key ?? null, attach, focus: focusLine, door, openDoor, ask: askPicked, land, showTurn, talk: talkAbout, revise: revisePicked, show, open: openConversation, scoped, leave, talks: pageTalks,
     offerPages, picked, pick: setPicked, offerPut, bring, say: askAnywhere, placeAsk, holdTalks,
-  }), [about?.key, attach, focusLine, askPicked, land, showTurn, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring, askAnywhere, placeAsk, holdTalks]);
+  }), [about?.key, attach, focusLine, door, openDoor, askPicked, land, showTurn, talkAbout, revisePicked, show, openConversation, scoped, leave, pageTalks, offerPages, picked, setPicked, offerPut, bring, askAnywhere, placeAsk, holdTalks]);
   useEffect(() => desktop?.onFocusComposer(() => focus()), [focus]);
 
   const quick = useQuickTalk({
@@ -275,5 +290,5 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     },
   });
 
-  return { ask, askAnywhere, about, setAbout, line, talks: pageTalks, pick, shown, putIn, focus, fields, quick, place };
+  return { ask, askAnywhere, about, setAbout, door, setDoor, line, talks: pageTalks, pick, shown, putIn, focus, fields, quick, place };
 }

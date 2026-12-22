@@ -24,6 +24,7 @@ import { localDate, localTime } from "../../time.ts";
 import { areaChips, daysOffIn, quickDays, type Item } from "./model.ts";
 import { Check, type TodayHeading, type ViewProps } from "./parts.tsx";
 import { SaidProvider, useSaidLine } from "./useSaid.ts";
+import { DoorButton } from "../../shell/Door.tsx";
 import { Board } from "./Board.tsx";
 import { ByDay } from "./ByDay.tsx";
 import { Sources } from "./Sources.tsx";
@@ -132,6 +133,8 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
           ))}
         </div>
         <Sources mode={snapshot.settings?.fromCalendar ?? "allday"} words={snapshot.settings?.offWords ?? [...SAMPLE_OFF_WORDS]} skip={snapshot.settings?.skipCalendars ?? []} calendars={calendar?.sources ?? []} picking={automations?.find((automation) => automation.template === "mail_todos")} />
+        {/* The page's door, at the end of its row: a todo is said in the line under the page (one-line.md 7.3). */}
+        <DoorButton line={line} label={t("door.todo")} hint={t("door.todo.hint")} />
       </div>
 
       {error && <p className="problem small" role="alert">{error}</p>}

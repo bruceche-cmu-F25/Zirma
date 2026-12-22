@@ -5,6 +5,7 @@ import { mergeHistory } from "./conversationHistory.ts";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
 import { AddButton, BroughtChips, PageChips, PagePicker } from "../shell/PagePicker.tsx";
+import { DoorLabel, useDoor } from "../shell/Door.tsx";
 import { useBringLinks } from "../shell/bringLinks.ts";
 import { useHint, usePagePick, withPageDrop } from "../shell/pagePick.ts";
 import { t } from "../i18n/index.ts";
@@ -84,6 +85,10 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const dropping = withPageDrop(pick, attachments);
   const setDraft = store.setText;
   const [error, setError] = useProblem();
+  // The page's door, while Zirma's panel is open beside the page: its label is in this input, and words said here go
+  // the page's way (one-line.md 7.3).
+  const doorPort = useDoor();
+  const door = outside ? null : doorPort?.door ?? null;
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   // What the page puts in the input (the ways to start an empty page, files dropped there).
@@ -271,7 +276,17 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
     // Files alone on a page that offers ways to start one: the first of them (notes-agent.md §3.3b #2).
     const goal = text.trim() || (files.length ? pick?.offer?.begin[0] ?? t("attach.look") : brought.length ? t("bring.look") : "");
     const links = [...brought];
-    if (!goal || attachments.busy || !store.beginSend()) return;
+    if (!goal || attachments.busy) return;
+    // With the page's door open, plain words are the page's to put down, as they are from the bar under it.
+    const put = door && !files.length && !links.length ? doorPort?.take?.(goal) ?? null : null;
+    if (put) {
+      if (store.snapshot().text === text) setDraft("");
+      doorPort?.close();
+      setError(null);
+      put.catch((reason: unknown) => { setError(reason); if (!store.snapshot().text) setDraft(goal); });
+      return;
+    }
+    if (!store.beginSend()) return;
     atEnd.current = true;
     setAway(false);
     setError(null);
@@ -306,7 +321,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       : timing === "default" && steerTarget ? api.steer(steerTarget.id, goal).then(() => undefined, orSubmit)
       : submit();
     attempt
-      .then(() => { store.sent(text, files); if (links.length) bring?.sent("panel"); })
+      .then(() => { store.sent(text, files); if (links.length) bring?.sent("panel"); if (door) doorPort?.close(); })
       .catch((reason: Error) => {
         setError(reason);
         // Not sent: the words go back in the box, unless something new was typed there meanwhile.
@@ -318,6 +333,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       .finally(() => store.endSend());
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Backing out of an empty input takes the page's door back.
+    if (door && !draft && (event.key === "Escape" || event.key === "Backspace")) { event.preventDefault(); doorPort?.close(); return; }
     // Enter sends and Shift+Enter breaks the line, or ⌘Enter sends (Settings → General); never while an IME is composing.
     if (sends(event)) {
       event.preventDefault();
@@ -346,7 +363,16 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   // Something put in the input on a page that offers ways to start one: those, whatever was said before (§3.3b #2).
   const begin = pick?.offer && attachments.items.length > 0 ? pick.offer.begin : null;
   const chips = begin ?? suggestions;
-  const offer = !outside && !draft.trim() && !working && !sending && chips.length > 0 && (!!begin || !slim || runs.length === 0);
+  // With the page's door open its three sayings are offered whatever was said before: they are what the door is for.
+  const offer = !outside && !draft.trim() && !working && !sending && chips.length > 0 && (!!begin || !!door || !slim || runs.length === 0);
+  /** The page's sayings go into the input, to be changed or sent, as they do over the bar (one-line.md 7.4); the ways to
+   * start something put in are sent as they are. */
+  const fill = (text: string) => {
+    setDraft(text);
+    const el = field.current;
+    el?.focus();
+    requestAnimationFrame(() => el?.setSelectionRange(text.length, text.length));
+  };
   const hint = useHint(pick?.offer);
   // A conversation about some pages of the notes (规整): it answers only from them, every turn, so it says so above
   // its turns; saving it as a page is done on the notes page.
@@ -393,7 +419,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
       )}
       {offer && (
         <div className="suggestions" role="group" aria-label={t("chips.label")}>
-          {chips.map((text) => <button type="button" key={text} className="suggestion" onClick={() => send(text)}>{text}</button>)}
+          {chips.map((text) => <button type="button" key={text} className="suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => (begin ? send(text) : fill(text))}>{text}</button>)}
         </div>
       )}
       {!outside && <form className="composer" onSubmit={(event) => { event.preventDefault(); send(); }} onPaste={attachments.onPaste} onDrop={dropping.onDrop} onDragOver={dropping.onDragOver}>
@@ -401,6 +427,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
         {pick && <PageChips />}
         <BroughtChips where="panel" />
         <AttachChips attachments={attachments} />
+        {door && <div className="composer-door"><DoorLabel door={door} onClose={() => { doorPort?.close(); field.current?.focus(); }} /></div>}
         <SkillInput
           field={field}
           skills={!!sessionToolbar && !asking}
@@ -408,8 +435,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
           onValueChange={(value) => { setDraft(value); if (pick?.editing === "panel") pick.edit(null); }}
           onKeyDown={onKey}
           rows={Math.min(6, Math.max(1, draft.split("\n").length))}
-          placeholder={answerTarget ? t("composer.answer") : steerTarget ? t("composer.working") : id ? t("composer.continue") : hint ?? t("composer.new")}
-          aria-label={t("composer.label")}
+          placeholder={door ? door.hint : answerTarget ? t("composer.answer") : steerTarget ? t("composer.working") : id ? t("composer.continue") : hint ?? t("composer.new")}
+          aria-label={door ? door.label : t("composer.label")}
           maxLength={MESSAGE_LIMIT}
         />
         <div className="composer-bar">
