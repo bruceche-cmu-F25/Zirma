@@ -1,6 +1,6 @@
 # 笔记的接缝：每条规矩只写在一处
 
-> 状态：v0.1（2026-12-19），**已批准**（2026-12-19，「As recommended」：第 9 节四条都按建议，其余各节的建议一并照做）。M1（#347）、W1（#359）、P1（#368）、A1（#379）、O1（#383）、M2（#389）已做，菜单那一步（C1）#354 做了（第 7 节）；C2 没开始。
+> 状态：v0.1（2026-12-19），**已批准**（2026-12-19，「As recommended」：第 9 节四条都按建议，其余各节的建议一并照做）。M1（#347）、W1（#359）、P1（#368）、A1（#379）、O1（#383）、M2（#389）已做，菜单那一步（C1）#354 做了（第 7 节）；C2 在做：`domain.ts` 已拆，另外三个文件还没拆。
 > 起因：2026-12-19 的笔记审查。找出的八个 bug 已经在 #337 修了；其中第 3、4、7 条的根源是同一条规矩在几处各写了一份，写到后来互相对不上。这份文档讲怎么把这些规矩收到一处，让同类的 bug 不再出现。复核时又找到两处：链接页、「用在哪」、网页卡片三处各认各的「同一个网址」；句中给带中文引号或括号的词加粗，整页存不下。
 > 依据：代码 `modules/notes/src/{refs,cards,offer,tidy,layer,connect,domain,put,file-changes,library,follow,index}.ts`、`modules/notes/src/markdown/{model,parse,serialize,compose}.ts`、`modules/links/src/url.ts`、`packages/protocol/src/index.ts`（`chatOf` 一族）、`packages/server/src/recall.ts`、`packages/module-kit/src/index.ts`（`ModuleOp.batch`、`uniqueBy`、`applyStep`）、`packages/core/src/proposals.ts`（`acceptedSteps`、`refusedSteps`）、`packages/ui/src/pages/note/{order,Notes,NoteEditor,schema,blocks}.tsx?`、`packages/ui/src/shell/{useMenu,PagePicker}.ts?`、`packages/words/src/markdown.ts`；以 #337 合并后的样子为准。设计 [notes.md](notes.md) 4.4 第 1 条，[notes-links-chats.md](notes-links-chats.md) 第 6 节，[style.md](style.md) §8。
 > 标记：**【事实】** 读代码或跑脚本核实过；**【建议】** 本文的提案；**【已定】** 第 9 节。没有标记的段落是【建议】。
@@ -251,6 +251,7 @@ export interface ModuleOp<P extends TSchema = TSchema> {
 
 - `index.ts`：拆成工具（给模型的说明和答话）、op 和 query、后台任务三个文件。
 - `domain.ts`：拆成索引和搜索、历史和撤回、待办三个文件。写文件的部分已经在 `writes.ts` 里。
+  - 拆的时候：索引是 `page-index.ts`（连同按页名找页、从索引里读页），搜索单独成 `search.ts`（它也搜材料的表），历史和撤回是 `history.ts`，待办是 `tasks.ts`；`domain.ts` 只留打开哪个库和改页。
 - `Notes.tsx`：整理那一行拆成自己的组件，替掉十几个分支的嵌套三元式。打开、移动、跟随（`openMoved`、`followed`）收成一个 hook。
 - `NoteEditor.tsx`：保存、斜杠菜单、几个选择器各拆成自己的 hook 或组件。props 按这几块分组传进来。
 

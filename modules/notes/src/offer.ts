@@ -18,7 +18,7 @@
 import { createHash } from "node:crypto";
 import { actingTurn, conversationWords, newId, proposeChange, refusedSteps, Type, withdrawProposals, type ProposalStep, type Static, type World } from "@zirma/module-kit";
 import { addressKey, chatAddress, chatLine, chatOf, chatOfLine, webAddress } from "@zirma/protocol";
-import { pageIn, pageResolver, type PageResolver } from "./domain.ts";
+import { pageIn, pageResolver, type PageResolver } from "./page-index.ts";
 import { inZirma, type Library } from "./library.ts";
 import { blockPrint, linkPage, pageRef, parsePage, readBlocks } from "./markdown/index.ts";
 import { refsOf } from "./refs.ts";

@@ -21,10 +21,10 @@
  *
  * Rewriting a whole page (重新整理) is not done here: it is the page's own tidying (tidy.ts), which holds the new
  * version for the user's yes. */
-import type { World } from "@zirma/module-kit";
-import { ASSISTANT_ACTOR, actingTurn } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, actingTurn, type World } from "@zirma/module-kit";
 import { pageWrites } from "./writes.ts";
-import { indexOne, recordEdit } from "./domain.ts";
+import { indexOne } from "./page-index.ts";
+import { recordEdit } from "./history.ts";
 import { inZirma, type Library } from "./library.ts";
 import { blockPrint, parsePage, plainBlock, type SourceBlock } from "./markdown/index.ts";
 import { marksOf, type WrittenFrom } from "./marks.ts";

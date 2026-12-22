@@ -10,10 +10,11 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { ASSISTANT_ACTOR, acceptLanguage, actingRun, newId, orElse, actingTurn, assistantNameOf, getSettings, defineModule, defineOp, defineQuery, defineTool, isRunUnfinished, saidHere, savedLocale, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
-import {
-  applyEdit, appliedEntries, applyProposedEdits, createPage, CREATED_MIGRATIONS, deletedPages, discardPage, flipHistory, INDEX_MIGRATIONS, libraryRow, listHistory, listPages, MATERIALS_MIGRATIONS, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, pageDetail, pageIn, pruneHistory, searchPages,
-  setIcon, setLibrary, setLibraryError, setTaskChecked, syncLibrary, taskChanges, trashPage, tryIndexFiles,
-} from "./domain.ts";
+import { applyEdit, applyProposedEdits, createPage, discardPage, libraryRow, MIGRATIONS, movePage, ORDER_MIGRATIONS, orderPages, setIcon, setLibrary, setLibraryError, trashPage } from "./domain.ts";
+import { CREATED_MIGRATIONS, INDEX_MIGRATIONS, listPages, MATERIALS_MIGRATIONS, pageDetail, pageIn, syncLibrary, tryIndexFiles } from "./page-index.ts";
+import { searchPages } from "./search.ts";
+import { appliedEntries, deletedPages, flipHistory, listHistory, pruneHistory } from "./history.ts";
+import { setTaskChecked, taskChanges } from "./tasks.ts";
 import { Library, LibraryError } from "./library.ts";
 import { PAGE_ICONS, PAGE_ORDERS, type NotesSnapshot } from "./types.ts";
 import { diffNotes } from "./snapshot-patch.ts";
@@ -42,7 +43,10 @@ import { REFS_MIGRATIONS, usedIn } from "./refs.ts";
 import { LEVEL_ORDER_MIGRATIONS, levelOrders, setLevelOrder } from "./level-orders.ts";
 
 export * from "./types.ts";
-export { createPage, indexLibrary, indexOne, listHistory, listPages, recordEdit, savePage, taskChanges, type SaveAnswer, type UndoAnswer } from "./domain.ts";
+export { createPage, savePage, type SaveAnswer } from "./domain.ts";
+export { indexLibrary, indexOne, listPages } from "./page-index.ts";
+export { listHistory, recordEdit, type UndoAnswer } from "./history.ts";
+export { taskChanges } from "./tasks.ts";
 export type { NotesPages, Writer } from "./pages-api.ts";
 export { Library, LibraryError, safeName, ZIRMA_DIR } from "./library.ts";
 export { aboutId, openSuggestions, rememberSaid } from "./layer.ts";

@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import type { ModuleServices } from "@zirma/module-kit";
 import { createNotesModule } from "../src/index.ts";
-import { movePage, pageDetail, savePage, trashPage } from "../src/domain.ts";
+import { movePage, savePage, trashPage } from "../src/domain.ts";
+import { pageDetail } from "../src/page-index.ts";
 import { parsePage } from "../src/markdown/index.ts";
 import { refsOf, usedIn } from "../src/refs.ts";
 

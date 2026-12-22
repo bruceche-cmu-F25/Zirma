@@ -1,6 +1,6 @@
 /** How a page is named in a page or by the model (docs/design/notes-seams.md §3.1): a link `[[path#heading|alias]]`,
  * an embed `![[path]]`, or the path itself, with or without `.md` and a `/` in front. Taken apart here once; which
- * page a name then names is the index's to say (domain.ts `pageIn`, `resolveTarget`). Web addresses and
+ * page a name then names is the index's to say (page-index.ts `pageIn`, `resolveTarget`). Web addresses and
  * conversations are not page names (protocol `addressKey`). */
 import { splitWikiLink } from "./wikilink.ts";
 
