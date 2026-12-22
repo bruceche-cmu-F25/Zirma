@@ -11,6 +11,12 @@ import type { EngineFailure } from "@zirma/core";
 /** What Pi says when no model can be used: none signed in, or no key for the one chosen. */
 export const NO_MODEL = /no api key (?:found|for)|no models? (?:are |is )?available|no model selected|model not available/i;
 
+/** What Pi says when the provider will not renew a subscription's sign-in (it ended, or was revoked): only signing in
+ * again helps. Pi puts "OAuth refresh failed for <provider>" before each provider's own words. A refresh that failed for
+ * another reason (offline, a 5xx) says none of these, and the next turn may well go through. The status is matched with
+ * what stands before it, because some of these errors carry a stack, with line numbers. */
+export const SIGN_IN_EXPIRED = /^OAuth refresh failed for\b.*(?:invalid_grant|unauthorized|no longer valid|session expired|(?:status[ =]|HTTP |\(|: )40[01]\b)/is;
+
 /** What a provider says when this account may not have the faster writing a conversation asked for (its speed
  * `fast`): Anthropic answers 429 "Usage credits are required for fast mode." Waiting does not help; standard speed
  * does, so it is told apart from a rate limit. */
@@ -34,6 +40,7 @@ export function failureCode(error: unknown): EngineFailure | undefined {
   if (error.name === "AbortError" || error.name === "TimeoutError") return "timeout";
   // Nothing to think with yet (no key, no sign-in): the user is told to connect a model, not that it broke.
   if (NO_MODEL.test(error.message)) return "engine_unavailable";
+  if (SIGN_IN_EXPIRED.test(error.message)) return "sign_in_expired";
   if (FAST_UNAVAILABLE.test(error.message)) return "fast_unavailable";
   if (RATE_LIMITED.test(error.message)) return "rate_limited";
   return undefined;

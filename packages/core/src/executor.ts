@@ -178,7 +178,7 @@ export interface TurnUsage {
 }
 /** Why an engine's turn failed, when the engine can tell: the code the run records as its error and the interface
  * explains (words `err.<code>`). Any other failure is recorded as `engine_failed`. */
-export const ENGINE_FAILURES = ["engine_unavailable", "engine_crashed", "rate_limited", "fast_unavailable", "timeout"] as const;
+export const ENGINE_FAILURES = ["engine_unavailable", "sign_in_expired", "engine_crashed", "rate_limited", "fast_unavailable", "timeout"] as const;
 export type EngineFailure = (typeof ENGINE_FAILURES)[number];
 export const isEngineFailure = (value: unknown): value is EngineFailure => ENGINE_FAILURES.includes(value as EngineFailure);
 

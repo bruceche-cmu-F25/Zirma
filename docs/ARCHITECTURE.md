@@ -308,7 +308,7 @@ interface EnginePort {
 //   before(call)          引擎自带的工具调用前报上来，由核心决定放行、发问还是拒绝
 //   after(step, result)   调用完报结果
 // 失败时抛 EngineError(code, message)，code 是运行记下的原因
-// （engine_unavailable、engine_crashed、rate_limited、fast_unavailable、timeout）；别的错误都记成 engine_failed。
+// （engine_unavailable、sign_in_expired、engine_crashed、rate_limited、fast_unavailable、timeout）；别的错误都记成 engine_failed。
 ```
 
 - **交给引擎的内容**：目标、对话的线索键、能力档、记忆上下文；会话里还没有的早期对话，只在第一次给一份。

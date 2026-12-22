@@ -172,7 +172,7 @@ before() ──► 判断 ──► 直接做 ───────────�
 ### 3.3 引擎的失败带一个码
 
 ```ts
-export type EngineFailure = "engine_unavailable" | "engine_crashed" | "rate_limited" | "fast_unavailable" | "timeout";
+export type EngineFailure = "engine_unavailable" | "sign_in_expired" | "engine_crashed" | "rate_limited" | "fast_unavailable" | "timeout";
 
 /** 引擎失败时抛出它，`code` 就是这次运行记下的失败原因。 */
 export class EngineError extends Error {
@@ -182,7 +182,7 @@ export class EngineError extends Error {
 ```
 
 - 放在核心、和 `EnginePort` 一起。码直接用运行记下的原因（界面已经按这些码说话，`words` 里的 `err.engine_unavailable` 等），不另做一张对照表。
-- Pi 子进程照旧认出没有模型、限流、快速模式不可用（`turn-failure.ts`），只是交回码而不是类名；`pool.ts` 收到后 `new EngineError(code, message)`；`EngineCrashedError` 改成 `new EngineError("engine_crashed", …)`。
+- Pi 子进程照旧认出没有模型、登录失效、限流、快速模式不可用（`turn-failure.ts`），只是交回码而不是类名；`pool.ts` 收到后 `new EngineError(code, message)`；`EngineCrashedError` 改成 `new EngineError("engine_crashed", …)`。
 - `errorCode` 只剩三种：租约丢了、`EngineError` 带的码、其余的 `engine_failed`。
 
 ### 3.4 不变的

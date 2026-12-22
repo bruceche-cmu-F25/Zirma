@@ -13,8 +13,8 @@ import { RUN_WORK_SQL } from "./events.ts";
 export const RETRY_AFTER_MS: readonly number[] = [2 * 60_000, 10 * 60_000, 30 * 60_000];
 /** This many firings in a row that did not go through are told once, as one notice; later ones are not told. */
 export const FAILED_STREAK = 3;
-/** Errors another try cannot fix: there is no model to run with, so the user has to connect one. */
-const NOT_WORTH_RETRYING = new Set(["engine_unavailable", "unknown_profile"]);
+/** Errors another try cannot fix: there is no model to run with, or its sign-in ended, so the user has to sign in. */
+const NOT_WORTH_RETRYING = new Set(["engine_unavailable", "sign_in_expired", "unknown_profile"]);
 
 /** The request id of a scheduled firing: the automation and its slot, and for a try again, which one. */
 export function slotRequestId(automationId: string, slot: number, attempt = 0): string {
