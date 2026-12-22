@@ -375,7 +375,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const begin = pick?.offer && attachments.items.length > 0 ? pick.offer.begin : null;
   const chips = begin ?? suggestions;
   // With the page's door open its three sayings are offered whatever was said before: they are what the door is for.
-  const offer = !outside && !draft.trim() && !working && !sending && chips.length > 0 && (!!begin || !!door || !slim || runs.length === 0);
+  const offer = !outside && !working && !sending && chips.length > 0 && (!!begin || !!door || !slim || runs.length === 0);
   /** The page's sayings go into the input, to be changed or sent, as they do over the bar (one-line.md 7.4); the ways to
    * start something put in are sent as they are. */
   const fill = (text: string) => {
@@ -429,7 +429,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
         </div>
       )}
       {offer && (
-        <div className="suggestions" role="group" aria-label={t("chips.label")}>
+        // Words being typed put them out of sight, not out of the column: what is over them would sink into their row.
+        <div className="suggestions" data-unseen={!!draft.trim() || undefined} role="group" aria-label={t("chips.label")}>
           {chips.map((text) => <button type="button" key={text} className="suggestion" onMouseDown={(event) => event.preventDefault()} onClick={() => (begin ? send(text) : fill(text))}>{text}</button>)}
         </div>
       )}
