@@ -3,7 +3,6 @@
  * (errors.md §4.1), and `then` gets the op's result when it worked, `failed` nothing when it did not (to put back
  * what the control cleared as it sent). The promise `run` returns never fails. */
 import { useClient } from "../client.tsx";
-import { opResult } from "../failure.ts";
 import type { OpName } from "../modules.ts";
 import { useAction } from "./useAction.ts";
 
@@ -17,7 +16,7 @@ export function useRun<Op extends OpName>(onError: (problem: unknown) => void): 
   const { busy, act } = useAction(onError);
   const run = async (op: Op, input: unknown, then?: (result: unknown) => void, failed?: () => void) => {
     // The op is awaited apart from `then?.(…)`: an optional call skips its arguments when `then` is missing.
-    if (!(await act(async () => { const result = opResult(await api.op(op, input)); then?.(result); }))) failed?.();
+    if (!(await act(async () => { const { result } = await api.op(op, input); then?.(result); }))) failed?.();
   };
   return { busy, run };
 }

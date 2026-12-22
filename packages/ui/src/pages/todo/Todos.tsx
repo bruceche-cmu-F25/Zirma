@@ -15,7 +15,6 @@ import { todoChange } from "../../shell/say.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import "./todos.css";
 import "./todos-phone.css";
-import { opResult } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useNow } from "../../shell/useNow.ts";
 import { stored, store } from "../../stored.ts";
@@ -68,9 +67,9 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
       send: async (words) => {
         const change = todoChange(words, today, todo);
         if (!change) { await line.ask(t("say.goal.todo", { title: todo.title, text: words }), { id: `todo:${todo.id}`, title: todo.title.slice(0, 200) }); return; }
-        opResult("done" in change
-          ? await api.op("todo.complete", { id: todo.id })
-          : await api.op("todo.update", { id: todo.id, patch: { ...change.patch, startDate: "" } }));
+        await ("done" in change
+          ? api.op("todo.complete", { id: todo.id })
+          : api.op("todo.update", { id: todo.id, patch: { ...change.patch, startDate: "" } }));
       },
     });
   };

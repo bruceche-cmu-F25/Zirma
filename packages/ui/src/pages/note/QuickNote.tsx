@@ -3,7 +3,6 @@
  * way to it. Put away unsaved, its words are there when the card is opened again. */
 import { useState, type FormEvent, type RefObject } from "react";
 import { useClient } from "../../client.tsx";
-import { opResult } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
@@ -23,7 +22,7 @@ export function QuickNote({ draft, onOpen, onClose }: { draft: RefObject<string>
     event?.preventDefault();
     if (!page || busy) return;
     void act(async () => {
-      const { id } = opResult(await api.op("note.create", { parent: null, ...page })) as { id: string };
+      const { id } = (await api.op("note.create", { parent: null, ...page })).result as { id: string };
       draft.current = "";
       onClose();
       tell.say({ text: t("quick.note.done", { title: id }), look: () => onOpen(id) });

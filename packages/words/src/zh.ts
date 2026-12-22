@@ -480,6 +480,7 @@ export const zh = {
   "inbox.out.stale": "这些东西在提议之后改过了，所以没有执行。",
   "inbox.out.expired": "这个提议已经过期，没有执行。",
   "inbox.out.failed": "未能执行这条提议。",
+  "inbox.out.failedWhy": "未能执行这条提议：{why}。",
   "inbox.from": "来自对话「{title}」",
   "inbox.steps": "接受后会做这 {n} 件事",
   "inbox.stepsStale": "提议的事（已经过期）",

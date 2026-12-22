@@ -4,7 +4,12 @@ import type { Proposal, ProposalResponse } from "@zirma/protocol";
 import { t } from "@zirma/words/dict";
 
 export type ExecutedProposal = Proposal & { state: "executed" };
-export class ProposalNotExecuted extends Error {}
+/** A yes that ran nothing, in words. `code`: why a module refused one of its steps (protocol `REFUSAL_CODES`), for
+ * failure.ts to say. */
+export class ProposalNotExecuted extends Error {
+  readonly code: string | undefined;
+  constructor(message: string, code?: string) { super(message); this.code = code; }
+}
 
 export function requireExecution(response: ProposalResponse): ProposalResponse & { proposal: ExecutedProposal } {
   const { proposal } = response;
@@ -12,7 +17,7 @@ export function requireExecution(response: ProposalResponse): ProposalResponse &
     case "executed": return { ...response, proposal: { ...proposal, state: "executed" } };
     case "stale": throw new ProposalNotExecuted(t("inbox.out.stale"));
     case "expired": throw new ProposalNotExecuted(t("inbox.out.expired"));
-    case "failed": throw new ProposalNotExecuted(t("inbox.out.failed"));
+    case "failed": throw new ProposalNotExecuted(t("inbox.out.failed"), proposal.outcome?.code);
     case "open":
     case "declined":
     case "superseded": throw new ProposalNotExecuted(t("fail.failed"));

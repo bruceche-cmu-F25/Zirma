@@ -16,17 +16,6 @@ export function failureKind(error: unknown): FailureKind {
   return error.status >= 400 && error.status < 500 ? "refused" : "broken";
 }
 
-/** An op that answered no instead of throwing (`{ error, code }`), as the refusal it is, so it is said like any other:
- * by its code, never in the home node's words. */
-export const refusal = (answer: { error?: string; code?: string }): ApiError => new ApiError(400, answer.error ?? "", answer.code);
-
-/** An op's result when it worked; the refusal it answered with instead (`{ error, code }`) is thrown, as above. */
-export function opResult(response: { result: unknown }): unknown {
-  const answer = response.result as { error?: unknown; code?: unknown } | null;
-  if (answer && typeof answer.error === "string") throw refusal({ error: answer.error, code: typeof answer.code === "string" ? answer.code : undefined });
-  return response.result;
-}
-
 /** A failure already put in our own words (a calendar's "that event is gone", how a proposal turned out): it is said
  * as it is. Anything else thrown is said by its kind and code, below. */
 export class Explained extends Error {}
@@ -60,13 +49,20 @@ export function refusedCode(error: unknown): string {
   throw error;
 }
 
+/** A yes a module refused a step of, with the reason it gave. */
+function proposalWhy(error: ProposalNotExecuted): string | undefined {
+  const why = whyOf(error.code);
+  return why ? t("inbox.out.failedWhy", { why: t(why) }) : undefined;
+}
+
 /** Refusals that may go the other way a moment later, so trying again makes sense. */
 const PASSING = new Set(["busy", "conflict"]);
 
 /** What a failure is said as, and whether trying again could help. The home node's own words are never the line
  * (they are English, and may name a path): they are `detail`, for a tooltip. */
 export function failureText(error: unknown): { kind: FailureKind; text: string; detail?: string; retryable: boolean } {
-  if (error instanceof Explained || error instanceof ProposalNotExecuted) return { kind: "refused", text: error.message, retryable: false };
+  if (error instanceof ProposalNotExecuted) return { kind: "refused", text: proposalWhy(error) ?? error.message, retryable: false };
+  if (error instanceof Explained) return { kind: "refused", text: error.message, retryable: false };
   const kind = failureKind(error);
   const detail = error instanceof Error && error.message ? error.message : undefined;
   if (kind === "offline") return { kind, text: t("fail.offline"), retryable: false };
@@ -82,7 +78,8 @@ export function failureText(error: unknown): { kind: FailureKind; text: string; 
 /** Only the why, for a sentence that already says what did not work ("Couldn't archive “Lunch”. {why}"): not
  * connected, the refusal's reason, or that something went wrong. */
 export function failureWhy(error: unknown): string {
-  if (error instanceof Explained || error instanceof ProposalNotExecuted) return error.message;
+  if (error instanceof ProposalNotExecuted) return proposalWhy(error) ?? error.message;
+  if (error instanceof Explained) return error.message;
   if (failureKind(error) === "offline") return t("fail.offline");
   const why = error instanceof ApiError ? whyOf(error.code) : undefined;
   return why ? t(why) : t("fail.unknown");

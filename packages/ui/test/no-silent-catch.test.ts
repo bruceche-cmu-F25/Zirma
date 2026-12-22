@@ -16,7 +16,8 @@ const SILENT = /\.catch\(\s*\(\)\s*=>\s*(\{\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\
 /** A caught failure's own words read out for showing (§4.3, §5): they are the home node's English, and may name a
  * path. Comparing them (`=== "denied"`) is fine. */
 const RAW_MESSAGE = /\b(?:reason|error)(?: as Error\))?\.message\b(?!\s*[!=]==)/g;
-/** An op's `{ error }` answer put on screen as it came (`setError(result.error)`): said through refusal(answer). */
+/** An answer's `error` put on screen as it came (`setError(result.error)`). A module never answers one (it throws
+ * `Refused`, refusals.md 3.1); what still carries one (a run's outcome) is said by its code. */
 const RAW_ANSWER = /\b(?:set[A-Z]\w*|onError)\(\s*\w+\??\.error\s*\)/g;
 /** Where a failure's own words are read on purpose: failure.ts keeps them as the tooltip, and the crash page shows
  * what broke in the interface itself (PR #103). */
@@ -46,7 +47,7 @@ test("no failure is shown in the home node's own words, except as the tooltip fa
     const count = (text.match(RAW_MESSAGE)?.length ?? 0) + (text.match(RAW_ANSWER)?.length ?? 0);
     if (count) found.push(`${name} (${count})`);
   }
-  assert.deepEqual(found, [], "A failure is shown as it came. Hand the failure itself to useProblem() / said() (shell/Problem.tsx), tell.failed, or failureWhy for a sentence; an op's { error } answer goes through refusal(answer).");
+  assert.deepEqual(found, [], "A failure is shown as it came. Hand the failure itself to useProblem() / said() (shell/Problem.tsx), tell.failed, or failureWhy for a sentence.");
 });
 
 test("a failure's kind: not reached, said no, or anything else", () => {

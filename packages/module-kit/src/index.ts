@@ -376,23 +376,47 @@ export async function deliverQueued(world: World, module: ZirmaModule, services:
   return tried.size;
 }
 
+/** A refusal is thrown (`Refused`, docs/design/refusals.md 3.1), never answered: whoever reads an answer (a device,
+ * a proposal, a test) takes it as done. Typed as one of these, an op's or query's answer does not compile
+ * (`defineOp`, `defineQuery`); one that gets past the types fails where it is answered, as the module's mistake. */
+type RefusalShape = { ok: false } | { error: unknown };
+type NotRefusal<R> = [Extract<R, RefusalShape>] extends [never] ? unknown : { "throw Refused instead of answering a refusal": Extract<R, RefusalShape> };
+
+/** A module answered a refusal instead of throwing one: its own mistake, so a fault (the server's 500), not a no. */
+export class RefusalAnswered extends Error {
+  override readonly name = "RefusalAnswered";
+  constructor(what: string) { super(`${what} answered a refusal; it throws Refused instead (docs/design/refusals.md 3.1)`); }
+}
+
+/** An answer of an op, a query or a route, let through only as something done (above). */
+export function answered<T>(what: string, answer: T): T {
+  const shape = answer as { ok?: unknown; error?: unknown } | null;
+  if (shape && typeof shape === "object" && (shape.ok === false || typeof shape.error === "string")) throw new RefusalAnswered(what);
+  return answer;
+}
+
 /** A read a device makes on demand (POST /api/queries/<name>): `<module>.<noun>`, synchronous, changes nothing. */
 export interface ModuleQuery<P extends TSchema = TSchema> {
   name: string;
   input: P;
   run(world: World, input: Static<P>): unknown;
 }
-export const defineQuery = <P extends TSchema>(query: ModuleQuery<P>): ModuleQuery => query as unknown as ModuleQuery;
+export const defineQuery = <P extends TSchema, R>(query: Omit<ModuleQuery<P>, "run"> & { run(world: World, input: Static<P>): R & NotRefusal<R> }): ModuleQuery =>
+  query as unknown as ModuleQuery;
 
 /** Answers a device's query; the input is checked like an op's. */
 export function runQuery(modules: readonly ZirmaModule[], world: World, name: string, input: unknown): unknown {
   const query = modules.flatMap((module) => module.queries ?? []).find((candidate) => candidate.name === name);
   if (!query) throw new UnknownOpError(name);
-  return query.run(world, checked(query.input, input ?? {}, `input for ${query.name}`));
+  return answered(query.name, query.run(world, checked(query.input, input ?? {}, `input for ${query.name}`)));
 }
 
-/** Keeps each op's and tool's parameter types while building a module. */
-export const defineOp = <P extends TSchema>(op: ModuleOp<P>): ModuleOp => op as unknown as ModuleOp;
+/** Keeps each op's and tool's parameter types while building a module. An op's answer that could be a refusal does
+ * not compile (`answered`). */
+export const defineOp = <P extends TSchema, R, G>(op: Omit<ModuleOp<P>, "run" | "together"> & {
+  run(world: World, input: Static<P>): R & NotRefusal<R>;
+  together?: { key(input: Static<P>): string; run(world: World, inputs: Static<P>[]): G & NotRefusal<G> };
+}): ModuleOp => op as unknown as ModuleOp;
 export const defineTool = <P extends TSchema>(tool: ModuleTool<P>): ModuleTool => tool as unknown as ModuleTool;
 
 export function defineModule(module: ZirmaModule): ZirmaModule {
@@ -528,7 +552,7 @@ export function opInput<P extends TSchema>(op: Pick<ModuleOp<P>, "name" | "input
 export function runOp(world: World, op: ModuleOp, request: { requestId: string; input: unknown; actor?: Actor }): { result: unknown; replayed: boolean } {
   const input = opInput(op, request.input);
   return withCoreContext({ actor: request.actor ?? "user" }, () =>
-    runCommand(world, { requestId: request.requestId, command: op.name, input }, () => op.run(world, input)));
+    runCommand(world, { requestId: request.requestId, command: op.name, input }, () => answered(op.name, op.run(world, input))));
 }
 
 /** A device's command to a module, by the operation's name. */
@@ -665,8 +689,8 @@ export const acceptingProposal = (): string | undefined => coreContext()?.propos
 
 /** Runs one proposal step as the device operation it is, with the same input checks as a click. On a yes, the first
  * step checks the whole selection first, and steps that go in together (`ModuleOp.together`) run as one when the
- * first of them comes up. Throws on failure (including an operation that answers with `{ error }`), so the
- * proposal's steps roll back together. */
+ * first of them comes up. Throws on failure (a refusal is thrown, `Refused`), so the proposal's steps roll back
+ * together. */
 export function applyStep(world: World, modules: readonly ZirmaModule[], step: ProposalStep): unknown {
   const op = modules.flatMap((module) => module.ops).find((candidate) => candidate.name === step.op);
   if (!op) throw new UnknownOpError(step.op);
@@ -682,8 +706,7 @@ export function applyStep(world: World, modules: readonly ZirmaModule[], step: P
   } else {
     result = op.run(world, checked(op.input, step.input, `input for ${op.name}`));
   }
-  if (result && typeof result === "object" && typeof (result as { error?: unknown }).error === "string") throw new Error((result as { error: string }).error);
-  return result;
+  return answered(op.name, result);
 }
 
 /** Shared by interactive sessions. Asking a question requires no access to personal modules. */

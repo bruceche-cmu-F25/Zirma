@@ -481,6 +481,7 @@ export const en: Record<keyof typeof zh, string> = {
   "inbox.out.stale": "Things changed. Nothing was run.",
   "inbox.out.expired": "This proposal had expired; nothing was run.",
   "inbox.out.failed": "Could not apply this proposal.",
+  "inbox.out.failedWhy": "Could not apply this proposal: {why}.",
   "inbox.from": "From the conversation “{title}”",
   "inbox.steps": "Accepting does {n|this|these {n} things}",
   "inbox.stepsStale": "What was proposed (out of date)",
