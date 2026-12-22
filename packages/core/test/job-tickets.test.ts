@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import {
-  claimNextRun, closeTicket, CORE_MIGRATIONS, doneTicket, finishRun, getTicket, interruptOrphanedRuns, latestTicket, listEvents, openTicket, openWorld,
+  carryTicket, claimNextRun, closeTicket, CORE_MIGRATIONS, doneTicket, finishRun, getTicket, interruptOrphanedRuns, latestTicket, listEvents, openTicket, openWorld,
   requestCancel, resumeRun, retryAt, RETRY_MS, RETRY_SLOW_MS, submitRun, tidyWorld, ticketOf, withCoreContext, type World,
 } from "../src/index.ts";
 
@@ -179,4 +179,24 @@ test("upkeep lets go of tickets long settled, keeps the newest of each job and t
   assert.equal(getTicket(w, putAway.ticket.id), null, "let go by the module");
   assert.equal(getTicket(w, onlyOfItsJob.ticket.id)?.ended, "failed", "the newest of its job: the job has run");
   assert.deepEqual([getTicket(w, open.ticket.id)?.state, getTicket(w, open.ticket.id)?.ended], ["ended", "gone"]);
+});
+
+test("a job kept before tickets is carried onto one as the module had it, or, still going there, as its run stands now", () => {
+  const { w, finish } = setup();
+  const queued = submitRun(w, { requestId: "going", goal: "Save", profile: "notes-connect" }).run.id;
+  const stopped = submitRun(w, { requestId: "stopped", goal: "Save", profile: "notes-connect" }).run.id;
+  finish(queued, "completed");
+  const going = submitRun(w, { requestId: "still", goal: "Save", profile: "notes-connect" }).run.id;
+  const carried = (was: "open" | "done" | "failed" | "closed", run: string | null) => {
+    const ticket = getTicket(w, w.tx((db) => carryTicket(db, { module: "notes", job: "connect", subject: `${was}:${run}`, run, was, at: "2026-12-01T00:00:00.000Z" })))!;
+    return [ticket.state, ticket.ended, ticket.settledAt === null];
+  };
+  assert.deepEqual(carried("open", going), ["open", null, true], "its run still going");
+  assert.deepEqual(carried("open", queued), ["ended", "no_result", false], "its run stopped while no one was told");
+  assert.deepEqual(carried("open", "no-such-run"), ["ended", "gone", false]);
+  assert.deepEqual(carried("open", null), ["ended", "gone", false], "never started");
+  assert.deepEqual(carried("done", queued), ["done", null, false]);
+  assert.deepEqual(carried("failed", null), ["ended", "failed", false]);
+  assert.deepEqual(carried("closed", stopped), ["closed", null, false]);
+  assert.equal(listEvents(w).events.filter((event) => event.kind === "job.ended").length, 0, "nobody is told: the module writes its rows in the same step");
 });

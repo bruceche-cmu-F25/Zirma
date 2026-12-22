@@ -81,7 +81,7 @@ interface ModuleHost {
 - 主节点统一负责（`packages/server/src/module-host.ts`）：定时、按任务自己的能力档（`<模块>-<任务>`）起 run、对话标题和归档、出错写日志。
 - `note-compile.ts` 的判断（安静 5 分钟、每天一次、被叫到）进了笔记模块的 `jobs.compile.due`；`link-file.ts` 的进了链接模块的 `jobs.file.due`。server 里这两个文件删了。
 - `notes.ts` 里的文件监听进了笔记模块的 `start`。
-- 每一趟 run 起的时候，主节点在同一个事务里给它开一张差事单（[job-runs.md](job-runs.md)）。run 怎么停的，单子就怎么结；run 里的工具要写东西，先问 `ticketOf`；到点自己跑的任务没做成以后什么时候再试，问 `retryAt`。
+- 每一趟 run 起的时候，主节点在同一个事务里给它开一张差事单（[job-runs.md](job-runs.md)）。run 怎么停的，单子就怎么结；run 里的工具要写东西，先问 `ticketOf`；到点自己跑的任务没做成以后什么时候再试，问 `retryAt`。模块的表要记一张单子，用 `TICKET_KEY` 引用它（单子清掉，这一行跟着删），不写核心的表名；从前自己记的账，在迁移里用 `carryTicket` 接过来。
 - 保存页面的专用地址还在 `server/src/notes.ts`，等第 5 节的路由表做了再挪成模块声明的 `routes`。
 
 和 v0.1 不一样的两处，以及为什么：

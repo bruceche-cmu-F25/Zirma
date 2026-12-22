@@ -64,6 +64,30 @@ const told = (db: DatabaseSync, ticket: JobTicket, now: number) => appendEvent(d
   payload: { module: ticket.module, job: ticket.job, subject: ticket.subject, run: ticket.run, ended: ticket.ended },
 });
 
+/** How a module's table refers to the ticket a row is kept for, in its migration: the row goes when the ticket does
+ * (`pruneTickets`). With it a module names no core table (module-host.md §9). */
+export const TICKET_KEY = "REFERENCES core_job_tickets(id) ON DELETE CASCADE";
+
+/** A job a module kept before tickets, carried over by the module's migration (job-runs.md §7), in its transaction: a
+ * ticket for it, settled as the module had it; or, one the module had as still going, as its run stands now: still
+ * going, open; stopped while no one was told (a restart), ended as the run did; never started, or no longer there,
+ * gone. Nobody is told (`job.ended`): the module's own rows are being written in the same step. Returns its id. */
+export function carryTicket(db: DatabaseSync, job: {
+  module: string; job: string; subject: string | null; run: string | null; was: "open" | "done" | "failed" | "closed"; at: string;
+}): string {
+  const now = job.run ? (db.prepare("SELECT state FROM core_runs WHERE id = ?").get(job.run)?.state as RunState | undefined) : undefined;
+  const stopped = now ? (ENDING as Partial<Record<RunState, TicketEnding>>)[now] : undefined;
+  const [state, ended]: [TicketState, TicketEnding | null] = job.was === "done" || job.was === "closed" ? [job.was, null]
+    : job.was === "failed" ? ["ended", "failed"]
+    : now && !stopped ? ["open", null]
+    : ["ended", stopped ?? "gone"];
+  const id = newId();
+  // A job whose run never started names none: no run has the id ''.
+  db.prepare("INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, ended, at, settled_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, job.module, job.job, job.subject, job.run ?? "", state, ended, job.at, state === "open" ? null : job.at);
+  return id;
+}
+
 /** The ticket for a run of a job, opened in the transaction that queues the run. An open ticket of the same job for
  * the same thing is closed: the newer run takes its place. A start asked again (the same run) gets the ticket it has. */
 export function openTicket(world: World, input: { module: string; job: string; subject: string | null; run: string; now?: number }): JobTicket {

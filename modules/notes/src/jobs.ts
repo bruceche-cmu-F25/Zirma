@@ -12,7 +12,7 @@ import { compileInstructions, compilePassRun } from "./compile.ts";
 import { pruneTidy, tidyInstructions } from "./tidy.ts";
 import { readMaterials } from "./material.ts";
 import { nextBatchRun } from "./batch.ts";
-import { connectInstructions, settleConnects } from "./connect.ts";
+import { connectInstructions } from "./connect.ts";
 import { watchLibrary } from "./watch.ts";
 import type { NotesContext } from "./context.ts";
 import type { NotesTools } from "./tools.ts";
@@ -60,7 +60,6 @@ export function notesJobs(context: NotesContext, tools: Pick<NotesTools, "compil
       const pump = AsyncResource.bind(() => {
         soon = undefined;
         try {
-          settleConnects(host.world);
           const { library, id } = ready(host.world);
           const run = nextBatchRun(host.world, library, id, userLocale(host.world));
           if (run) host.startJob("tidy", run);

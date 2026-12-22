@@ -317,7 +317,7 @@ source: https://example.com/paper   （网页才有）
 - **代码挡住范围**（笔记模块的工具，`scope.ts`）：`note_search`、`note_read`（页和文件）先看这一问的 run 有没有范围（`actingRun()` → `core_runs.context`）；有，就只搜范围里的页和它们的文件、只读它们；范围外的页说「不在这次的范围里」。用户在对话里说「到范围外找」，模型用 `note_search` 加 `outside: true`，这一条要那一问的原话里有允许（和 Z4 一样靠说明，但回答里分开标「范围外」）。【没核实】要不要把「到范围外」也做成代码挡的（比如要你点一下），做的时候看真模型怎么用。
 - **很大的范围**：不预先把页塞给模型，模型按需搜、读。范围里的页很多、很长时（比如 200 页），第一问先给一份「范围的目录」（每页名字加第一行），不加概要。【建议】先这样；不够再加每页的概要缓存（S4 那种一页一页读的做法，存在主节点，页没变就不重算）。
 - **存成一页**（新 job `connect`，档案 `note-connect`，`connect.ts`）：
-  - `POST /api/notes/connect/save { conversation, scope, title, parent, ask? }`：建许可（`note_connect` 表：对话、范围、页名、放哪、要什么、run、状态、写成的页），起一个 run。
+  - `POST /api/notes/connect/save { conversation, scope, title, parent, ask? }`：起一个 run，运行起来时记下这次存页（`note_connect` 表：对话、范围、页名、放哪、要什么、写成的页）。许可就是这次运行的差事单，存到哪一步也从单子读（[job-runs.md](job-runs.md)，J2）。
   - 这个 run 的工具：范围内的 `note_read` / `note_search` / `note_material_read`；`note_conversation_read`（只读这一段对话，许可上写着的那段；问和答的字，不带工具调用）；`note_connect_write({ title?, text })` 写新页。
   - 写之前代码查出处：每一行（标题、空行除外）以 `[[范围里的页]]`、`[[范围里的文件#…]]` 或 `（对话）` 结尾；不对就退回，同上。`（对话）` 在写进文件时换成一个指向这段对话的链接（Zirma 里点得开；Obsidian 里是普通链接）。
   - 新页走 `createPage`（你那一层，`actor: alfred`，历史一条，能撤回）。

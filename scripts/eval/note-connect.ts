@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { getRun, submitRun, updateSettings, withCoreContext, type World } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
-import { askConnect, connectStarted, connectStates, createNotesModule, connectFailed } from "@zirma/module-notes";
+import { askConnect, connectStarted, connectStates, createNotesModule } from "@zirma/module-notes";
 import { openHome } from "@zirma/server";
 import { startJob } from "../../packages/server/src/module-host.ts";
 import { readPdfPages } from "../../packages/server/src/pdf.ts";
@@ -110,7 +110,7 @@ async function once(root: string, options: { model?: string; thinking?: string }
     const started = Date.now();
     const asked = askConnect(world, { conversation: conversationId!, pages: SCOPE, title: "机器学习 · 体系", parent: "机器学习" }, "zh");
     if (!asked.ok) throw new Error(`the save was refused: ${asked.reason}`);
-    const runId = startJob(home, module.id, "connect", { requestId: `note-connect:${asked.id}`, goal: asked.goal, title: "存成一页", started: (id) => connectStarted(world, asked.id, id), failed: () => connectFailed(world, asked.id) });
+    const runId = startJob(home, module.id, "connect", { requestId: `note-connect:${asked.id}`, goal: asked.goal, title: "存成一页", subject: asked.id, started: (_run, ticket) => connectStarted(world, asked, ticket) });
     const done = await settle(world, home.kick, runId);
     const state = connectStates(world).find((one) => one.id === asked.id);
     const { library } = module.library(world);
