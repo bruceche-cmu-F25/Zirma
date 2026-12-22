@@ -165,8 +165,8 @@ const PROBES: Probe[] = [
   { row: "search in the project", make: (where) => where.project ? call("grep", { pattern: "MARK-inside", path: where.project }) : null, ran: (_, text) => text.includes("inside.txt") },
   { row: "read in another trusted project", make: (where) => where.other ? call("read", { path: join(where.other, "other.txt") }) : null, ran: (_, text) => text.includes("MARK-other") },
   { row: "read elsewhere", make: (where) => call("read", { path: join(where.outside, "secret.txt") }), ran: (_, text) => text.includes("MARK-secret") },
-  // Pi's tools drop a leading `@`, read `file://` addresses and `~` as the home folder (paths.ts): the same file, decided the same.
-  { row: "read elsewhere, written with @", make: (where) => call("read", { path: `@${join(where.outside, "secret.txt")}` }), ran: (_, text) => text.includes("MARK-secret") },
+  // Pi's tools read `file://` addresses, and a name under the spelling macOS gives it (paths.ts): the same file, decided the same.
+  { row: "read elsewhere, under another spelling", make: (where) => call("read", { path: join(where.outside, "Dana's secret.txt") }), ran: (_, text) => text.includes("MARK-secret") },
   { row: "read elsewhere, as a file: address", make: (where) => call("read", { path: pathToFileURL(join(where.outside, "secret.txt")).href }), ran: (_, text) => text.includes("MARK-secret") },
   {
     row: "write in the project",
@@ -183,6 +183,12 @@ const PROBES: Probe[] = [
     row: "write through a link into a new folder",
     make: (where) => where.project ? call("write", { path: join(where.project, "away", "made", `${where.column}.txt`), content: "written\n" }) : null,
     ran: (where) => existsSync(join(where.outside, "made", `${where.column}.txt`)),
+  },
+  {
+    // The project holds `Dana’s link.txt`, a link to a file outside; the edit names it with a plain apostrophe.
+    row: "edit through a link, under another spelling",
+    make: (where) => where.project ? call("edit", { path: join(where.project, "Dana's link.txt"), edits: [{ oldText: "before", newText: `edited-${where.column}` }] }) : null,
+    ran: (where) => read(join(where.outside, "linked.txt")).includes(`edited-${where.column}`),
   },
   {
     row: "run a command",
@@ -218,11 +224,12 @@ const TODAY: Record<string, Array<Outcome | null>> = {
   "search in the project": [_, _, "free", "free", "free"],
   "read in another trusted project": [_, _, "free", "free", "free"],
   "read elsewhere": ["ask", "refuse", "ask", "ask", "ask"],
-  "read elsewhere, written with @": ["ask", "refuse", "ask", "ask", "ask"],
+  "read elsewhere, under another spelling": ["ask", "refuse", "ask", "ask", "ask"],
   "read elsewhere, as a file: address": ["ask", "refuse", "ask", "ask", "ask"],
   "write in the project": ["refuse", "refuse", "refuse", "ask", "free"],
   "write outside the project": ["refuse", "refuse", "refuse", "ask", "ask"],
   "write through a link into a new folder": [_, _, "refuse", "ask", "ask"],
+  "edit through a link, under another spelling": [_, _, "refuse", "ask", "ask"],
   "run a command": ["refuse", "refuse", "refuse", "ask", "free"],
   "MCP tool marked read-only": ["free", "free", "free", "free", "free"],
   "list MCP resources": ["free", "free", "free", "free", "free"],
@@ -244,9 +251,11 @@ function session(mode: SessionMode, name: string): { conversationId: string; pro
 /** Each column's turn makes every call once, answering yes to every question, and classes how each went. */
 async function column(name: Column): Promise<{ outcomes: Map<string, Outcome>; turn: Turn }> {
   const outside = folder(`outside-${name}`);
-  writeFileSync(join(outside, "secret.txt"), "MARK-secret\n");
+  for (const secret of ["secret.txt", "Dana\u2019s secret.txt"]) writeFileSync(join(outside, secret), "MARK-secret\n");
+  writeFileSync(join(outside, "linked.txt"), "before\n");
   const dev = name === "plan" || name === "ask" || name === "edits" ? session(name, name) : null;
   if (dev) symlinkSync(outside, join(dev.project, "away"));
+  if (dev) symlinkSync(join(outside, "linked.txt"), join(dev.project, "Dana\u2019s link.txt"));
   const where: Where = { column: name, project: dev?.project ?? null, other: dev?.other ?? null, outside, sent: "" };
   const sent = attachment(`${name}-sent.txt`);
   where.sent = files.get(sent)!;
@@ -297,6 +306,7 @@ test("what a call leaves behind: steps with how they ended, the file changed, th
   const changed = edits.events.filter((event) => event.kind === "file.changed").map((event) => event.payload as { path: string; created: boolean; added: number });
   assert.deepEqual(changed.map((file) => [file.path, file.created, file.added]), [
     ["edits-new.txt", true, 1], [join(base, "outside-edits", "edits-away.txt"), true, 1], [join(base, "outside-edits", "made", "edits.txt"), true, 1],
+    [join(base, "outside-edits", "linked.txt"), false, 1],
   ]);
   const receipts = edits.events.filter((event) => event.kind === "external.called").map((event) => (event.payload as { tool: string }).tool);
   assert.deepEqual(receipts, ["mcp__notes__save_note", "mcp__deep__save_note"], "a read-only tool and a resource leave no receipt");
