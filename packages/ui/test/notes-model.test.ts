@@ -4,7 +4,7 @@ import type { Proposal } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, PageDetail } from "@zirma/module-notes/types";
 import { setLocale } from "@zirma/words/dict";
 import {
-  besideOf, dayOf, dropPlan, historyLine, linkTarget, pageAbove, pagesAbove, pagesNamed, pathOf, proposalOf, proposedEdits, proposedPages, undoWhy,
+  besideOf, dayOf, dropPlan, historyLine, linkTarget, pageAbove, pagesAbove, pagesNamed, pathOf, proposalOf, proposedEdits, proposedPages, putWhy, undoWhy,
 } from "../src/pages/note/notesModel.ts";
 
 const page = (id: string, extra: Partial<NotePage> = {}): NotePage => ({
@@ -78,7 +78,10 @@ test("a history step in a line, and why a step back did not work", () => {
   assert.equal(historyLine(entry({ kind: "rename", extra: { from: "a/Old", to: "a/New" } })), historyLine(entry({ kind: "rename", extra: { from: "Old", to: "New" } })), "by the names, not the paths");
   assert.equal(historyLine(entry({ actor: "alfred", summary: "Added the week's reading" })), "Added the week's reading", "Zirma says why in its own words");
   assert.notEqual(historyLine(entry({ actor: "you", summary: "anything" })), "anything", "the user's edit is said by its kind");
-  assert.equal(undoWhy("gone"), "notes.undo.gone");
+  assert.equal(undoWhy("missing"), "notes.undo.gone");
+  assert.equal(undoWhy("exists"), "notes.undo.exists");
+  assert.equal(putWhy("conflict"), "notes.put.own");
+  assert.equal(putWhy("exists"), "notes.put.repeated");
   assert.equal(undoWhy(undefined), "notes.undo.changed");
   assert.equal(undoWhy("something new"), "notes.undo.changed");
 });

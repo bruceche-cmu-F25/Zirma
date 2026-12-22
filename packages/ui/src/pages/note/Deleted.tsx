@@ -2,7 +2,9 @@
  * put back from here where it was, with the pages under it. A card over the blurred page (item cards are pop-ups). */
 import { useEffect, useState } from "react";
 import type { DeletedPage } from "@zirma/module-notes/types";
+import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
+import { failureKind } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
@@ -11,7 +13,7 @@ import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { ago } from "../../shell/talkTime.ts";
 
 /** Why a page could not be put back, as the page's history says it. */
-const WHY = { changed: "notes.undo.changed", gone: "notes.deleted.gone", exists: "notes.deleted.exists", not_undoable: "notes.deleted.gone" } as const;
+const WHY: Partial<Record<string, "notes.undo.changed" | "notes.deleted.gone" | "notes.deleted.exists">> = { changed: "notes.undo.changed", missing: "notes.deleted.gone", exists: "notes.deleted.exists", state: "notes.deleted.gone" };
 
 /** `onOpen`: a page put back is opened from its row. */
 export function DeletedCard({ onClose, onOpen }: { onClose(): void; onOpen(page: string): void }) {
@@ -36,11 +38,12 @@ export function DeletedCard({ onClose, onOpen }: { onClose(): void; onOpen(page:
     setBusy(one.entry);
     setProblem(null);
     try {
-      const answer = ((await api.op("note.undo", { entry: one.entry, ...(one.redo ? { redo: true } : {}) })).result ?? {}) as { ok?: boolean; reason?: keyof typeof WHY };
-      if (answer.ok === false) { setProblem(t(WHY[answer.reason ?? "changed"] ?? "notes.undo.changed", { title: one.title })); return; }
+      await api.op("note.undo", { entry: one.entry, ...(one.redo ? { redo: true } : {}) });
       setRestored((was) => new Set([...was, one.entry]));
     } catch (error) {
-      setProblem(error);
+      // Refused: said in this list's words, by why (the page changed there since, is gone, or its name is taken).
+      const refused = error instanceof ApiError && failureKind(error) === "refused";
+      setProblem(refused ? t(WHY[error.code ?? "changed"] ?? "notes.undo.changed", { title: one.title }) : error);
     } finally {
       setBusy(null);
     }

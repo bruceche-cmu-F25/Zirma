@@ -5,10 +5,11 @@
  */
 import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
-import { defineRoute, localDate, logFailure, recordDomainEvent, Refused, Type, userLocale, type JobRun, type ModuleRoute, type RefusalCode, type World } from "@zirma/module-kit";
+import { defineRoute, localDate, logFailure, recordDomainEvent, Refused, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
 import { createPage, savePage } from "./domain.ts";
 import { jotOnPage } from "./jot.ts";
-import { LibraryError, type Library, type LibraryErrorCode } from "./library.ts";
+import type { Library } from "./library.ts";
+import { refusing } from "./context.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { NoteCard, TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
@@ -34,17 +35,6 @@ export interface NotesRoutesOptions {
   /** What a web address in a page is shown with (cards.ts `lookUpCard`): kept, or read now when the web is on. Null
    * for what is not a web address. */
   card(world: World, url: string, webOn: boolean): Promise<NoteCard | null>;
-}
-
-/** The library's refusals, as the reasons every module shares. */
-const LIBRARY_REFUSAL: Record<LibraryErrorCode, RefusalCode> = { not_found: "missing", exists: "exists", bad_name: "invalid", outside: "invalid", not_empty: "state" };
-
-/** What the library refuses is the request's fault: said by its reason, in its own words. */
-function refusing<T>(work: () => T): T {
-  try { return work(); } catch (error) {
-    if (error instanceof LibraryError) throw new Refused(LIBRARY_REFUSAL[error.code], error.message);
-    throw error;
-  }
 }
 
 /** Devices learn of a change through an event (they read the state again when one comes). Autosave writes every

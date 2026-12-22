@@ -203,7 +203,7 @@ test("another app writing in the very moment an undo or a ticked to-do is saved:
   /** `act`, whose save of the page meets another app writing `words` in the instant of its swap. */
   const meetAnother = <T>(words: string, act: () => T) => atSwap(() => writeFileSync(join(root, "页.md"), words), act);
   const [edit] = listHistory(world, "页");
-  assert.deepEqual(meetAnother(theirs, () => flipHistory(world, library, edit.id)), { ok: false, reason: "changed" });
+  assert.throws(() => meetAnother(theirs, () => flipHistory(world, library, edit.id)), { name: "Refused", code: "changed" });
   assert.equal(library.read("页")!.text, theirs, "their words are back in place, not set aside");
   assert.equal(listHistory(world, "页")[0].undone, false, "the change is not marked taken back");
 
@@ -330,7 +330,7 @@ test("the order pages are dragged into is kept, follows a rename, and resets whe
   op("note.move", { id: "丙", parent: "乙" });
   assert.deepEqual(order(null), ["甲", "乙"]);
   assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "乙/丙")!.rank, null, "moved under another: after the pages there");
-  assert.ok(op("note.order", { parent: ZIRMA_DIR, ids: [] }).error, "Zirma's pages are not reordered");
+  assert.throws(() => op("note.order", { parent: ZIRMA_DIR, ids: [] }), { name: "Refused" }, "Zirma's pages are not reordered");
   op("note.delete", { id: "甲" });
   op("note.create", { title: "甲" });
   const rank = (id: string) => (module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === id)?.rank;
@@ -358,7 +358,7 @@ test("a change is taken back while its lines are as it left them, and put back a
   // Once its lines change again, it cannot be taken back.
   writeFileSync(join(library.root, "页.md"), "第一行\n第二行又改了\n第三行\n第四行\n");
   index();
-  assert.deepEqual(flipHistory(world, library, entry.id), { ok: false, reason: "changed" });
+  assert.throws(() => flipHistory(world, library, entry.id), { name: "Refused", code: "changed" });
 });
 
 test("undoing a rename, a delete and a new page", () => {
@@ -628,7 +628,7 @@ test("Zirma's proposed edit goes in only while its words are still there, once",
   index();
   assert.ok((op("note.edit", { id: "V60", find: "92 度", replace: "94 度" }) as { ok?: boolean }).ok);
   assert.equal(readFileSync(join(library.root, "V60.md"), "utf8"), "水温 94 度，焖蒸 30 秒。\n");
-  assert.match(String((op("note.edit", { id: "V60", find: "92 度", replace: "90 度" }) as { error?: string }).error), /changed/);
+  assert.throws(() => op("note.edit", { id: "V60", find: "92 度", replace: "90 度" }), { name: "Refused", code: "changed", message: /changed/ });
 });
 
 test("a proposed edit said yes to is a history entry of its own, found by its mark, so it can be taken back by itself", () => {
@@ -697,19 +697,19 @@ test("a page made and left as it was made is not kept; anything done to it keeps
   const written = op("note.create", { title: "写了字" }).id as string;
   const { library, id: libraryId } = createNotesModule({ defaultRoot: root }).library(world);
   savePage(world, library, libraryId, { library: libraryId, id: written, base: library.read(written)!.fp, text: `${library.read(written)!.text}正文\n` });
-  assert.deepEqual(op("note.discard", { id: written }), { ok: false, reason: "changed" });
+  assert.throws(() => op("note.discard", { id: written }), { name: "Refused", code: "changed" });
   // A page under it: kept.
   const parent = op("note.create", { title: "上级" }).id as string;
   op("note.create", { parent, title: "下级" });
-  assert.deepEqual(op("note.discard", { id: parent }), { ok: false, reason: "changed" });
+  assert.throws(() => op("note.discard", { id: parent }), { name: "Refused", code: "changed" });
   // Renamed: kept.
   const named = op("note.create", { title: "无标题" }).id as string;
   const renamed = op("note.move", { id: named, title: "起了名" }).id as string;
-  assert.deepEqual(op("note.discard", { id: renamed }), { ok: false, reason: "changed" });
+  assert.throws(() => op("note.discard", { id: renamed }), { name: "Refused", code: "changed" });
   // Not one of the library's own pages to throw away: a page that was there before.
   writeFileSync(join(root, "原来就有.md"), "x\n");
   indexLibrary(world, library);
-  assert.deepEqual(op("note.discard", { id: "原来就有" }), { ok: false, reason: "changed" });
+  assert.throws(() => op("note.discard", { id: "原来就有" }), { name: "Refused", code: "changed" });
   assert.ok(existsSync(join(root, "原来就有.md")));
 });
 

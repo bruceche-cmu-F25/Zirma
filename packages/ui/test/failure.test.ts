@@ -6,7 +6,7 @@ import { test } from "node:test";
 // api.ts names this window when it is first read; a test has none (as in client.test.ts).
 (globalThis as { window?: unknown }).window ??= {};
 const { ApiError } = await import("../src/api.ts");
-const { Explained, failureText, failureWhy, opResult } = await import("../src/failure.ts");
+const { Explained, failureText, failureWhy, opResult, refusedCode } = await import("../src/failure.ts");
 const { setLocale } = await import("@zirma/words/dict");
 
 test("not reached: said as not connected, in the interface's language, with nothing to try", () => {
@@ -78,4 +78,12 @@ test("an op's answer: its result when it worked, the refusal it answered with th
   assert.equal(opResult({ result: null }), null);
   assert.throws(() => opResult({ result: { error: "Changed elsewhere", code: "conflict" } }), (error: unknown) =>
     error instanceof ApiError && error.status === 400 && error.code === "conflict" && failureText(error).retryable);
+});
+
+test("a page that says a refusal in its own words gets its code; anything else goes on to be said as it is", () => {
+  assert.equal(refusedCode(new ApiError(409, "The page changed there since", "changed")), "changed");
+  assert.equal(refusedCode(new ApiError(404, "gone")), "", "a refusal with no code is still one");
+  for (const other of [new ApiError(0, "not reached"), new ApiError(500, "broke"), new TypeError("ours")]) {
+    assert.throws(() => refusedCode(other), (thrown) => thrown === other);
+  }
 });

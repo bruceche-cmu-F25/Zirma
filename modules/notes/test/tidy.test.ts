@@ -191,7 +191,7 @@ test("taking back is refused once the user has changed what was written", () => 
   const { run } = press("周三的会");
   tidy(run, { text: TIDIED });
   write("周三的会", "全部重写了\n");
-  assert.deepEqual(op("note.tidy_undo", { id: states()[0].id }), { ok: false, reason: "changed" });
+  assert.throws(() => op("note.tidy_undo", { id: states()[0].id }), { name: "Refused", code: "changed" });
   assert.equal(file("周三的会"), "全部重写了\n");
 });
 

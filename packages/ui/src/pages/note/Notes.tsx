@@ -45,7 +45,7 @@ import type { PageLine } from "../../shell/about.ts";
 import type { PutReply } from "../../shell/putIn.ts";
 import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { failureKind, opResult, quietly, refusal } from "../../failure.ts";
+import { failureKind, opResult, quietly, refusedCode } from "../../failure.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { isEditable } from "../../editable.ts";
 import { useOpAnswer } from "../../shell/useOpAnswer.ts";
@@ -70,7 +70,8 @@ import { usePageMoves } from "./usePageMoves.ts";
 /** A run that is still going. */
 
 /** What a notes op answers with, when it answers: what was made or moved, whether a step back worked and why not. */
-type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null; added?: number };
+/** What a notes op answers when it is done (a refusal is thrown: refusals.md §3.3). */
+type OpAnswer = { id?: string; entry?: string | null; added?: number; stale?: true };
 
 const RECENT_BATCH = 80;
 /** At most this many files dropped on Recent become pages at once (a folder of hundreds is not meant to be). */
@@ -194,6 +195,13 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const tell = useTell();
   const op = useOpAnswer<NoteOp, OpAnswer>();
   const act = useAct();
+  /** A move or rename refused because another page has the name is said as that; any other failure goes on, for
+   * `act` to say. */
+  const nameTaken = (error: unknown): null => {
+    if (!(error instanceof ApiError && error.code === "exists")) throw error;
+    tell.say({ text: t("notes.renameExists") });
+    return null;
+  };
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
   const root = scope?.root ?? null;
   const asSheet = part?.role === "sheet" ? part : null, deskSide = part?.role === "side" ? part : null;
@@ -304,8 +312,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const { news: keptNews, dismiss: dismissKept } = useKeptNews(snapshot, at);
   const undoKept = act(async (kept: { page: string; entry: string }) => {
     dismissKept();
-    const answer = await op("note.undo", { entry: kept.entry });
-    if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
+    const why = await op("note.undo", { entry: kept.entry }).then(() => null, refusedCode);
+    if (why !== null) tell.say({ text: t(undoWhy(why)) });
     else if (at === kept.page) await quietly(reload(kept.page), "refresh");
   });
 
@@ -415,8 +423,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   useWrittenFromNotes(runs, receipts, (written) => setPutFor({ page: written.page, entry: written.entry, drafted: written.drafted }));
   const undoPut = act(async (put: { page: string; entry: string }) => {
     if (!await saved()) return;
-    const back = await op("note.undo", { entry: put.entry });
-    if (back.ok === false) tell.say({ text: t(undoWhy(back.reason)) });
+    const why = await op("note.undo", { entry: put.entry }).then(() => null, refusedCode);
+    if (why !== null) tell.say({ text: t(undoWhy(why)) });
     setPutFor(null);
     await quietly(reload(put.page), "refresh");
     history.refresh();
@@ -427,8 +435,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     try {
       if (!await saved()) return false;
       const after = editor.current?.cursorBlock() ?? null;
-      const answer = await op("note.put", { id, text: reply.text, after, near: reply.question, from: { conversation: reply.conversation, run: reply.run } });
-      if (answer.ok === false) { tell.say({ text: t(putWhy(answer.reason)) }); return false; }
+      const answer = await op("note.put", { id, text: reply.text, after, near: reply.question, from: { conversation: reply.conversation, run: reply.run } })
+        .catch((error: unknown) => ({ refused: refusedCode(error) }));
+      if ("refused" in answer) { tell.say({ text: t(putWhy(answer.refused)) }); return false; }
       if (!answer.entry) { tell.say({ text: t("notes.put.same") }); return false; }
       await quietly(reload(id), "refresh");
       history.refresh();
@@ -479,7 +488,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     // Inside a thing's folder, a page made "at the top" is made in the folder.
     const parent = under ?? root;
     const made = await op("note.create", { parent, title: name ?? t("notes.untitled") });
-    if (!made.id) { tell.failed(refusal(made)); return; }
+    if (!made.id) return;
     if (text === undefined) madeHere.current.add(made.id);
     else {
       const found = await api.query<PageDetail>("note.page", { id: made.id });
@@ -530,7 +539,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       try {
         const video = link.video && !!videoOf(link.url);
         const page = await op("note.create", { parent: null, title: link.title, body: `${video ? `![](${link.url})` : link.url}\n` });
-        if (!page.id) { failure ??= refusal(page); continue; }
+        if (!page.id) continue;
         made.push(page.id);
         if (!video) { const id = page.id; setToKeep((was) => ({ ...was, [id]: { ref: link.url, name: link.site || link.title } })); }
       } catch (error) { failure ??= error; }
@@ -552,7 +561,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
 
   const pasteNew = act(async (text: string) => {
     const made = await op("note.create", { parent: null, title: t("notes.untitled") });
-    if (!made.id) { tell.failed(refusal(made)); return; }
+    if (!made.id) return;
     touched.current.add(made.id);
     pending.current = { page: made.id, text };
     openNew(made.id);
@@ -657,18 +666,22 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   });
 
   const showOriginal = async (entry: string) => {
-    let found: { text?: string; error?: string };
-    try { found = await api.query<{ text?: string; error?: string }>("note.original", { entry }); } catch (error) { tell.failed(error, { retry: () => void showOriginal(entry) }); return; }
-    if (found.text !== undefined) setSheet({ path: t("notes.tidy.original"), text: found.text });
-    else tell.say({ text: t("notes.tidy.noOriginal") });
+    let found: { text: string };
+    try { found = await api.query<{ text: string }>("note.original", { entry }); } catch (error) {
+      // Refused: the page as it was is no longer kept.
+      if (error instanceof ApiError && failureKind(error) === "refused") tell.say({ text: t("notes.tidy.noOriginal") });
+      else tell.failed(error, { retry: () => void showOriginal(entry) });
+      return;
+    }
+    setSheet({ path: t("notes.tidy.original"), text: found.text });
   };
 
   /** Takes a tidying back, or puts in one that was held: the page may have another name afterwards. */
   const settleTidy = act(async (name: "note.tidy_undo" | "note.tidy_apply", state: TidyState) => {
     if (!detail) return;
     if (!await saved()) return;
-    const answer = await op(name, { id: state.id });
-    if (answer.ok === false || !answer.id) { tell.say({ text: t(undoWhy(answer.reason)) }); return; }
+    const answer = await op(name, { id: state.id }).catch((error: unknown) => ({ refused: refusedCode(error) }));
+    if ("refused" in answer || !answer.id) { tell.say({ text: t(undoWhy("refused" in answer ? answer.refused : undefined)) }); return; }
     // Taken back, the page is what was pasted again, and can be tidied again.
     const was = tidying.pasted(detail.id);
     if (name === "note.tidy_undo" && was) offer(answer.id, was);
@@ -684,8 +697,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     const id = detail.id;
     const entries = await api.query<HistoryEntry[]>("note.history", { id });
     const entry = entries.find((one) => one.kind === "create" && one.actor === ASSISTANT_ACTOR && !one.undone);
-    const answer = entry ? await op("note.undo", { entry: entry.id }) : { ok: false, reason: "changed" };
-    if (answer.ok === false) { tell.say({ text: t(undoWhy(answer.reason)) }); return; }
+    const why = entry ? await op("note.undo", { entry: entry.id }).then(() => null, refusedCode) : "changed";
+    if (why !== null) { tell.say({ text: t(undoWhy(why)) }); return; }
     setMadeFor(null);
     go("note.list");
     tell.say({ text: t(pastedWords.giveBack() ? "notes.tidy.unmadeBack" : "notes.tidy.unmade") });
@@ -697,8 +710,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!next || next === detail.title) { setTitle(detail.title); return; }
     if (!await saved()) { setTitle(detail.title); return; }
     // A rename that did not get through leaves the title as it is.
-    const moved = await op("note.move", { id: detail.id, title: next }).catch((error: unknown) => { setTitle(detail.title); throw error; });
-    if (!moved.id) { setTitle(detail.title); (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+    const moved = await op("note.move", { id: detail.id, title: next }).catch((error: unknown) => { setTitle(detail.title); throw error; })
+      .catch(nameTaken);
+    if (!moved?.id) return;
     // A file name cannot hold some characters: say so when the title had any, instead of changing it quietly.
     const became = moved.id.split("/").pop()!;
     if (became !== next) { setTitle(became); tell.say({ text: t("notes.titleCleaned", { title: became }) }); }
@@ -718,8 +732,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     setMenu(null);
     if (!await saved()) return;
     const id = detail.id, name = detail.title;
-    const done = await op("note.delete", { id });
-    if (done.error) { tell.failed(refusal(done)); return; }
+    await op("note.delete", { id });
     go("note.list");
     tell.say({
       text: t("notes.deleted", { title: name }),
@@ -735,14 +748,14 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const flip = act(async (entry: HistoryEntry) => {
     if (!detail) return;
     if (!await saved()) return;
-    const answer = await op("note.undo", { entry: entry.id, redo: entry.undone });
-    if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
-    if (entry.kind === "rename" && answer.ok) {
+    const why = await op("note.undo", { entry: entry.id, redo: entry.undone }).then(() => null, refusedCode);
+    if (why !== null) tell.say({ text: t(undoWhy(why)) });
+    if (entry.kind === "rename" && why === null) {
       const to = (entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id;
       openMoved(detail.id, to);
       return;
     }
-    if (entry.kind === "create" && answer.ok && !entry.undone) { go("note.list"); return; }
+    if (entry.kind === "create" && why === null && !entry.undone) { go("note.list"); return; }
     await quietly(reload(detail.id), "refresh");
     history.refresh();
   });
@@ -752,8 +765,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!detail) return;
     setMenu(null);
     if (!await saved()) return;
-    const moved = await op("note.move", { id: detail.id, parent });
-    if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+    const moved = await op("note.move", { id: detail.id, parent }).catch(nameTaken);
+    if (!moved?.id) return;
     tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
     if (parent) setOpen((was) => new Set(was).add(parent));
     openMoved(detail.id, moved.id);
@@ -766,16 +779,16 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     setMenu(null);
     if (!await saved()) return;
     const from = detail.id;
-    const moved = await op("note.move", { id: from, parent: to.folder });
-    if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+    const moved = await op("note.move", { id: from, parent: to.folder }).catch(nameTaken);
+    if (!moved?.id) return;
     const now = moved.id;
     tell.say({
       text: t("notes.thing.put", { name: to.name }),
       undo: act(async () => {
         const entries = await api.query<HistoryEntry[]>("note.history", { id: now });
         const entry = entries.find((one) => one.kind === "rename" && !one.undone);
-        const back = entry ? await op("note.undo", { entry: entry.id }) : { ok: false, reason: "changed" };
-        if (back.ok === false) { tell.say({ text: t(undoWhy(back.reason)) }); return; }
+        const why = entry ? await op("note.undo", { entry: entry.id }).then(() => null, refusedCode) : "changed";
+        if (why !== null) { tell.say({ text: t(undoWhy(why)) }); return; }
         go("note.list", from);
       }),
     });
@@ -892,10 +905,11 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       if (detail) await quietly(reload(detail.id), "refresh");
       return;
     }
-    const answer = await op("note.suggestion", { id: suggestion.id, accept });
-    if (answer.ok === false) tell.say({ text: t("notes.sug.stale") });
+    const answer = await op("note.suggestion", { id: suggestion.id, accept }).catch((error: unknown) => ({ refused: refusedCode(error) }));
+    // Refused (gone, or the page changed), or no longer fitting the page and put away: said the same.
+    if ("refused" in answer || answer.stale) tell.say({ text: t("notes.sug.stale") });
     else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); }) } : {}) });
-    if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) {
+    if (!("refused" in answer) && !answer.stale && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) {
       if (detail) openMoved(detail.id, answer.id);
       else openNew(answer.id);
       return;
@@ -905,8 +919,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
 
   const rejectLine = act(async (index: number, words: string) => {
     if (!detail) return;
-    const answer = await op("note.reject", { id: detail.id, index, words });
-    if (answer.ok === false) tell.say({ text: t("notes.undo.changed") });
+    const answer = await op("note.reject", { id: detail.id, index, words }).catch((error: unknown) => ({ refused: refusedCode(error) }));
+    if ("refused" in answer) tell.say({ text: t("notes.undo.changed") });
     else tell.say({ text: t("notes.kept.removed"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); await quietly(reload(detail.id), "refresh"); }) } : {}) });
     await quietly(reload(detail.id), "refresh");
   });
@@ -915,7 +929,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!detail) return;
     setMenu(null);
     const answer = await op("note.adopt", { id: detail.id });
-    if (!answer.id) { tell.failed(refusal(answer)); return; }
+    if (!answer.id) return;
     tell.say({ text: t("notes.kept.adopted", { title: detail.title }), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); openNew(detail.id); }) } : {}) });
     openNew(answer.id);
   });
@@ -923,7 +937,6 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const giveBack = act(async () => {
     if (!detail) return;
     const answer = await op("note.return", { id: detail.id });
-    if (answer.ok === false) { tell.failed(refusal(answer)); return; }
     tell.say({ text: t("notes.kept.returned") });
     if (answer.id) await quietly(reload(detail.id), "refresh"); else go("note.list");
   });
@@ -947,8 +960,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       if (opened && !await saved()) return;
       // On a desk the page may be open in a sheet: its words are saved first, and the sheet follows it.
       await deskSide?.sheets.flush();
-      const moved = await op("note.move", { id, parent: plan.parent });
-      if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+      const moved = await op("note.move", { id, parent: plan.parent }).catch(nameTaken);
+      if (!moved?.id) return;
       now = moved.id;
       followed(id, now);
       tell.say({ text: plan.parent ? t("notes.moved", { to: plan.parent.split("/").pop()! }) : t("notes.movedTop") });
@@ -959,8 +972,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     // Put before or after another: the user's own order for the pages there, so the tree shows them in that order.
     ordersHere.set(plan.parent, "place");
     setPlaced({ parent: plan.parent, ids });
-    const answer = await op("note.order", { parent: plan.parent, ids });
-    if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
+    await op("note.order", { parent: plan.parent, ids }).catch((error: unknown) => { setPlaced(null); throw error; });
   });
   const drag: TreeDrag = {
     held, over,
@@ -1020,8 +1032,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       onGo={() => void act(op)("note.batch_go", { id: state.id })}
       onUndo={() => void act(async () => {
         const answer = await op("note.batch_undo", { id: state.id }) as UndoBatchAnswer;
-        if (answer.ok) tell.say({ text: t("notes.batch.undone", { n: answer.pages }) });
-        else if ("conflicts" in answer) tell.say({ text: t("notes.batch.undoPartial", { n: answer.conflicts.length }) });
+        tell.say({ text: answer.conflicts.length ? t("notes.batch.undoPartial", { n: answer.conflicts.length }) : t("notes.batch.undone", { n: answer.pages }) });
       })()}
       onClose={() => void act(op)("note.batch_close", { id: state.id })}
       onRetry={(index) => void act(op)("note.batch_retry", { id: state.id, index })}
@@ -1207,8 +1218,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
                   pages: linkable, savedLinks, chats, onFindRelated: findRelated,
                   onSubpage: async () => {
                     const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
-                    if (!made) return null;
-                    if (!made.id) { tell.failed(refusal(made)); return null; }
+                    if (!made?.id) return null;
                     setOpen((was) => new Set(was).add(detail.id));
                     return made.id;
                   },

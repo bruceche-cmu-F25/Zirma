@@ -14,7 +14,7 @@ import { FILE_KINDS, findMaterial, pagesUsing, READ_MAX_CHARS, readMaterial, sea
 import { connectWrite, conversationRead, scopedPage, scopeFor } from "./connect.ts";
 import { type PutAnswer, putIntoPage } from "./put.ts";
 import { OFFER_MAX, type OfferAnswer, offerToPage } from "./offer.ts";
-import { type NotesContext, refused } from "./context.ts";
+import { asRefused, type NotesContext } from "./context.ts";
 
 const SAY = {
   zh: { none: "没有找到。", notFound: (id: string) => `没有「${id}」这一页。`, offered: "Zirma 找来的" },
@@ -320,7 +320,7 @@ export function notesTools(context: NotesContext): NotesTools {
             const text = params.source && /^https?:\/\/\S+$/i.test(params.source.trim()) ? setProperty(words, "source", params.source.trim()) : words;
             const { id } = createPage(world, library, { title: params.title, text, actor: ASSISTANT_ACTOR });
             return `Added the page [[${id}]].`;
-          } catch (error) { return refused(error).error; }
+          } catch (error) { throw asRefused(error); }
         },
       }),
       defineTool({
