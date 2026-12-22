@@ -24,6 +24,12 @@ export function savedLinks(links: ReturnType<typeof snapshotOf<"link">>): readon
   return list;
 }
 
+/** The page an address names, if it is one of the notes: the item may end in `#<a to-do on the page>`. */
+function pageAt(snapshot: ReturnType<typeof snapshotOf<"note">>, item: string | null | undefined) {
+  const id = item?.split("#")[0];
+  return id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
+}
+
 export const notePages = [
   modulePage("note", {
     key: "note.list", get title() { return t("page.notes"); }, icon: "write", k: "yellow", group: "modules", bare: true, ask: true, side: true,
@@ -36,12 +42,14 @@ export const notePages = [
       const pages = snapshot?.pages.filter((page) => page.file) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
     },
-    // The item may end in `#<a to-do on the page>`.
     open: (snapshot, item) => {
-      const id = item?.split("#")[0];
-      const page = id ? snapshot?.pages.find((one) => one.id === id && one.file) : undefined;
+      const page = pageAt(snapshot, item);
       return page && { id: page.id, title: page.title };
     },
+    // With a page open, tidying it is what Zirma is for here (one-line.md 7.2); without one, the line finds a page.
+    // Tidying is first among the sayings until the page has a button of its own for it (7.6, D3).
+    hint: (snapshot, _state, item) => pageAt(snapshot, item) ? ["line.notes.job", "line.notes.rest"] : undefined,
+    suggestions: (snapshot, _state, item) => pageAt(snapshot, item) ? ["sug.notes.tidy", "sug.notes.points", "sug.notes.about"] : [],
     render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),

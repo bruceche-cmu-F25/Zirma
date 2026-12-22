@@ -12,7 +12,9 @@ import { parsePage } from "../src/markdown/index.ts";
 import { applyStep, assistantTools, invokeOp, runQuery } from "@zirma/module-kit";
 import { createNotesModule, createPage, indexLibrary, Library, listHistory, listPages, savePage, ZIRMA_DIR, type DeletedPage, type NotesSnapshot, type PageDetail } from "../src/index.ts";
 import { fingerprint } from "../src/library.ts";
-import { flipHistory, pageDetail, searchPages, swapBack, syncLibrary } from "../src/domain.ts";
+import { pageDetail, syncLibrary } from "../src/page-index.ts";
+import { searchPages } from "../src/search.ts";
+import { flipHistory, swapBack } from "../src/history.ts";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-notes-test-"));
@@ -192,7 +194,7 @@ test("5e. another app writing in the very moment of a save: its version stays, a
 
 test("another app writing in the very moment an undo or a ticked to-do is saved: theirs is put back, and nothing is recorded as done", async () => {
   const { write, index, world, library, libraryId, root } = setup();
-  const { setTaskChecked } = await import("../src/domain.ts");
+  const { setTaskChecked } = await import("../src/tasks.ts");
   const { taskRef } = await import("../src/markdown/index.ts");
   write("页", "a\n\n- [ ] task\n");
   index();
@@ -738,7 +740,7 @@ test("a change read from the folder is told to devices (an event); one Zirma mad
 
 test("the watcher's quick read: just the pages it saw change; anything else takes the whole pass", async () => {
   const { write, index, world, library } = setup();
-  const { indexFiles } = await import("../src/domain.ts");
+  const { indexFiles } = await import("../src/page-index.ts");
   write("甲", "一\n");
   write("乙", "一\n");
   index();
@@ -851,7 +853,7 @@ test("switching libraries while an index is building cannot repopulate the old o
 
 test("to-dos both ways: which boxes a save changed, and ticking one box from the todo list", async () => {
   const { write, index, world, library, libraryId } = setup();
-  const { taskChanges, setTaskChecked } = await import("../src/domain.ts");
+  const { taskChanges, setTaskChecked } = await import("../src/tasks.ts");
   const { taskRef } = await import("../src/markdown/index.ts");
   const text = "- [ ] 联系客户\n- [ ] 写周报\n- [ ] 联系客户\n";
   write("周会", text);

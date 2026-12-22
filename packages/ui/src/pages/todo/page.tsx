@@ -32,11 +32,10 @@ export const todoPages = [
       if (today) return t("head.todos.today", { today });
       return open ? t("head.todos.open", { n: open }) : t("head.todos.clear");
     },
-    suggestions: (snapshot) => {
-      const { open, late } = todoCounts(snapshot);
-      if (!open) return [];
-      return late ? ["sug.todos.first", "sug.todos.late", "sug.todos.week"] : ["sug.todos.first", "sug.todos.week"];
-    },
+    hint: () => ["line.todos.job", "line.todos.rest"],
+    // Two to put down as they stand (the page takes them, useSaid.ts), then one for Zirma: the overdue ones, or else
+    // which comes first.
+    suggestions: (snapshot) => ["sug.todo.add", "sug.todos.brunch", todoCounts(snapshot).late ? "sug.todos.late" : "sug.todos.first"],
     render: ({ snapshot, fresh, areas, state, line, go }) => <Todos snapshot={snapshot!} fresh={fresh} areas={areas} automations={state.automations} calendar={snapshotOf(state, "calendar")}
       talk={{ runs: state.runs, proposals: state.proposals ?? [], receipts: state.receipts }} line={line} go={go} />,
   }),

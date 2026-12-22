@@ -14,6 +14,7 @@ import { EditorView, type Decoration } from "prosemirror-view";
 import { blanksBefore, isImageName, newWidget, opensSafely, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
+import { iconMarkup } from "../../shell/icons.tsx";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import type { AskOn, Material } from "./square.ts";
 import { carriesOwnPicture } from "./ownPicture.ts";
@@ -291,7 +292,7 @@ export function NoteEditor(props: NoteEditorProps) {
     blankNow.current = blank;
     latest.current.onBlank?.(blank);
   };
-  const hooks = { list: () => latest.current.zirma?.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.zirma?.onDecide?.(one, accept) };
+  const hooks = { list: () => latest.current.zirma?.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.zirma?.onDecide?.(one, accept), mark: iconMarkup("zirma") };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.links.exists(target),
     ...(latest.current.links.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.links.onSquare?.(at, material) } : {}),
@@ -637,7 +638,7 @@ export function NoteEditor(props: NoteEditorProps) {
       {unplaced.map((one) => (
         <div key={one.id} className="nt-sug-loose">
           <p><del>{one.find}</del> → <ins>{one.replace}</ins></p>
-          <div ref={(node) => { if (node && !node.firstChild) node.append(suggestionCard(one, hooks.decide)); }} />
+          <div ref={(node) => { if (node && !node.firstChild) node.append(suggestionCard(one, hooks)); }} />
         </div>
       ))}
       <div className="nt-editor" ref={host} data-readonly={readOnly || undefined} data-mode={mode} />
