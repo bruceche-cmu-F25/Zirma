@@ -70,7 +70,7 @@ export function Calendar({ snapshot, line, proposals }: { snapshot: CalendarSnap
       <SourceBar module="calendar" mark="google-calendar" sources={sources} notConnected={t("src.notConnected.cal")}>
         {calendarCount > 1 && <CalendarPicker sources={sources} hidden={hidden} onToggle={toggle} />}
       </SourceBar>
-      <CalendarBar period={period} today={today} add={sources.length > 0 ? { disabled: outside || !!draft?.event, onAdd: () => add() } : undefined} />
+      <CalendarBar period={period} today={today} line={line} add={sources.length > 0 ? { disabled: outside || !!draft?.event, onAdd: () => add() } : undefined} />
       {cards.noWrite && <p className="cal-note"><span>{t("cal.noWrite")}</span><a href="#p=core.settings">{t("cal.noWrite.go")}</a></p>}
       {carry.error && <p className="cal-note" role="alert"><span>{carry.error}</span></p>}
       {(removing || draft || picked) && (

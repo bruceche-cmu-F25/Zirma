@@ -21,6 +21,10 @@
  * (「**加一件待办**，或说一句…」), and once it has the cursor, three things that can be said there. Tapping one puts it
  * in the field, to be changed or sent with Enter like anything typed (docs/design/one-line.md 7.4).
  *
+ * A page's door (shell/Door.tsx, one-line.md 7.3), the Zirma-coloured pill in its own row, sends you here: its label
+ * sits before the field, the field says what to tell it, and the sayings are up. The words go the page's way as any
+ * would, and the label goes with them; Esc or Backspace in the empty field, its ×, or the door again takes it back.
+ *
  * The bar is a row of the page, not something floating over it, so nothing on the page is ever under it. Only the
  * card, the suggestions and what was found sit over the page, and only for a while.
  *
@@ -50,7 +54,8 @@ import { AddButton, BroughtChips, PageChips, PagePicker } from "./PagePicker.tsx
 import { useBringLinks, type BroughtLink } from "./bringLinks.ts";
 import { usePagePick, withPageDrop } from "./pagePick.ts";
 import { appendDictation } from "../voice/wav.ts";
-import type { About } from "./about.ts";
+import type { About, Door } from "./about.ts";
+import { DoorLabel } from "./Door.tsx";
 import { newestRun, standing } from "./ask.ts";
 import { defaultPick, findItems, type FindSources } from "./find.ts";
 import { Figure } from "./Figure.tsx";
@@ -189,6 +194,9 @@ export interface AskBarProps {
   page?: string;
   /** The thing the next words are about, picked on the page. */
   about?: About | null;
+  /** The page's door, while its label is here: the words go the page's way as ever, and the label with them. */
+  door?: Door | null;
+  onDoor?(door: null): void;
   /** Turns whose answers the page in view shows itself: no card comes up for them unless they wait or fail. */
   shown?: ReadonlySet<string>;
   onAbout?(about: null): void;
@@ -210,8 +218,10 @@ export interface AskBarProps {
   take?(words: string): Promise<void> | null;
 }
 
-export function AskBar({ state, selected, figure, suggestions, dock, cursor, kept, find, page, about, onAbout, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
+export function AskBar({ state, selected, figure, suggestions, dock, cursor, kept, find, page, about, onAbout, door: doorIn, onDoor, shown, onAsk, onOpen, onProposal, onEvent, onBack, hint, extra, take: takeWords }: AskBarProps) {
   const [draft, setDraft] = useState(() => kept?.current ?? "");
+  /** A thing picked on the page comes before the page's door. */
+  const door = about ? null : doorIn ?? null;
   useEffect(() => { if (kept) kept.current = draft; }, [kept, draft]);
   /** The found thing picked with the arrow keys; null while Enter does its default. */
   const [picked, setPicked] = useState<number | null>(null);
@@ -277,6 +287,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
   const aboutKey = about?.key;
   // Already there (put in again from the page): the field is focused as it was, and its likely words come back.
   useEffect(() => { if (aboutKey) { setError(null); field.current?.focus(); setFocused(true); } }, [aboutKey]);
+  // The door came down: what is new is said here, so the card about the last turn goes down for it.
+  useEffect(() => { if (door) { setError(null); setCard(false); setFocused(true); } }, [door]);
 
   // What it is doing now, from its steps as they happen.
   useEffect(() => onEvent((event) => {
@@ -369,6 +381,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
     const put = typed && takeWords && !about && !files.length && !words && !brought.length ? takeWords(goal) : null;
     if (put) {
       if (text === draft) setDraft("");
+      if (door) onDoor?.(null);
       setPicked(null);
       setError(null);
       setJustPut(true);
@@ -395,7 +408,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
     }
     lower();
     onAsk(goal, files, brought.length ? brought : undefined)
-      .then(() => { if (text === draft) setDraft(""); attachments.clear(); bring?.sent("bar"); pastedWords.sent(words ?? null); setCard(true); })
+      .then(() => { if (text === draft) setDraft(""); if (door) onDoor?.(null); attachments.clear(); bring?.sent("bar"); pastedWords.sent(words ?? null); setCard(true); })
       .catch((reason: Error) => setError(reason))
       .finally(() => setSending(false));
   };
@@ -425,6 +438,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); go(lit); return; }
     // Backing out of an empty field lets go of the thing it was about.
     if (about && !about.sticky && !draft && (event.key === "Escape" || event.key === "Backspace")) { event.preventDefault(); onAbout?.(null); return; }
+    if (door && !draft && (event.key === "Escape" || event.key === "Backspace")) { event.preventDefault(); onDoor?.(null); return; }
     if (event.key !== "Escape") return;
     if (card && where === "over") setCard(false);
     else { setFocused(false); field.current?.blur(); if (dock && !draft) onBack?.(); }
@@ -465,10 +479,10 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
   };
   // The empty field says the page's job in Zirma's colour (drawn over it, as a placeholder cannot be in two colours),
   // unless a thing or a busy turn has something else to say. The placeholder keeps the same words for screen readers.
-  const painted = !about && typeof hint === "object" && where !== "busy" && !draft ? hint : null;
-  const placeholder = about ? about.placeholder : typeof hint === "string" ? hint : where === "busy" ? t("composer.working")
+  const painted = !about && !door && typeof hint === "object" && where !== "busy" && !draft ? hint : null;
+  const placeholder = about ? about.placeholder : door ? door.hint : typeof hint === "string" ? hint : where === "busy" ? t("composer.working")
     : hint ? `${hint.job}${hint.rest}` : t(find.notes && !dock ? "ask.placeholder.notes" : "ask.placeholder");
-  const offer = focused && !draft.trim() && !sending && !justPut && (about ? true : !showCard && where !== "busy") && chips.length > 0;
+  const offer = focused && !draft.trim() && !sending && !justPut && (about || door ? true : !showCard && where !== "busy") && chips.length > 0;
   return (
     <div className="ask" ref={root} data-dock={dock || undefined}>
       {((showCard && !about) || offer || error || asking > 0 || pages || brought.length > 0 || (attachments.items.length > 0 && !about)) && (
@@ -504,6 +518,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
       )}
       <form className="ask-form" data-tall={tall || undefined} data-painted={painted ? "" : undefined} onSubmit={(event) => { event.preventDefault(); go(lit); }} onPaste={about ? undefined : onPaste} onDrop={about ? undefined : dropping.onDrop} onDragOver={about ? undefined : dropping.onDragOver}>
         {!dock && <button type="button" className="ask-figure" onClick={onOpen} aria-label={t("fab.open", { key: `${MOD}.` })} title={t("fab.open", { key: `${MOD}.` })}><Figure state={figure} size={28} anchor /></button>}
+        {door && <DoorLabel door={door} onClose={() => { onDoor?.(null); field.current?.focus(); }} />}
         {about && (
           <span className="ask-about">
             <span>{about.label}</span>
@@ -515,13 +530,13 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
           {painted && <span className="ask-hint" aria-hidden="true" key={page}><b>{painted.job}</b>{painted.rest}</span>}
           <textarea
             ref={field} rows={1} value={draft} onChange={(event) => { setDraft(event.target.value); setPicked(null); setError(null); setJustPut(false); if (picking) pick?.edit(null); }} onKeyDown={onKey} onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setJustPut(false); }}
-            placeholder={placeholder} aria-label={about ? about.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
+            placeholder={placeholder} aria-label={about ? about.label : door ? door.label : t("ask.label")} maxLength={8000} autoComplete="off" enterKeyHint="send"
             role="combobox" aria-expanded={asking > 0} aria-controls="ask-found" aria-activedescendant={asking > 0 ? `ask-found-${lit}` : undefined}
           />
         </span>
         {/* Where pages can be brought (the notes), the bar keeps to three buttons: + for files and pages, the mic, send;
             ⌘J is in its label. Elsewhere the shortcut is shown. */}
-        {!dock && !draft && !focused && !about && !pick?.offer && !extra && <kbd aria-hidden="true">{MOD}J</kbd>}
+        {!dock && !draft && !focused && !about && !door && !pick?.offer && !extra && <kbd aria-hidden="true">{MOD}J</kbd>}
         {!about && extra}
         {!about && <AddButton attachments={attachments} where="bar" onDone={() => field.current?.focus()} />}
         <MicButton onText={(text) => { setDraft((now) => appendDictation(now, text)); field.current?.focus(); }} />

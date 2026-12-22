@@ -1,12 +1,15 @@
 <!doctype html>
 <!--
-  Zirma: a door to the one line on every page (2026-12-21). A clickable sketch for docs/design/one-line.md.
-  Each page has one button in Zirma's colour, in the same place (the top bar, before the gear): 今天 「记一件事」,
-  待办 「新建待办」, 日程 「新建日程」, 笔记 「整理这一页」. It is not a form of its own. Pressed, it flies down to the line
+  Zirma: a door to the one line on every page (2026-12-21, redrawn on the layout of #396 the same day). A clickable
+  sketch for docs/design/one-line.md. The top bar's right end holds only what is useful on any page (··· and Zirma's
+  panel), so a page's door is the page's own: one pill in Zirma's colour at the right end of the page's own row, the
+  look Calendar's and Mail's 「新建」 already have. 今天 「记一件事」 (at the right of Zirma's card, Today has no row),
+  待办 「新建待办」, 日程 「新建日程」 (Calendar's 「新建」 becomes it), 笔记 「整理这一页」. It is not a form of its own. Pressed, it flies down to the line
   under the page and becomes the line's label (the bar's `about`, as a mail reply already is); the line lifts and rings
   in Zirma's colour once, the cursor is in it, and three things one can say on this page sit over it. Said, the words
   land at once and Zirma puts them right; what goes elsewhere leaves an arrow, and the line says what happened, with
-  Undo. The line is the same on every page and keeps the page's own words when no button was pressed (⌘J).
+  Undo. The line is the same on every page and keeps the page's own words when no button was pressed (⌘J). With
+  Zirma's panel open beside the page, the line is the panel's input, and the label lands there.
   On a phone (since #391) opening a page opens Zirma's circle into the line, so the line is already under the thumb on
   every page: there is no other button. The line's hint names the page's job in Zirma's colour, coming in as the bubble
   opens; tapped, it brings the keyboard and one row of three sayings over it. Sent, the keyboard goes down so the
@@ -46,6 +49,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .app { position: relative; width: 100%; height: 100%; display: grid; grid-template: 52px minmax(0, 1fr) / var(--nav) minmax(0, 1fr); background: var(--bg); }
 .stage[data-narrow] .app { width: var(--phone-w, 390px); grid-template: 0 minmax(0, 1fr) / 0 minmax(0, 1fr); overflow: hidden; }
 .stage[data-narrow] .top { display: none; }
+.stage[data-narrow] .panel { display: none; }
 .stage[data-narrow] :is(nav, .lead) { display: none; }
 .top { grid-column: 1 / -1; display: flex; align-items: center; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
 .lead { width: var(--nav); height: 100%; display: flex; align-items: center; padding: 0 12px; border-right: 1px solid var(--line-soft); }
@@ -54,7 +58,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .where { display: flex; align-items: center; gap: 8px; font-weight: 650; white-space: nowrap; }
 .where svg { color: var(--k-solid); }
 .facts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .8125rem; }
-.top-main .door-slot { margin-left: auto; display: inline-flex; }
+.room { flex: 1; min-width: 0; }
+button.ib { cursor: pointer; }
+button.ib:hover, button.ib[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+.stage[data-w="760"] .app { width: 760px; }
 nav { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--paper); border-right: 1px solid var(--line-soft); overflow: hidden; }
 nav h6 { margin: 12px 0 4px; padding: 0 10px; color: var(--muted); font-size: .75rem; font-weight: 500; }
 .row { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
@@ -63,13 +70,68 @@ nav h6 { margin: 12px 0 4px; padding: 0 10px; color: var(--muted); font-size: .7
 .row[data-go] { cursor: pointer; }
 .row[data-go]:hover { background: var(--wash); }
 .row .n { margin-left: auto; color: var(--muted); font-size: .75rem; font-weight: 400; }
+nav .foot { margin-top: auto; }
 
-/* The page's door: one button in Zirma's colour, the same place on every page. */
-.door { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .8125rem; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 2px oklch(0 0 0 / .12); transition: transform 160ms var(--ease), filter 160ms var(--ease); }
+/* The page's door: the app's own pill for something new (styles.css .new-pill, Calendar's and Mail's 新建), at the right
+   end of the page's own row. While its label is on the line it stays pressed; pressed again, it takes the label back. */
+.door { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 12px 0 8px; border-radius: 999px; background: var(--alf-solid); color: var(--on-alf); font-size: .75rem; white-space: nowrap; transition: transform 160ms var(--ease), filter 160ms var(--ease), box-shadow 160ms var(--ease); }
 .door:hover { filter: brightness(1.06); }
 .door:active { transform: scale(.97); }
-.door svg { width: 16px; height: 16px; }
-.flight { position: fixed; z-index: 50; pointer-events: none; margin: 0; }
+.door[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--alf-soft); }
+.door svg { width: 14px; height: 14px; }
+/* A page's own row, at the top of the page: its views and tools, the door last. */
+.pbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 36px; padding: 2px 0 6px; }
+.seg2 { flex: none; display: inline-flex; padding: 2px; border-radius: 9px; background: var(--wash); }
+.seg2 span { height: 24px; display: grid; place-items: center; padding: 0 10px; border-radius: 7px; color: var(--muted); font-size: .75rem; }
+.seg2 span[data-on] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+.chipb { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--copy); font-size: .75rem; white-space: nowrap; }
+.chipb svg { width: 14px; height: 14px; color: var(--muted); }
+.chipb[disabled] { color: var(--muted); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.calnav { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.calnav .ib { width: 26px; height: 26px; font-size: 1rem; }
+.period { flex: none; font-size: .9375rem; font-weight: 650; white-space: nowrap; }
+.crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .8125rem; }
+/* The calendar's row is full on a narrow page: its pill keeps only the +, as Calendar's 新建 does now (calendar.css). */
+@container page (max-width: 640px) {
+  .pbar[data-cal] .door { width: 28px; padding: 0; justify-content: center; } .pbar[data-cal] .door span { display: none; }
+  /* As calendar.css does on a narrow page: the stretch of days and the tools on one row, back and forward under them. */
+  .pbar[data-cal] { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .pbar[data-cal] .period { grid-area: 1 / 1; min-width: 0; white-space: normal; font-size: .875rem; }
+  .pbar[data-cal] .seg2 { grid-area: 1 / 2; } .pbar[data-cal] .door { grid-area: 1 / 3; }
+  .pbar[data-cal] .calnav { grid-area: 2 / 1 / auto / -1; } .pbar[data-cal] .room { display: none; }
+}
+/* Today has no row of its own: its door is at the right of Zirma's card, beside the greeting. */
+.lede { margin: 6px 0 4px; padding: 14px 16px 16px; border-radius: 16px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.lede-top { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.lede .hi { flex: 1; min-width: 0; margin: 0; color: var(--copy); font-size: .8125rem; }
+.lede h2 { margin: 6px 0 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -.01em; }
+.lede h2 span { color: var(--muted); font-weight: 500; }
+/* Zirma's panel beside the page (⌘.): the line is the panel's input then, and a door's label lands there. */
+.app[data-panel] { grid-template-columns: var(--nav) minmax(0, 1fr) 340px; }
+/* A window with no room for the sidebar beside the panel folds it away, as the app does (useArrangement.ts). */
+.stage[data-w="760"] .app[data-panel] { grid-template-columns: 0 minmax(0, 1fr) 340px; }
+.stage[data-w="760"] .app[data-panel] nav { display: none; }
+.stage[data-w="760"] .app[data-panel] .lead { width: 52px; border-right: 0; }
+.panel { display: none; grid-column: 3; grid-row: 2; min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--line-soft); background: var(--bg); container: panel / inline-size; }
+.app[data-panel] .panel { display: flex; }
+.panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
+.panel-head > svg { width: 18px; height: 18px; color: var(--alf); }
+.panel-head b { font-size: .875rem; }
+.panel-head small { color: var(--muted); font-size: .75rem; }
+.panel-empty { flex: 1; display: grid; place-items: center; padding: 0 24px; text-align: center; }
+.panel-empty h3 { margin: 0 0 6px; font-size: 1.125rem; font-weight: 650; }
+.panel-empty p { margin: 0; color: var(--muted); font-size: .8125rem; }
+.panel .under { position: static; padding: 0 12px 12px; background: none; }
+.panel :is(.line, .offer, .card) { width: 100%; }
+.panel .kbd { display: none; }
+/* The panel's input is narrow: a label goes on a row of its own over the words, as the pages and files brought into
+   it do (conversation/Conversation.tsx), so the words keep the whole width. */
+.panel .line { flex-wrap: wrap; height: auto; min-height: 50px; padding: 6px 8px 6px 14px; row-gap: 2px; }
+.panel .field { height: 38px; }
+.brk { flex-basis: 100%; height: 0; }
+.flight { position: fixed; z-index: 50; pointer-events: none; margin: 0; overflow: hidden; }
+/* A door down to its + (Calendar on a narrow page) flies as the + it is. */
+.flight[data-bare] span { display: none; }
 
 /* Pages */
 main { grid-column: 2; grid-row: 2; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: page / inline-size; }
@@ -228,6 +290,7 @@ main { grid-column: 2; grid-row: 2; position: relative; min-width: 0; min-height
 @media (prefers-reduced-motion: reduce) {
   .reading i { animation: none; opacity: .7; } .todo { transition: none; } .went { animation-duration: 1ms; }
   .under[data-arrive] .line, .under[data-arrive] .offer button, .pdock[data-opening] .ph { animation: none; }
+  .door { transition: none; }
   .ptabs, .ptabs button, .pline, .pz, .pdock, .kb, .under { transition: none; }
 }
 </style>
@@ -239,7 +302,7 @@ main { grid-column: 2; grid-row: 2; position: relative; min-width: 0; min-height
   <div class="app">
     <div class="top">
       <div class="lead"><span class="ib" id="ic-side"></span></div>
-      <div class="top-main"><span class="where" id="where"></span><span class="facts" id="facts"></span><span id="door-slot" class="door-slot"></span><span class="ib" id="ic-gear"></span></div>
+      <div class="top-main"><span class="where" id="where"></span><span class="facts" id="facts"></span><span class="room"></span><span class="ib" id="ic-more"></span><button class="ib" id="ic-panel" data-act="panel"></button></div>
     </div>
     <nav id="nav"></nav>
     <main>
@@ -249,6 +312,7 @@ main { grid-column: 2; grid-row: 2; position: relative; min-width: 0; min-height
       <div id="dock"></div>
       <div class="kb" aria-hidden="true" id="kb"></div>
     </main>
+    <aside class="panel" id="panel"><header class="panel-head" id="panel-head"></header><div class="panel-empty" id="panel-empty"></div><div id="pfoot"></div></aside>
   </div>
 </div>
 <script>
@@ -264,7 +328,8 @@ const I = {
   clip: P("M14.5 9.5 9.6 14.4a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L8.3 12.9a1 1 0 0 1-1.4-1.4l4.6-4.6"),
   mic: P("M10 12.5a2.5 2.5 0 0 0 2.5-2.5V5.5a2.5 2.5 0 0 0-5 0V10a2.5 2.5 0 0 0 2.5 2.5zM5.5 9.5a4.5 4.5 0 0 0 9 0M10 14v2.5M7.5 16.5h5"),
   go: P("M4 10h12M11 5l5 5-5 5"), close: P("M6 6l8 8M14 6l-8 8"), menu: P("M4 6h12M4 10h12M4 14h12"),
-  plus: P("M10 5v10M5 10h10"), tidy: P("M4 6h12M4 10h8M4 14h5M14.5 12.5l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"),
+  plus: P("M10 5v10M5 10h10"), more: `<svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1.3" fill="currentColor" stroke="none"/></svg>`, panel: P("M3.5 4.5h13v11h-13zM12.5 4.5v11"),
+  sources: P("M4 7h10l-3-3M16 13H6l3 3"), tidy: P("M4 6h12M4 10h8M4 14h5M14.5 12.5l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"),
 };
 
 /* ── Words, in both languages ── */
@@ -285,6 +350,8 @@ const W = {
     },
     ph: { today: ["记一件事", "，或问今天…"], todo: ["加一件待办", "，或说一句…"], cal: ["加个日程", "，或问哪天有空…"], note: ["整理这一页", "，或问笔记…"] },
     phoneCap: "手机：点开一页，Zirma 的圆展开成那一行（#391）。提示用 Zirma 色写出这一页的事；点进去，上面一排三句话。没有另外的按钮。", kb: "键盘",
+    settings: "设置", list: "列表", board: "看板", sources: "来源", thisWeek: "本周", period: "12月15日 – 21日", calViews: ["今天", "周", "月"], crumb: "你的 / 周会 12/15",
+    hi: "上午好。", panelTitle: "新对话", panelAsk: "想让我做点什么？", panelSay: "比如「周五之前交报告」「把报告挪到下周一」。", panelPh: "跟 Zirma 说…", panelBtn: "Zirma 面板",
     wide: "宽", narrow: "窄", light: "浅", dark: "深", again: "重来",
     nav: ["今天", "日程", "待办", "邮件", "笔记", "链接", "自动任务", "对话"], work: "事务", mods: "模块",
     open: (n) => `${n} 件没做完`, events: (n) => `今天 ${n} 个日程`, date: "12月15日 周二", noteFacts: "周会记录",
@@ -319,6 +386,8 @@ const W = {
     },
     ph: { today: ["Note it", ", or ask about today…"], todo: ["Add a todo", ", or say something…"], cal: ["Add an event", ", or ask when you're free…"], note: ["Tidy this page", ", or ask your notes…"] },
     phoneCap: "Phone: opening a page opens Zirma's circle into the line (#391). Its hint names this page's job in Zirma's colour; tap it and three sayings sit over it. No other button.", kb: "Keyboard",
+    settings: "Settings", list: "List", board: "Board", sources: "Sources", thisWeek: "This week", period: "Dec 15 – 21", calViews: ["Today", "Week", "Month"], crumb: "Yours / Weekly meeting 12/15",
+    hi: "Good morning.", panelTitle: "New chat", panelAsk: "What can I do for you?", panelSay: "Like “report due before Friday” or “move the report to Monday”.", panelPh: "Tell Zirma…", panelBtn: "Zirma panel",
     wide: "Wide", narrow: "Narrow", light: "Light", dark: "Dark", again: "Reset",
     nav: ["Today", "Calendar", "Todos", "Mail", "Notes", "Links", "Automations", "Chats"], work: "Workspace", mods: "Modules",
     open: (n) => `${n} open`, events: (n) => `${n} event${n === 1 ? "" : "s"} today`, date: "Tue, December 15", noteFacts: "Meeting notes",
@@ -348,7 +417,7 @@ const md = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
 const READ_MS = 3000, WENT_MS = 5000, ARRIVE_MS = 1100;
 
 /** narrow: drawn as a phone, `phone` pixels wide. tabsOut: the dock shows its tabs, the line folded into Zirma's circle. */
-let lang = "zh", page = "todo", narrow = false, phone = 0, tabsOut = false, swap = false, opening = 0;
+let lang = "zh", page = "todo", narrow = false, phone = 0, tabsOut = false, swap = false, opening = 0, panel = false, width = "wide";
 const T = () => W[lang];
 const SEED = () => [
   { id: 1, title: { zh: "交周报", en: "Weekly report" }, day: TODAY, at: "17:00", area: "work" },
@@ -514,7 +583,23 @@ function section(day, rows, { late = false, label } = {}) {
   return `<section class="day"${today ? " data-today" : ""}${late ? " data-late" : ""}><div class="day-head"><h3>${head}</h3>${sub}</div>
     <ul>${arrows}${rows || (arrows ? "" : `<li class="empty">${page === "cal" ? t.noEvents : t.none}</li>`)}</ul></section>`;
 }
-function pageHtml() {
+/** The page's door: the pill at the right end of its own row. None on a phone, where the line is the door (7.5). */
+function doorHtml() {
+  if (narrow) return "";
+  const door = T().door[page];
+  return `<button class="door" id="door" data-door aria-pressed="${about === page}" title="${esc(door.label)}">${page === "note" ? I.tidy : I.plus}<span>${esc(door.label)}</span></button>`;
+}
+const seg2 = (labels, on) => `<span class="seg2">${labels.map((label, n) => `<span${n === on ? " data-on" : ""}>${esc(label)}</span>`).join("")}</span>`;
+function barHtml() {
+  const t = T();
+  if (narrow) return "";
+  if (page === "todo") return `<div class="pbar"><span class="room"></span>${seg2([t.list, t.board], 0)}<span class="chipb">${I.sources}${t.sources}</span>${doorHtml()}</div>`;
+  if (page === "cal") return `<div class="pbar" data-cal><span class="calnav"><span class="ib">‹</span><span class="chipb" disabled>${t.thisWeek}</span><span class="ib">›</span></span><b class="period">${t.period}</b><span class="room"></span>${seg2(t.calViews, 1)}${doorHtml()}</div>`;
+  if (page === "note") return `<div class="pbar"><span class="crumb">${esc(t.crumb)}</span><span class="room"></span>${doorHtml()}</div>`;
+  return "";
+}
+function pageHtml() { return barHtml() + pageBody(); }
+function pageBody() {
   const t = T(), open = items.filter((item) => !item.done);
   if (page === "note") {
     const n = t.note;
@@ -529,7 +614,9 @@ function pageHtml() {
   if (page === "today") {
     const next = open.filter((item) => item.day === TODAY && item.cal && item.at >= "10:30").sort(order)[0];
     const rows = (day) => open.filter((item) => item.day === day).sort(order).map(todoRow).join("");
-    return `${next ? `<p class="next">${t.next} · <b>${next.at.replace(/^0/, "")} ${esc(name(next))}</b></p>` : ""}${section(TODAY, rows(TODAY))}${section(plus(TODAY, 1), rows(plus(TODAY, 1)))}`;
+    // Zirma's card at the top of Today, as on the page now (views/today/Today.tsx .today-lede); the door is beside the greeting.
+    const lede = `<section class="lede"><div class="lede-top"><p class="hi">${t.hi}</p>${doorHtml()}</div><h2>${next ? `<span>${t.next} · </span>${next.at.replace(/^0/, "")} ${esc(name(next))}` : esc(t.weekNone)}</h2></section>`;
+    return `${lede}${section(TODAY, rows(TODAY))}${section(plus(TODAY, 1), rows(plus(TODAY, 1)))}`;
   }
   const late = open.filter((item) => item.day < TODAY).sort(order);
   const days = [...new Set([TODAY, ...open.filter((item) => item.day >= TODAY).map((item) => item.day)])].sort();
@@ -551,8 +638,10 @@ function paint() {
   const active = document.activeElement?.id === "line-in" ? document.activeElement.selectionStart : null;
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   const stage = document.getElementById("stage");
-  stage.toggleAttribute("data-narrow", narrow); stage.style.setProperty("--phone-w", `${phone || 390}px`);
-  document.getElementById("ic-side").innerHTML = I.side; document.getElementById("ic-gear").innerHTML = I.gear;
+  stage.toggleAttribute("data-narrow", narrow); stage.style.setProperty("--phone-w", `${phone || 390}px`); stage.dataset.w = width;
+  document.querySelector(".app").toggleAttribute("data-panel", panel && !narrow);
+  document.getElementById("ic-side").innerHTML = I.side; document.getElementById("ic-more").innerHTML = I.more;
+  const panelButton = document.getElementById("ic-panel"); panelButton.innerHTML = I.panel; panelButton.setAttribute("aria-pressed", String(panel));
   const icon = { today: I.home, cal: I.cal, todo: I.todo, note: I.note }[page], k = { today: "zirma", cal: "now", todo: "blue", note: "yellow" }[page];
   const where = document.getElementById("where"); where.dataset.k = k; where.innerHTML = `${icon}${t.pages[page]}`;
   const facts = page === "todo" ? t.open(open.length) : page === "cal" ? t.events(open.filter((item) => item.day === TODAY && item.cal).length) : page === "today" ? t.date : t.noteFacts;
@@ -560,21 +649,25 @@ function paint() {
   // A phone has no top bar: the page says its name and facts at its top, and has no button of its own.
   document.getElementById("phead").innerHTML = narrow ? `<header class="phead"><h1 data-k="${k}">${icon}${t.pages[page]}</h1><p>${facts}</p></header>` : "";
   const door = t.door[page];
-  document.getElementById("door-slot").innerHTML = `<button class="door" id="door" data-door>${page === "note" ? I.tidy : I.plus}<span>${door.label}</span></button>`;
   const navKeys = ["today", "cal", "todo", "mail", "note", "link", "auto", "chat"], icons = [I.home, I.cal, I.todo, I.mail, I.note, I.link, I.clock, I.chat], ks = ["zirma", "now", "blue", "teal", "yellow", "pink", "green", "zirma"];
-  document.getElementById("nav").innerHTML = t.nav.map((label, n) => `${n === 1 ? `<h6>${t.work}</h6>` : n === 4 ? `<h6>${t.mods}</h6>` : ""}<div class="row" data-k="${ks[n]}"${navKeys[n] === page ? " aria-current" : ""}${t.pages[navKeys[n]] ? ` data-go="${navKeys[n]}"` : ""}>${icons[n]}${label}${navKeys[n] === "todo" ? `<span class="n">${open.length}</span>` : ""}</div>`).join("");
+  document.getElementById("nav").innerHTML = t.nav.map((label, n) => `${n === 1 ? `<h6>${t.work}</h6>` : n === 4 ? `<h6>${t.mods}</h6>` : ""}<div class="row" data-k="${ks[n]}"${navKeys[n] === page ? " aria-current" : ""}${t.pages[navKeys[n]] ? ` data-go="${navKeys[n]}"` : ""}>${icons[n]}${label}${navKeys[n] === "todo" ? `<span class="n">${open.length}</span>` : ""}</div>`).join("") + `<div class="row foot">${I.gear}${t.settings}</div>`;
+  document.getElementById("panel-head").innerHTML = `${I.cube}<b>${t.panelTitle}</b><small>· ${t.pages[page]}</small>`;
+  document.getElementById("panel-empty").innerHTML = `<div><h3>${t.panelAsk}</h3><p>${t.panelSay}</p></div>`;
+  // With the panel open the line is the panel's input: the one place words to Zirma are written moves there.
+  const under = document.getElementById("under"), home = panel && !narrow ? document.getElementById("pfoot") : document.querySelector("main");
+  if (under.parentElement !== home) home.insertBefore(under, home === document.querySelector("main") ? document.getElementById("dock") : null);
   document.getElementById("page").innerHTML = pageHtml();
 
   // The line: under the page on every page. On a phone it is in the dock (below).
   const shown = !narrow;
-  const lineAbout = about ? `<span class="about" id="about"${arriving > Date.now() && document.querySelector(".flight") ? " data-landing" : ""}><span>${door.label}</span><button data-unabout aria-label="close">${I.close}</button></span>` : "";
+  const lineAbout = about ? `<span class="about" id="about"${arriving > Date.now() && document.querySelector(".flight") ? " data-landing" : ""}><span>${door.label}</span><button data-unabout aria-label="close">${I.close}</button></span>${panel && !narrow ? `<span class="brk"></span>` : ""}` : "";
   // On a phone there is no button, so tidying the page is the first thing offered on the notes page.
   const sayings = narrow && page === "note" ? [door.label, door.says[0], door.says[2]] : door.says;
   const says = sayings.map((words, n) => `<button style="--i:${n}" data-say="${esc(words)}">${esc(words)}</button>`).join("");
   const ready = !!typed.trim() || (about === "note");
   document.getElementById("under").innerHTML = `${card ? `<div class="card"><h5>${I.cube}${t.asked}<button data-close aria-label="close">${I.close}</button></h5>${card.thinking ? `<p class="reading">${t.thinking}</p>` : `<p>${esc(card.text)}</p>${card.items?.length ? `<ul>${card.items.map((one) => `<li>${esc(one)}</li>`).join("")}</ul>` : ""}`}</div>` : ""}
     ${tell ? `<div class="tell"><span>${esc(tell.text)}</span>${tell.was ? `<button data-undo>${t.undo}</button>` : ""}</div>` : ""}
-    ${narrow ? `<div class="offer">${says}</div>` : ""}${shown ? `<div class="offer">${says}</div><form class="line" id="line">${I.cube}${lineAbout}${fieldHtml(about ? door.ph : t.ph[page])}<span class="kbd">⌘J</span><span class="ib">${I.clip}</span><span class="ib mic">${I.mic}</span><button class="go"${ready ? " data-ready" : ""} aria-label="send">${I.go}</button></form>` : ""}`;
+    ${narrow ? `<div class="offer">${says}</div>` : ""}${shown ? `<div class="offer">${says}</div><form class="line" id="line">${I.cube}${lineAbout}${fieldHtml(about ? door.ph : panel ? t.panelPh : t.ph[page])}<span class="kbd">⌘J</span><span class="ib">${I.clip}</span><span class="ib mic">${I.mic}</span><button class="go"${ready ? " data-ready" : ""} aria-label="send">${I.go}</button></form>` : ""}`;
   document.getElementById("under").toggleAttribute("data-arrive", arriving > Date.now());
   // A phone: the dock as #391 drew it. Opening a page draws it from the tabs and swaps on the next frame.
   const asking = narrow && !tabsOut, from = swap ? !asking : asking;
@@ -590,7 +683,7 @@ function paint() {
   const seg = (list) => `<span class="seg">${list.map(([label, on, act]) => `<button aria-pressed="${on}" data-act="${act}">${label}</button>`).join("")}</span>`;
   document.getElementById("strip").innerHTML = `${seg(["today", "todo", "cal", "note"].map((one) => [t.pages[one], page === one, `page:${one}`]))}<span class="gap"></span>
     ${seg([["中文", lang === "zh", "lang:zh"], ["EN", lang === "en", "lang:en"]])}${seg([[t.light, document.documentElement.dataset.scheme === "light", "scheme:light"], [t.dark, document.documentElement.dataset.scheme === "dark", "scheme:dark"]])}
-    ${seg([[t.wide, !narrow, "wide"], ["390", phone === 390, "phone:390"], ["320", phone === 320, "phone:320"]])}<button class="try" data-act="again">${t.again}</button>`;
+    ${seg([[t.wide, !narrow && width === "wide", "w:wide"], ["760", !narrow && width === "760", "w:760"], ["390", phone === 390, "phone:390"], ["320", phone === 320, "phone:320"]])}${seg([[t.panelBtn, panel && !narrow, "panel"]])}<button class="try" data-act="again">${t.again}</button>`;
   document.getElementById("cap").textContent = narrow ? t.phoneCap : t.caps[page];
 
   const field = document.getElementById("line-in");
@@ -609,7 +702,7 @@ function openDoor() {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   about = page; arriving = Date.now() + ARRIVE_MS; card = null;
   let flight = null;
-  if (!still) { flight = button.cloneNode(true); flight.removeAttribute("id"); flight.classList.add("flight"); Object.assign(flight.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` }); document.body.append(flight); }
+  if (!still) { flight = button.cloneNode(true); flight.removeAttribute("id"); flight.classList.add("flight"); if (!button.querySelector("span").getClientRects().length) flight.dataset.bare = ""; Object.assign(flight.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` }); document.body.append(flight); }
   draw();
   const field = document.getElementById("line-in");
   field.focus();
@@ -619,9 +712,9 @@ function openDoor() {
     const dx = to.left - from.left, dy = to.top - from.top;
     flight.animate([
       { transform: "translate(0, 0) scale(1)", opacity: 1 },
-      { transform: `translate(${dx * .55}px, ${dy * .5 - 40}px) scale(.96)`, opacity: 1, offset: .55 },
+      { transform: `translate(${dx * .22}px, ${dy * .55}px) scale(.96)`, opacity: 1, offset: .5 },
       { transform: `translate(${dx}px, ${dy}px) scale(${to.height / from.height})`, opacity: .2 },
-    ], { duration: 520, easing: "cubic-bezier(.23, 1, .32, 1)" }).finished.then(() => { flight.remove(); document.getElementById("about")?.removeAttribute("data-landing"); });
+    ], { duration: 560, easing: "cubic-bezier(.23, 1, .32, 1)" }).finished.then(() => { flight.remove(); document.getElementById("about")?.removeAttribute("data-landing"); });
   }
   later(() => { document.getElementById("under")?.removeAttribute("data-arrive"); }, ARRIVE_MS);
 }
@@ -653,13 +746,14 @@ document.addEventListener("click", (event) => {
   const el = event.target.closest("[data-act], [data-door], [data-go], [data-say], [data-unabout], [data-done], [data-take], [data-skip], [data-undo], [data-close]");
   if (!el) return;
   const d = el.dataset, find = (id) => items.find((item) => item.id === Number(id));
-  if ("door" in d) return openDoor();
+  if ("door" in d) { if (about === page) { about = null; draw(); return; } return openDoor(); }
   if (d.act) {
     const [what, value] = d.act.split(":");
     if (what === "page") { page = value; about = null; card = null; tell = null; went = []; typed = ""; opened(); }
     if (what === "lang") lang = value;
     if (what === "scheme") document.documentElement.dataset.scheme = value;
-    if (what === "wide") { narrow = false; phone = 0; }
+    if (what === "w") { narrow = false; phone = 0; width = value; }
+    if (what === "panel") { if (narrow) return; panel = !panel; }
     if (what === "phone") { narrow = true; phone = Number(value); about = null; opened(); }
     if (what === "again") reset();
     // The three lines: with the line open they bring the tabs back; with the tabs out they are the menu (not drawn).
