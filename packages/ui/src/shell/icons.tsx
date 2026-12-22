@@ -4,7 +4,7 @@ const PATHS = {
   // (https://github.com/tabler/tabler-icons). Its four paths unchanged, one after another; drawn on its own 24 × 24
   // grid (BOX below). See THIRD-PARTY-NOTICES.md.
   scope: "M6 21l6 -5l6 5M12 13v8M3.294 13.678l.166 .281c.52 .88 1.624 1.265 2.605 .91l14.242 -5.165a1.023 1.023 0 0 0 .565 -1.456l-2.62 -4.705a1.087 1.087 0 0 0 -1.447 -.42l-.056 .032l-12.694 7.618c-1.02 .613 -1.357 1.897 -.76 2.905zM14 5l3 5.5",
-  desk: "M2.5 5.5h15v2.5h-15zM4.5 8v8M15.5 8v8M9.5 8v4.5h6",
+  desk: "M4 3.5h12a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 16 13H4a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 4 3.5ZM7 16.5h6",
   // A bench's components (docs/design/workbench.md §5): a door to go out through, the way out of the page, and
   // waiting on someone (an hourglass).
   door: "M5.5 16.5v-13h9v13M3.5 16.5h13M11.7 10.2h.4",
