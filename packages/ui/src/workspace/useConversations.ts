@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Conversation, CoreEvent, HandOff, StateResponse } from "@zirma/protocol";
+import type { Conversation, CoreEvent, FoundConversation, HandOff, StateResponse } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
 import { composerDraft } from "../conversation/composerDraft.ts";
 import type { DevProps } from "../shell/page.ts";
+import { ApiError } from "../api.ts";
+import { Explained } from "../failure.ts";
+import { t } from "../i18n/index.ts";
 import type { Arrangement } from "./useArrangement.ts";
 import type { Pages } from "./usePages.ts";
 import { useTell } from "../shell/Tell.tsx";
@@ -12,7 +15,19 @@ const CHAT_PAGE = "core.chat";
 /** How long a turn stays marked after the user was taken to it. */
 const HIGHLIGHT_MS = 2400;
 
-const scrollToRun = (runId: string) => window.setTimeout(() => document.getElementById(`run-${runId}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+/** How long a turn is waited for: its conversation may still be loading. One further back than the first page of a
+ * long conversation is not drawn, and the conversation stays at its end. */
+const TURN_MS = 3000;
+
+function scrollToRun(runId: string) {
+  const until = Date.now() + TURN_MS;
+  const look = () => {
+    const turn = document.getElementById(`run-${runId}`);
+    if (turn) turn.scrollIntoView({ block: "center", behavior: "smooth" });
+    else if (Date.now() < until) window.setTimeout(look, 100);
+  };
+  window.setTimeout(look, 300);
+}
 
 export interface Conversations {
   /** A development session being started on the Code page, before it has a conversation. */
@@ -32,6 +47,15 @@ export interface Conversations {
   /** Going to a conversation, rather than asking beside a page (docs/design/chat.md §4.3): ⌘K, a new conversation, the
    * panel's "Open in Chats". An everyday one opens on the Chats page, a development session on the Code page. */
   openInChats(id: string | null): void;
+  /** A conversation found by what was said in it (⌘K): opened as `openInChats` does, at that turn. */
+  openFound(found: Pick<FoundConversation, "id" | "project" | "turn">): void;
+  /** `openInChats` was used and the Chats page has not shown it yet: narrow, the page then opens on the conversation
+   * gone to, not on its list. `arrived`: it has. */
+  arriving: boolean;
+  arrived(): void;
+  /** A conversation named by its address, in a reply: opened as `openInChats` does, also one the workspace's list does
+   * not hold (archived, or older than the list), which the home node is asked about first. */
+  openLinked(id: string): void;
   openConversation(conversationId: string, runId?: string): void;
   /** To the turn a run was, or to the proposal's card on Today when the run left one to decide. */
   openRun(runId: string, conversationId?: string): void;
@@ -57,6 +81,8 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
   const { go, session, leaveArchived } = route;
   const { conversations, proposals } = state;
   const [newSession, setNewSession] = useState<Conversations["newSession"]>(null);
+  const [arriving, setArriving] = useState(false);
+  const arrived = useCallback(() => setArriving(false), []);
   const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(new Set());
   const [archived, setArchived] = useState<Conversations["archived"]>(null);
 
@@ -88,9 +114,24 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
   const openHere = useCallback((id: string | null) => go({ selected: id }), [go]);
   const openInChats = useCallback((id: string | null) => {
     if (inProject(id)) { openSession(id); return; }
+    setArriving(true);
     revealPage();
     go({ page: CHAT_PAGE, selected: id });
   }, [go, revealPage, inProject, openSession]);
+
+  const openFound = useCallback(({ id, project, turn }: Pick<FoundConversation, "id" | "project" | "turn">) => {
+    // An archived session is not in the list, so what it is comes with it.
+    if (project !== null) openSession(id); else openInChats(id);
+    highlight(turn);
+    scrollToRun(turn);
+  }, [openSession, openInChats, highlight]);
+  const openLinked = useCallback((id: string) => {
+    if (conversations.some((conversation) => conversation.id === id)) { openInChats(id); return; }
+    api.conversation(id, { runs: [] }).then(
+      ({ conversation }) => { if (conversation.projectId) openSession(id); else openInChats(id); },
+      (error: unknown) => tell.failed(error instanceof ApiError && error.code === "needs_dev" ? new Explained(t("dev.needsScope")) : error, { retry: () => openLinked(id) }),
+    );
+  }, [api, conversations, openInChats, openSession, tell]);
 
   const openConversation = useCallback((conversationId: string, runId?: string) => {
     select(conversationId);
@@ -123,5 +164,5 @@ export function useConversations({ state, pages, arrangement, refresh, onEvent }
     refresh();
   }
 
-  return { newSession, highlighted, highlight, openSession, openHandOff, select, openHere, openInChats, openConversation, openRun, archived, dismissArchive, archive, restore };
+  return { newSession, highlighted, highlight, openSession, openHandOff, select, openHere, openInChats, arriving, arrived, openLinked, openFound, openConversation, openRun, archived, dismissArchive, archive, restore };
 }

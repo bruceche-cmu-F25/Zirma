@@ -17,6 +17,9 @@ export interface ChatProps {
   selected: string | null;
   /** Opens one here, or a new one (null). */
   onSelect(id: string | null): void;
+  /** The user was just taken here to `selected` (⌘K, a link in a reply), and the page says so once it shows it. */
+  arriving: boolean;
+  onArrived(): void;
   onShowArchive(): void;
   onArchive: ArchiveConversation;
   highlighted: ReadonlySet<string>;

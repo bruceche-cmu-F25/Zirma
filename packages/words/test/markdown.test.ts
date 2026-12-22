@@ -31,6 +31,8 @@ test("links: written, bare, and never to anything but the web or mail", () => {
   assert.deepEqual(parseInline("**https://example.com**"), [{ kind: "strong", children: [{ kind: "link", url: "https://example.com/", children: ["https://example.com"] }] }]);
   assert.deepEqual(parseInline("<mailto:a@example.com>"), [{ kind: "link", url: "mailto:a@example.com", children: ["mailto:a@example.com"] }]);
   assert.deepEqual(parseInline("[click](javascript:alert(1)) [file](src/a.ts)"), ["click file"]);
+  assert.deepEqual(parseInline("in [年会去哪](zirma://chat/c_1)."), ["in ", { kind: "link", url: "zirma://chat/c_1", children: ["年会去哪"] }, "."]);
+  assert.deepEqual(parseInline("[a](zirma://settings) [b](zirma://chat/) [c](zirma://chat/x/y)"), ["a b c"], "of Zirma's own addresses, only a conversation's is a link");
   assert.deepEqual(parseInline("[1] is not a link (really)"), ["[1] is not a link (really)"]);
   // An image is a link to it: the page fetches nothing a reply names.
   assert.deepEqual(parseInline("![chart](https://example.com/c.png)"), [{ kind: "link", url: "https://example.com/c.png", children: ["chart"] }]);

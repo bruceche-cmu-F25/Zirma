@@ -15,6 +15,8 @@
  *                                           after a drop) and `live` updates (data: LiveUpdate, never replayed).
  *                                           Add `&delta=1` to accept incremental live updates.
  *   GET  /api/conversations/archived        { conversations: ArchivedConversation[] }, most recently archived first
+ *   GET  /api/conversations/search?q=       { conversations: FoundConversation[] }, by what was said in them; development
+ *                                           sessions only for a device with development access
  *   GET  /api/conversations/:id             ConversationDetail (?before=<run id> for an older page, ?runs=<ids> to refresh changed turns)
  *   GET  /api/projects/:id/branches         ProjectBranches (trusted project, development access)
  *   POST /api/conversations                 StartSessionRequest -> Conversation (a development session in a trusted project)
@@ -286,6 +288,19 @@ export interface Conversation {
 }
 
 export type ArchivedConversation = Pick<Conversation, "id" | "title" | "projectId"> & { archivedAt: string };
+
+/** A conversation found by what was said in it: its newest turn that has all the words, and that turn's line around
+ * them, the user's own words when they have them, else the answer's. */
+export interface FoundConversation {
+  id: string;
+  title: string;
+  /** The project's name when it is a development session; null for an everyday conversation. */
+  project: string | null;
+  archived: boolean;
+  turn: string;
+  at: string;
+  line: string;
+}
 
 /** `plan` is read-only. `ask` requests approval for edits and commands, respecting saved command grants.
  * `edits` allows project file edits and shell commands for this conversation. File tools ask before editing outside the project. */

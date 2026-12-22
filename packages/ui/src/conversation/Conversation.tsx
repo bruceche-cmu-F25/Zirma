@@ -67,7 +67,7 @@ export interface ConversationProps {
   pickAction?: SelectionExtra;
   /** A head drawn over the turns (the Chats page, talk-views.md §2.1 1), given the name of the page its first question
    * was asked on, once that question is loaded and was asked on one. */
-  head?(from: string | null): ReactNode;
+  head?(from: string | null, title: string | undefined): ReactNode;
 }
 
 export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, pickAction, head }: ConversationProps) {
@@ -392,7 +392,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   return (
     <section className="conversation" data-slim={slim || undefined} aria-label={detail?.conversation.title ?? t("conv.new")}>
       {slim && <TalkPaper busy={!waitingOn && (busyHere || !!sentNow?.runId)} />}
-      {head?.(from)}
+      {head?.(from, detail?.conversation.title)}
       {!slim && !head && <ConversationHead title={id ? detail?.conversation.title ?? "…" : t("conv.new")} detail={detail} sessionToolbar={sessionToolbar} />}
       {scope && (
         <div className="conv-scope" role="note">
