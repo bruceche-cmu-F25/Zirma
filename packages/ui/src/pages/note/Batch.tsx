@@ -10,6 +10,7 @@ import { getLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { useNotesAddresses, type BatchStart, type FileInfo } from "./addresses.ts";
+import { Slip } from "./Slip.tsx";
 import { count } from "./Tidy.tsx";
 import { failureWhy, quietly } from "../../failure.ts";
 import { byLecture, guessTitle, matchPage } from "./study.ts";
@@ -201,20 +202,17 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
   if (state.failed) parts.push(t("notes.batch.failed", { n: count(state.failed) }));
   const running = state.state === "running";
   const said = running
-    ? <span className="nt-tidy-busy" role="status">{t("notes.batch.running", { i: count(Math.min(state.finished + 1, state.total)), n: count(state.total), title: state.current?.title ?? "" })}</span>
+    ? t("notes.batch.running", { i: count(Math.min(state.finished + 1, state.total)), n: count(state.total), title: state.current?.title ?? "" })
     : conflicts.length ? t("notes.batch.undoPartial", { n: count(conflicts.length) })
       : `${state.state === "stopped" ? `${t("notes.batch.stopped")} · ` : ""}${parts.join(" · ")}`;
   return (
-    <div className="nt-tidy nt-queue" role="group" aria-label={t("notes.batch.label")} data-kind={`batch-${state.state}`}>
-      <Icon name="zirma" />
-      <p className="nt-tidy-said">{said}</p>
-      <div className="nt-tidy-acts">
+    <Slip kind={`batch-${state.state}`} label={t("notes.batch.label")} own={running} busy={running} said={said} acts={<>
         {items.length > 0 && <button type="button" className="nt-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? "notes.batch.hideEach" : "notes.batch.each")}</button>}
         {running && <button type="button" className="nt-btn" onClick={onStop}>{t("notes.tidy.stop")}</button>}
         {state.state === "stopped" && <button type="button" className="nt-btn nt-pri" onClick={onGo}>{t("notes.batch.go")}</button>}
         {!running && <button type="button" className="nt-btn" onClick={onUndo}>{t("notes.batch.undo")}</button>}
         {!running && <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>}
-      </div>
+      </>}>
       {running && <span className="nt-batch-bar" aria-hidden="true"><i style={{ width: `${Math.round((state.finished / Math.max(1, state.total)) * 100)}%` }} /></span>}
       {open && (
         <ol className="nt-queue-items">
@@ -232,6 +230,6 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
           ))}
         </ol>
       )}
-    </div>
+    </Slip>
   );
 }

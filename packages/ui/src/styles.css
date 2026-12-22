@@ -33,6 +33,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 /* Zirma's mark is a diamond inside a diamond, their corners joined: drawn finer than the other icons, wherever it is,
    so the small one inside stays open at 12px. */
 svg[data-icon="zirma"]:not(.figure) { stroke-width: 1.15; }
+/* The mark while Zirma works (icons.tsx ZirmaMark): faint lines, and a light going round the outer diamond. */
+.mark-lines { transition: opacity 400ms var(--ease); }
+[data-busy] > .mark-lines { opacity: .38; }
+.mark-light { stroke-width: 1.7; stroke-dasharray: 24 76; animation: mark-light 2s linear infinite; }
+@keyframes mark-light { to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) { .mark-lines { transition: none; } [data-busy] > .mark-lines { opacity: 1; } .mark-light { display: none; } }
 /* Other companies' marks (brand/Logo.tsx): filled drawings, not line icons. One-colour marks take the text colour. */
 .logo { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; }
 .logo svg { width: 100%; height: 100%; fill: currentColor; stroke: none; }
