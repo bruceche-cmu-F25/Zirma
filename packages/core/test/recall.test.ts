@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  addProject, againRun, claimNextRun, CORE_MIGRATIONS, finishRun, firstTurn, openRequest, openWorld, readChat, recallTerms, recentSessions, removeProject, searchChats,
+  addProject, againRun, claimNextRun, CORE_MIGRATIONS, finishRun, firstTurn, openRequest, openWorld, readChat, readTurn, recallTerms, recentSessions, removeProject, searchChats,
   startSession, submitRun, trustProject, updateConversation, type World,
 } from "../src/index.ts";
 
@@ -153,7 +153,7 @@ test("a conversation is read around a turn, and on from it in either direction, 
   assert.equal(around.conversationId, first.conversation);
   assert.deepEqual(around.turns.map((turn) => turn.said), ["二", "三", "四", "五", "六", "七"]);
   assert.deepEqual([around.earlier, around.later], [true, false]);
-  assert.deepEqual(around.turns[around.turns.length - 1], { turn: failed, at: around.turns[around.turns.length - 1].at, automationId: null, said: "七", reply: null, state: "failed" });
+  assert.deepEqual(around.turns[around.turns.length - 1], { turn: failed, at: around.turns[around.turns.length - 1].at, automationId: null, said: "七", reply: null, state: "failed", saidRest: null, replyRest: null });
 
   const earlier = readChat(world, { turn: ids[1], profiles: PROFILES, show: "earlier" })!;
   assert.deepEqual(earlier.turns.map((turn) => turn.reply), ["回一"]);
@@ -249,9 +249,40 @@ test("a session stands at the turn being worked on, not at one queued behind it,
   assert.deepEqual(stand(), [first, "waiting_input", "Deploy to which region?"]);
 });
 
-test("an answer longer than one turn's share is cut, and said to be", (t) => {
+test("the answer of the turn asked for may take the whole reading, a turn beside it only its share; both say where the rest is", (t) => {
   const { world, say } = open(t);
-  const long = say("讲讲这本书", "字".repeat(5000));
-  const part = readChat(world, { turn: long.turn, profiles: PROFILES })!;
-  assert.equal(part.turns[0].reply, `${"字".repeat(3000)}… (cut)`);
+  const first = say("讲讲这本书", "字".repeat(5000));
+  const second = say("再讲一本", "书".repeat(9000), { in: first.conversation });
+  const whole = readChat(world, { turn: first.turn, profiles: PROFILES })!;
+  assert.deepEqual(whole.turns.map((turn) => [turn.reply!.length, turn.saidRest, turn.replyRest]), [[5000, null, null]], "what fits is not cut");
+  assert.equal(whole.later, true, "the next turn no longer fits, and is said to be there");
+  const long = readChat(world, { turn: second.turn, profiles: PROFILES })!;
+  assert.deepEqual(long.turns.map((turn) => [turn.reply!.length, turn.replyRest]), [[7996, 8000]]);
+  const beside = readChat(world, { turn: second.turn, profiles: PROFILES, show: "earlier" })!;
+  assert.deepEqual(beside.turns.map((turn) => [turn.reply!.length, turn.replyRest]), [[3000, 3005]]);
+});
+
+test("a long turn is read to its end, stretch by stretch, with nothing lost or said twice", (t) => {
+  const { world, say } = open(t);
+  // An emoji is two characters: at an odd place every even cut would go through the middle of one.
+  const asked = `一${"😀".repeat(2500)}`, answered = `二${"🙂".repeat(9000)}结论`;
+  const { turn } = say(asked, answered);
+  const start = readChat(world, { turn, profiles: PROFILES })!.turns[0];
+  assert.deepEqual([asked.slice(0, start.saidRest!), answered.slice(0, start.replyRest! - asked.length)], [start.said, start.reply]);
+
+  const read = (from: number) => readTurn(world, { turn, from, profiles: PROFILES })!;
+  let said = "", reply = "", from = 0, stretches = 0;
+  for (let piece = read(0); piece.to > from; piece = read(from)) {
+    assert.ok(`${piece.said ?? ""}${piece.reply ?? ""}`.isWellFormed() && piece.to - piece.from <= 8000);
+    said += piece.said ?? ""; reply += piece.reply ?? "";
+    from = piece.to; stretches += 1;
+  }
+  assert.deepEqual([said === asked, reply === answered, from, stretches], [true, true, asked.length + answered.length, 3]);
+  assert.ok(read(start.replyRest!).reply!.startsWith("🙂"), "from where the answer was cut, only the answer");
+  assert.equal(read(start.replyRest!).said, null);
+  assert.deepEqual([read(99_999).said, read(99_999).reply], [null, null]);
+
+  assert.equal(readTurn(world, { turn, from: 0, profiles: ["automation"] }), null, "only a turn that may be recalled");
+  const brief = say("Write the morning brief", "Today: nothing.", { profile: "automation", automationId: "brief-1" });
+  assert.deepEqual([readTurn(world, { turn: brief.turn, from: 0, profiles: PROFILES })!.said, readTurn(world, { turn: brief.turn, from: 7, profiles: PROFILES })!.reply], [null, "nothing."], "an automation's instruction is not something said");
 });

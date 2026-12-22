@@ -54,6 +54,27 @@ export interface ChatTurn {
   /** What was answered; null when the turn has no answer (still running, failed, stopped). */
   reply: string | null;
   state: string;
+  /** For a side cut at its share: where readTurn reads the rest of it from. Null when it is whole. */
+  saidRest: number | null;
+  replyRest: number | null;
+}
+
+/** A stretch of one turn, for a turn too long to read at once. Counted in characters over what the user wrote and
+ * then the answer, as if they were one text. */
+export interface TurnPiece {
+  title: string;
+  archived: boolean;
+  project: string | null;
+  at: string;
+  automationId: string | null;
+  /** The part of each side that is in this stretch; null when none of it is. */
+  said: string | null;
+  reply: string | null;
+  /** Where the stretch starts and ends, where the answer starts, and how long the whole turn is. */
+  from: number;
+  to: number;
+  replyAt: number;
+  length: number;
 }
 
 export interface ChatPart {
@@ -96,7 +117,8 @@ const EXCERPT_BEFORE = 50;
 const EXCERPT_AFTER = 150;
 /** How much of each side of a session's last turn is listed. */
 const STAND_CHARS = 300;
-/** How much of one side of a turn is read back, and of a whole reading. */
+/** How much of one side of a turn is read back, and of a whole reading. The answer of the turn that is asked for may
+ * take the whole reading; what is longer is read on in stretches (readTurn). */
 const TURN_CHARS = 3000;
 const READ_CHARS = 8000;
 
@@ -177,7 +199,9 @@ export function searchChats(world: World, input: Recallable & { query: string; e
   return { hits, partial: best < terms.length };
 }
 
-const cut = (text: string) => (text.length > TURN_CHARS ? `${text.slice(0, TURN_CHARS)}… (cut)` : text);
+/** Where a text is cut so that at most `end` characters are before it: never through the middle of one written as two
+ * (an emoji), whose halves would both be lost. */
+const cutAt = (text: string, end: number) => (end < text.length && /[\uDC00-\uDFFF]/.test(text[end]!) ? end - 1 : Math.min(end, text.length));
 
 /** The turns of one conversation that may be recalled, oldest first. */
 function turnsIn(world: World, conversationId: string, of: Recallable): string[] {
@@ -229,19 +253,23 @@ export function readChat(world: World, input: Recallable & { turn: string; show?
   // read stays one unbroken piece of the conversation, and what is left out is what is furthest from the turn.
   const before = order.slice(0, at).reverse(), after = order.slice(at + 1);
   const directions = show === "earlier" ? [before] : show === "later" ? [after] : [[input.turn], before.slice(0, 2), after];
-  let left = Math.max(input.chars ?? READ_CHARS, 1);
+  const budget = Math.max(input.chars ?? READ_CHARS, 1);
+  let left = budget;
   const read = world.db.prepare(`${TURNS} WHERE r.id = ?`);
   const taken = new Map<string, ChatTurn>();
   for (const direction of directions) {
     for (const id of direction) {
       const row = read.get(id)!;
-      const said = row.automation_id === null ? cut(row.said as string) : null;
-      const reply = row.reply ? cut(row.reply as string) : null;
-      const size = (said?.length ?? 0) + (reply?.length ?? 0);
+      const said = row.said as string, reply = row.reply as string;
+      const saidEnd = cutAt(said, TURN_CHARS);
+      const replyEnd = cutAt(reply, id === input.turn ? Math.max(budget - saidEnd, TURN_CHARS) : TURN_CHARS);
+      const size = saidEnd + replyEnd;
       // The first turn is read whatever its size.
       if (taken.size && size > left) break;
       left -= size;
-      taken.set(id, { turn: id, at: row.created_at as string, automationId: (row.automation_id as string | null) ?? null, said, reply, state: row.state as string });
+      taken.set(id, { turn: id, at: row.created_at as string, automationId: (row.automation_id as string | null) ?? null, state: row.state as string,
+        said: row.automation_id === null ? said.slice(0, saidEnd) : null, reply: reply ? reply.slice(0, replyEnd) : null,
+        saidRest: saidEnd < said.length ? saidEnd : null, replyRest: replyEnd < reply.length ? said.length + replyEnd : null });
     }
   }
   const shown = order.filter((id) => taken.has(id));
@@ -251,6 +279,22 @@ export function readChat(world: World, input: Recallable & { turn: string; show?
     turns: shown.map((id) => taken.get(id)!),
     earlier: shown.length > 0 && order.indexOf(shown[0]) > 0,
     later: shown.length > 0 && order.indexOf(shown[shown.length - 1]) < order.length - 1,
+  };
+}
+
+/** A stretch of one turn from a character on (a ChatTurn's `saidRest` or `replyRest`, or an earlier stretch's `to`), up
+ * to `chars`. Empty, with `to` at `from`, when the turn ends before that. Null when the turn may not be recalled. */
+export function readTurn(world: World, input: Recallable & { turn: string; from: number; chars?: number }): TurnPiece | null {
+  const allowed = within(input);
+  const row = world.db.prepare(`${TURNS} WHERE ${allowed.sql} AND r.id = ?`).get(...allowed.values, input.turn);
+  if (!row) return null;
+  const said = row.said as string, whole = said + (row.reply as string);
+  const from = Math.max(Math.trunc(input.from), 0), to = Math.max(cutAt(whole, from + (input.chars ?? READ_CHARS)), from);
+  return {
+    title: row.title as string, archived: row.archived_at !== null, project: (row.project as string | null) ?? null,
+    at: row.created_at as string, automationId: (row.automation_id as string | null) ?? null,
+    said: whole.slice(from, Math.min(to, said.length)) || null, reply: whole.slice(Math.max(from, said.length), to) || null,
+    from, to, replyAt: said.length, length: whole.length,
   };
 }
 

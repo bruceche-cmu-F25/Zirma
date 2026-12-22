@@ -7,8 +7,8 @@
  * of the search (it is already in front of the run), and so is the modules' background work (core recall.ts).
  */
 import {
-  assistantNameOf, coreContext, firstTurn, localStamp, getRun, getSettings, readChat, recentSessions, searchChats, RECALL_LIMIT,
-  type ChatPart, type ChatHit, type Recallable, type RunTool, type SessionStand, type World,
+  assistantNameOf, coreContext, firstTurn, localStamp, getRun, getSettings, readChat, readTurn, recentSessions, searchChats, RECALL_LIMIT,
+  type ChatPart, type ChatHit, type Recallable, type RunTool, type SessionStand, type TurnPiece, type World,
 } from "@zirma/core";
 import { chatAddress, chatOf, RUN_PHASE } from "@zirma/protocol";
 
@@ -86,16 +86,42 @@ function formatSessions(list: readonly SessionStand[], assistant: string): strin
   ].join("\n");
 }
 
+/** Which conversation something was read from. */
+const source = (from: Pick<ChatPart, "title" | "project" | "archived">) =>
+  `${from.project !== null ? `development session "${from.title}" in the project "${from.project}"` : `conversation "${from.title}"`}${from.archived ? " (archived)" : ""}`;
+
+/** What to call to read on in a turn that was cut. Said outside the fence, where nothing read back can write it. */
+function cutTurns(part: ChatPart): string[] {
+  return part.turns.flatMap((turn) => {
+    const rests = [...(turn.saidRest !== null ? [`the user's words from ${turn.saidRest}`] : []), ...(turn.replyRest !== null ? [`the answer from ${turn.replyRest}`] : [])];
+    return rests.length ? [`Turn ${turn.turn} is cut. To read the rest: chat_read with that turn and from (${rests.join(", ")}).`] : [];
+  });
+}
+
+function formatPiece(turn: string, piece: TurnPiece, assistant: string): string {
+  if (piece.from >= piece.length) return `Nothing comes after that: turn ${turn} is ${piece.length} characters long.`;
+  const lines = [
+    ...(piece.said ? [`User${piece.from > 0 ? " (going on)" : ""}: ${piece.said}`] : []),
+    ...(piece.reply ? [`${assistant}${piece.from > piece.replyAt ? " (going on)" : ""}: ${piece.reply}`] : []),
+  ];
+  return [
+    `From the ${source(piece)}, one turn, characters ${piece.from} to ${piece.to} of ${piece.length}, between the tags. ${MATERIAL}`,
+    `<past_conversation>\n${fenced([`[turn ${turn} · ${when(piece.at)}${piece.automationId ? " · an automation's result" : ""}]`, ...lines].join("\n"))}\n</past_conversation>`,
+    piece.to < piece.length ? `There is more of this turn: chat_read with turn ${turn} and from ${piece.to}.` : "This is where the turn ends.",
+  ].join("\n");
+}
+
 function formatPart(part: ChatPart, assistant: string): string {
   const turns = part.turns.map((turn) => [
     `[turn ${turn.turn} · ${when(turn.at)}${turn.automationId ? " · an automation's result" : ""}]`,
-    ...(turn.said ? [`User: ${turn.said}`] : []),
-    turn.reply ? `${assistant}: ${turn.reply}` : `(no answer: ${turn.state})`,
+    ...(turn.said ? [`User: ${turn.said}${turn.saidRest !== null ? "… (cut)" : ""}`] : []),
+    turn.reply ? `${assistant}: ${turn.reply}${turn.replyRest !== null ? "… (cut)" : ""}` : `(no answer: ${turn.state})`,
   ].join("\n"));
   const first = part.turns[0].turn, last = part.turns[part.turns.length - 1].turn;
   return [
-    `From the ${part.project !== null ? `development session "${part.title}" in the project "${part.project}"` : `conversation "${part.title}"`}${part.archived ? " (archived)" : ""} · ${chatAddress(part.conversationId)}, oldest first, between the tags. ${MATERIAL}`,
+    `From the ${source(part)} · ${chatAddress(part.conversationId)}, oldest first, between the tags. ${MATERIAL}`,
     `<past_conversation>\n${fenced(turns.join("\n\n"))}\n</past_conversation>`,
+    ...cutTurns(part),
     [
       part.earlier ? `There is more before: chat_read with turn ${first} and show "earlier".` : "This is where the conversation starts.",
       part.later ? `There is more after: chat_read with turn ${last} and show "later".` : "This is where it ends.",
@@ -151,6 +177,7 @@ export function recallTools(world: World, of: Recallable): RunTool[] {
     description: [
       "Read a part of an earlier conversation or development session, around a turn chat_search or session_list gave: that turn with the two before it and what follows, as far as fits.",
       "Use it when the matching line is not enough to answer from. show \"earlier\" or \"later\" reads on from a turn in either direction.",
+      "A long turn is cut, and the result says so with the from that reads on in it. When what the user asks for is not in what you have read (a conclusion is often at the end), read on before answering; do not answer from the start alone as if it were all.",
       "A conversation the user points at by its address (zirma://chat/<id>, a chat card in a note) is read from its start: give that address as chat instead of a turn.",
     ].join(" "),
     parameters: {
@@ -159,6 +186,7 @@ export function recallTools(world: World, of: Recallable): RunTool[] {
         turn: { type: "string", minLength: 1, maxLength: 64, description: "A turn id, as chat_search, session_list or chat_read gave it" },
         chat: { type: "string", minLength: 1, maxLength: 100, description: "Instead of a turn: a conversation's address, zirma://chat/<id>, to read it from its start" },
         show: { type: "string", enum: [...SHOW], description: "around (default): the turn in its place; earlier: what came before it; later: what came after" },
+        from: { type: "integer", minimum: 0, description: "Read on in this one turn from this character, as an earlier chat_read gave it for a turn that was cut (show is then ignored)" },
       },
     },
     describe(params) {
@@ -169,6 +197,10 @@ export function recallTools(world: World, of: Recallable): RunTool[] {
     execute(params) {
       const show = SHOW.includes(params.show as never) ? params.show as (typeof SHOW)[number] : "around";
       const turn = turnOf(params);
+      if (turn && typeof params.from === "number") {
+        const piece = readTurn(world, { turn, ...of, from: params.from });
+        if (piece) return formatPiece(turn, piece, assistant());
+      }
       const part = turn ? readChat(world, { turn, ...of, show }) : null;
       if (!part) return params.chat ? "No such conversation among the user's, or it has nothing in it to read." : "No such turn in the user's earlier conversations. Use a turn id chat_search gave.";
       if (!part.turns.length) return show === "earlier" ? "Nothing comes before that turn: it starts the conversation." : "Nothing comes after that turn: it ends the conversation.";
