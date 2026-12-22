@@ -130,19 +130,21 @@ const TURNS = `SELECT r.id, r.rowid AS ord, r.conversation_id, r.created_at, r.a
   LEFT JOIN core_projects p ON p.id = c.project_id
   LEFT JOIN core_run_replies body ON body.run_id = r.id`;
 
-/** The condition that keeps to what may be recalled, for a query with runs as `r` and conversations as `c`. */
+/** The condition that keeps to what may be recalled, for a query with runs as `r` and conversations as `c`. A version
+ * of a turn that was set aside is not there (chat-regenerate.md §4.3): only the one in use was said. */
 function within(of: Recallable): { sql: string; values: string[] } {
   const sessions = of.sessions ?? [];
   return {
-    sql: `(CASE WHEN c.project_id IS NULL THEN r.profile IN (${places(of.profiles.length)}) ELSE r.profile IN (${places(sessions.length)}) END)`,
+    sql: `r.set_aside = 0 AND (CASE WHEN c.project_id IS NULL THEN r.profile IN (${places(of.profiles.length)}) ELSE r.profile IN (${places(sessions.length)}) END)`,
     values: [...of.profiles, ...sessions],
   };
 }
 
 /** Turns of earlier conversations that have the query's words, newest first. A turn matches when it has all of them
  * (in what the user wrote or what was answered); when no turn has all, the ones with the most (`partial`).
- * `except`: the conversation being held now, which is already in front of the run. */
-export function searchChats(world: World, input: Recallable & { query: string; except?: string | null; limit?: number }): { hits: ChatHit[]; partial: boolean } {
+ * `except`: the conversation being held now, which is already in front of the run. `each`: how many turns of one
+ * conversation at most (three when left out). */
+export function searchChats(world: World, input: Recallable & { query: string; except?: string | null; limit?: number; each?: number }): { hits: ChatHit[]; partial: boolean } {
   const terms = recallTerms(input.query);
   if (!terms.length) return { hits: [], partial: false };
   const allowed = within(input);
@@ -160,7 +162,7 @@ export function searchChats(world: World, input: Recallable & { query: string; e
     if (hits.length >= limit || (row.score as number) < best) break;
     const conversationId = row.conversation_id as string;
     const seen = perConversation.get(conversationId) ?? 0;
-    if (seen >= PER_CONVERSATION) continue;
+    if (seen >= (input.each ?? PER_CONVERSATION)) continue;
     perConversation.set(conversationId, seen + 1);
     const lines: ChatLine[] = [];
     const said = excerpt(row.said as string, terms), reply = excerpt(row.reply as string, terms);
