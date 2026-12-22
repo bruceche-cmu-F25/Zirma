@@ -191,6 +191,8 @@ queued → running ⇄ waiting_permission / waiting_input
 重启后：running 的任务变为 interrupted，等用户决定是否继续
 ```
 
+九个状态各属于一个阶段：排队、在做（running、cancelling）、在等你（waiting_*）、中断、结束（completed、failed、cancelled）。几个常问的说法由阶段拼成：在进行、没结束、被握着、要你处理、停了。阶段和这些分组只写在 `protocol` 里（`RUN_PHASE`、`RUN_GROUPS`、`runIs`），核心的查询用 `inPhase` 把它们写成 SQL。别处只问它们，不自己列状态，有测试守着（`docs/design/core-state-rules.md` §3.1）。
+
 规则：
 
 - **不阻塞对话**：提交任务立刻返回，用户可以继续说话。新任务不取消旧任务。

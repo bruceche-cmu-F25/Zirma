@@ -17,6 +17,7 @@ import { iso, newId } from "./ids.ts";
 import { createNotice } from "./notices.ts";
 import type { World } from "./world.ts";
 import type { CoreEvent, Proposal, ProposalState, ProposalStep } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 
 export const PROPOSAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -46,13 +47,11 @@ function load(db: DatabaseSync, id: string): Proposal {
   };
 }
 
-const ENDED_RUN = ["completed", "failed", "cancelled", "interrupted"];
-
 /** The run writing a new version of this open proposal, while it is still going. */
 function revisingOf(db: DatabaseSync, id: string): Proposal["revising"] {
   const row = db.prepare(`SELECT p.revising_run_id AS runId, p.revising_request AS request, r.state AS runState FROM core_proposals p
     JOIN core_runs r ON r.id = p.revising_run_id WHERE p.id = ? AND p.state = 'open'`).get(id);
-  if (!row || ENDED_RUN.includes(row.runState as string)) return undefined;
+  if (!row || runIs(row.runState as string, "stopped")) return undefined;
   return { runId: row.runId as string, request: (row.request as string | null) ?? "" };
 }
 

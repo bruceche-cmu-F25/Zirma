@@ -6,6 +6,7 @@ import { coreContext } from "./context.ts";
 import { iso, newId } from "./ids.ts";
 import type { World } from "./world.ts";
 import type { Actor, CoreEvent } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 
 export interface EventInput {
   kind: string;
@@ -50,7 +51,7 @@ export function assertRunStillOwned(db: DatabaseSync, now: number): void {
   const run = coreContext()?.run;
   if (!run) return;
   const row = db.prepare("SELECT state, lease_owner, lease_until FROM core_runs WHERE id = ?").get(run.id);
-  if (!row || row.lease_owner !== run.owner || !["running", "cancelling"].includes(row.state as string)
+  if (!row || row.lease_owner !== run.owner || !runIs(row.state as string, "working")
     || Date.parse(row.lease_until as string) <= now) {
     throw new RunLeaseLostError();
   }

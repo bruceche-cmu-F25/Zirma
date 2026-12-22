@@ -20,7 +20,7 @@ import { resultDestination, retireFailedEditions, retirePreviousEditions } from 
 import { FAILED_STREAK, failedStreak, heldForRetry, scheduledAttempt } from "./automation-retries.ts";
 import { TEMPLATE_TEXT } from "./automation-templates.ts";
 import { localeOf } from "./settings.ts";
-import { UNFINISHED_RUN_STATES } from "./schema.ts";
+import { inPhase } from "./run-phase.ts";
 import { grantFolder, grantTool } from "./grants.ts";
 import { grantCommand } from "./shell.ts";
 import { localDate } from "./time.ts";
@@ -28,6 +28,7 @@ import type { World } from "./world.ts";
 import type {
   AutomationTemplate, BroughtLink, CoreEvent, Run as WireRun, RunOutcome, RunRequest, RunState, Scope, SelectedAction, Speed, ThinkingLevel, ViewContext,
 } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 
 export const RUN_LEASE_MS = 60_000;
 
@@ -132,15 +133,12 @@ export class RunError extends Error {
   }
 }
 
-const TERMINAL: readonly RunState[] = ["completed", "failed", "cancelled"];
-const WAITING: readonly RunState[] = ["waiting_input", "waiting_permission"];
-/** Held by an executor: working, waiting on the user, or stopping. */
-const LEASED: readonly RunState[] = ["running", "cancelling", ...WAITING];
-const LEASED_SQL = LEASED.map((state) => `'${state}'`).join(", ");
+/** Held by an executor: working (stopping included), or waiting on the user. */
+const LEASED_SQL = inPhase("state", "leased");
 /** Working, with something in flight: only these lose their run when the lease runs out. A run waiting on the user
  * has nothing in flight, so time alone (the machine slept, nobody was there for a day) does not take it from its
  * executor; it ends when the user answers or cancels, or when the home node restarts (interruptOrphanedRuns). */
-const LAPSING_SQL = LEASED.filter((state) => !WAITING.includes(state)).map((state) => `'${state}'`).join(", ");
+const LAPSING_SQL = inPhase("state", "working");
 export const REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const OWNER = /^[A-Za-z0-9._:-]{1,80}$/;
 const PROFILE = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -324,7 +322,7 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
 export function sweepRuns(world: World, options: { now?: number } = {}): void {
   const now = options.now ?? Date.now();
   world.tx((db) => {
-    for (const row of db.prepare(`SELECT * FROM core_runs WHERE state IN (${LAPSING_SQL}) AND lease_until <= ?`).all(iso(now))) {
+    for (const row of db.prepare(`SELECT * FROM core_runs WHERE ${LAPSING_SQL} AND lease_until <= ?`).all(iso(now))) {
       interrupt(db, toRun(row), now);
     }
   });
@@ -336,7 +334,7 @@ export function sweepRuns(world: World, options: { now?: number } = {}): void {
 export function interruptOrphanedRuns(world: World, owner: string, options: { now?: number } = {}): number {
   const now = options.now ?? Date.now();
   return world.tx((db) => {
-    const rows = db.prepare(`SELECT * FROM core_runs WHERE state IN (${LEASED_SQL}) AND (lease_owner IS NULL OR lease_owner != ?)`).all(owner);
+    const rows = db.prepare(`SELECT * FROM core_runs WHERE ${LEASED_SQL} AND (lease_owner IS NULL OR lease_owner != ?)`).all(owner);
     for (const row of rows) interrupt(db, toRun(row), now);
     return rows.length;
   });
@@ -351,7 +349,7 @@ export function claimNextRun(world: World, owner: string, options: { leaseMs?: n
   sweepRuns(world, { now });
   return world.tx((db) => {
     const row = db.prepare(`SELECT * FROM core_runs q WHERE q.state = 'queued' AND NOT EXISTS (
-      SELECT 1 FROM core_runs a WHERE a.conversation_id = q.conversation_id AND a.state IN (${LEASED_SQL}))
+      SELECT 1 FROM core_runs a WHERE a.conversation_id = q.conversation_id AND ${inPhase("a.state", "leased")})
       ORDER BY q.created_at, q.rowid LIMIT 1`).get();
     if (!row) return null;
     const run = toRun(row);
@@ -374,8 +372,8 @@ export function attemptDay(world: World, runId: string): { attempt: number; date
 function owned(db: DatabaseSync, id: string, owner: string, now: number): Run {
   const run = load(db, id);
   // A waiting run stays its executor's past the lease's time (see LAPSING_SQL); its next heartbeat renews it.
-  const lapsed = Date.parse(run.leaseUntil!) <= now && !WAITING.includes(run.state);
-  if (run.leaseOwner !== owner || !LEASED.includes(run.state) || lapsed) throw new RunError("lease");
+  const lapsed = Date.parse(run.leaseUntil!) <= now && !runIs(run.state, "waiting");
+  if (run.leaseOwner !== owner || !runIs(run.state, "leased") || lapsed) throw new RunError("lease");
   return run;
 }
 
@@ -393,7 +391,7 @@ export function heartbeatRun(world: World, id: string, owner: string, options: {
  * a replaced or lapsed executor cannot overwrite a newer attempt.
  */
 export function finishRun(world: World, id: string, owner: string, result: Omit<RunOutcome, "receipts">, options: { now?: number } = {}): Run {
-  if (!TERMINAL.includes(result.status)) throw new Error("Unknown run outcome");
+  if (!runIs(result.status, "ended")) throw new Error("Unknown run outcome");
   const now = options.now ?? Date.now();
   return world.tx((db) => {
     const run = owned(db, id, owner, now);
@@ -422,14 +420,14 @@ export function requestCancel(world: World, id: string, options: { now?: number 
   const now = options.now ?? Date.now();
   return world.tx((db) => {
     const run = load(db, id);
-    if (TERMINAL.includes(run.state) || run.state === "cancelling") return run;
+    if (runIs(run.state, "ended") || run.state === "cancelling") return run;
     if (run.state === "queued" || run.state === "interrupted") {
       setState(db, run, "cancelled", now, { outcome: JSON.stringify({ status: "cancelled", receipts: receiptsOf(db, id) }) });
       closeWaitingNotices(db, id, now);
       runEvent(db, run, "cancelled", now);
     } else {
       // A waiting executor still owns the run after sleep. Give it time to record the engine's stop.
-      const lapsed = WAITING.includes(run.state) && Date.parse(run.leaseUntil!) <= now;
+      const lapsed = runIs(run.state, "waiting") && Date.parse(run.leaseUntil!) <= now;
       setState(db, run, "cancelling", now, { cancel_requested: 1, request: null, ...(lapsed ? { lease_until: iso(now + RUN_LEASE_MS) } : {}) });
       closeWaitingNotices(db, id, now);
       runEvent(db, run, "cancel_requested", now);
@@ -513,7 +511,7 @@ export function answerRequest(world: World, id: string, input: { requestId: stri
   const answer = String(input.answer ?? "").trim().slice(0, MAX_ANSWER);
   const run = world.tx((db) => {
     const run = load(db, id);
-    if (!WAITING.includes(run.state) || !run.request) throw new RunError("state", "This run is not waiting for an answer");
+    if (!runIs(run.state, "waiting") || !run.request) throw new RunError("state", "This run is not waiting for an answer");
     if (run.request.id !== input.requestId) throw new RunError("conflict", "That question was already answered or replaced");
     if (run.request.kind === "permission" && !run.request.options.includes(answer)) throw new RunError("state", "Answer allow or deny");
     if (!answer) throw new RunError("state", "An answer is needed");
@@ -575,10 +573,10 @@ export function runState(world: World, id: string): RunState | null {
   return (world.db.prepare("SELECT state FROM core_runs WHERE id = ?").get(id)?.state as RunState | undefined) ?? null;
 }
 
-/** Whether a run is there and not yet ended (UNFINISHED_RUN_STATES). */
+/** Whether a run is there and not yet ended or interrupted (the protocol's `unfinished`). */
 export function isRunUnfinished(world: World, id: string): boolean {
   const row = world.db.prepare("SELECT state FROM core_runs WHERE id = ?").get(id);
-  return !!row && (UNFINISHED_RUN_STATES as readonly string[]).includes(row.state as string);
+  return !!row && runIs(row.state as string, "unfinished");
 }
 
 export function getRun(world: World, id: string): { run: Run; events: CoreEvent[] } {
@@ -606,7 +604,7 @@ export function conversationRuns(world: World, id: string, options: { before?: s
   const boundary = page.at(-1);
   const nextCursor = rows.length > size && boundary ? String(boundary.id) : null;
   if (!before && nextCursor && boundary) {
-    page.push(...world.db.prepare(`${scope} AND r.state IN (${LEASED_SQL})
+    page.push(...world.db.prepare(`${scope} AND ${inPhase("r.state", "leased")}
       AND (r.created_at, r.rowid) < (?, ?)${order}`)
       .all(id, boundary.created_at, boundary.history_order));
   }
@@ -624,7 +622,7 @@ export function listRuns(world: World, options: {
   const recent = world.db.prepare(`SELECT *, rowid AS position ${scope} ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(...args, limit);
   if (options.includeWaiting && recent.length === limit) {
     const boundary = recent[limit - 1];
-    const active = world.db.prepare(`SELECT * ${scope} AND state IN (${LEASED_SQL}) AND (created_at, rowid) < (?, ?)
+    const active = world.db.prepare(`SELECT * ${scope} AND ${LEASED_SQL} AND (created_at, rowid) < (?, ?)
       ORDER BY created_at DESC, rowid DESC`).all(...args, boundary.created_at, boundary.position);
     return [...recent, ...active].map(toRun);
   }
@@ -634,7 +632,7 @@ export function listRuns(world: World, options: {
 // ---- versions of a turn (docs/design/chat-regenerate.md) ---------------------
 
 /** Not finished yet: a conversation with one of these cannot have a turn done again, nor switch versions. */
-const UNFINISHED_SQL = UNFINISHED_RUN_STATES.map((state) => `'${state}'`).join(", ");
+const UNFINISHED_SQL = inPhase("state", "unfinished");
 
 /** The turn the conversation goes on from now: its newest run in use. */
 function lastInUse(db: DatabaseSync, conversationId: string): Run | null {
@@ -647,7 +645,7 @@ function versionable(db: DatabaseSync, run: Run): void {
   const conversation = db.prepare("SELECT project_id FROM core_conversations WHERE id = ?").get(run.conversationId);
   if (!conversation) throw new ConversationError("missing");
   if (conversation.project_id || run.automationId) throw new RunError("session");
-  if (db.prepare(`SELECT 1 FROM core_runs WHERE conversation_id = ? AND state IN (${UNFINISHED_SQL}) LIMIT 1`).get(run.conversationId)) throw new RunError("busy");
+  if (db.prepare(`SELECT 1 FROM core_runs WHERE conversation_id = ? AND ${UNFINISHED_SQL} LIMIT 1`).get(run.conversationId)) throw new RunError("busy");
   if (lastInUse(db, run.conversationId)?.id !== run.id) throw new RunError("not_last");
 }
 
@@ -768,7 +766,7 @@ export function listAutomationRuns(world: World, automationId: string, before: s
 export function conversationBefore(world: World, run: Run, options: { turns?: number; chars?: number } = {}): Array<{ role: "user" | "assistant"; text: string }> {
   const chars = options.chars ?? 1000;
   const rows = world.db.prepare(`SELECT * FROM core_runs WHERE conversation_id = ? AND id != ? AND set_aside = 0
-    AND state IN ('completed', 'failed', 'cancelled') AND created_at <= ?
+    AND ${inPhase("state", "ended")} AND created_at <= ?
     ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(run.conversationId, run.id, run.createdAt, options.turns ?? 6).map(toRun).reverse();
   return rows.flatMap((past) => [
     { role: "user" as const, text: past.goal.slice(0, chars) },

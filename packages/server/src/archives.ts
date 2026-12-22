@@ -1,8 +1,12 @@
 import { existsSync } from "node:fs";
-import { ConversationError, findProject, getConversation, requestCancel, requireOpenSession, setArchivePlan, updateConversation, withCoreContext, type World } from "@zirma/core";
+import { ConversationError, findProject, getConversation, inPhase, requestCancel, requireOpenSession, setArchivePlan, updateConversation, withCoreContext, type World } from "@zirma/core";
 import type { Processes } from "./processes.ts";
 import type { Terminals } from "./terminals.ts";
 import { refuseLeftovers, removeWorktree } from "./workspace.ts";
+
+/** A run an archived session's stop still has to reach: anything not ended. One already stopping is no harm, since
+ * asking it to stop again changes nothing (requestCancel). */
+const CANCELLABLE = (column: string) => inPhase(column, "queued", "working", "waiting", "interrupted");
 
 type RunChoice = "finish" | "stop";
 type FolderChoice = "keep" | "discard";
@@ -27,7 +31,7 @@ export class SessionArchives {
     this.log = log;
     // Older home nodes could leave work scheduled on an already archived session.
     for (const row of world.db.prepare(`SELECT DISTINCT r.conversation_id FROM core_runs r JOIN core_conversations c ON c.id=r.conversation_id
-      WHERE c.project_id IS NOT NULL AND c.archived_at IS NOT NULL AND r.state IN ('queued','running','waiting_input','waiting_permission','interrupted')`).all()) {
+      WHERE c.project_id IS NOT NULL AND c.archived_at IS NOT NULL AND ${CANCELLABLE("r.state")}`).all()) {
       this.#cancel(String(row.conversation_id));
     }
     this.#unsubscribe = world.onCommit(() => this.#schedule());
@@ -75,8 +79,7 @@ export class SessionArchives {
   }
 
   #cancel(id: string) {
-    const waiting = this.world.db.prepare(`SELECT id FROM core_runs WHERE conversation_id = ?
-      AND state IN ('queued','running','waiting_input','waiting_permission','interrupted')`).all(id);
+    const waiting = this.world.db.prepare(`SELECT id FROM core_runs WHERE conversation_id = ? AND ${CANCELLABLE("state")}`).all(id);
     for (const row of waiting) requestCancel(this.world, String(row.id));
   }
 

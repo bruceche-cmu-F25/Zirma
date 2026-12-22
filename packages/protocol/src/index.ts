@@ -89,6 +89,42 @@ export const RUN_STATES = [
 ] as const;
 export type RunState = (typeof RUN_STATES)[number];
 
+/** Where a run stands, coarser than its state (docs/design/core-state-rules.md §3.1): in line, being worked on,
+ * waiting on the user, interrupted, or ended. Every state is in exactly one phase. Anything that asks what a run is
+ * (busy? ended? does it need the user?) asks by phase or group, here, and never lists states itself. */
+export type RunPhase = "queued" | "working" | "waiting" | "interrupted" | "ended";
+
+/** Each state's phase. A new state does not compile until it is given one. */
+export const RUN_PHASE = {
+  queued: "queued",
+  running: "working", cancelling: "working",
+  waiting_input: "waiting", waiting_permission: "waiting",
+  interrupted: "interrupted",
+  completed: "ended", failed: "ended", cancelled: "ended",
+} as const satisfies Record<RunState, RunPhase>;
+
+/** The groups of phases that have a name. Made of phases, so no two of them can disagree about a state. */
+export const RUN_GROUPS = {
+  /** Something is going on: in line or being worked on. Its conversation is busy. */
+  going: ["queued", "working"],
+  /** Not ended or interrupted: it may still change the world. */
+  unfinished: ["queued", "working", "waiting"],
+  /** An executor holds its lease: working, or waiting on the user (a waiting run keeps its lease). */
+  leased: ["working", "waiting"],
+  /** It needs the user: a question to answer, or an interruption to go on with or drop. */
+  needsYou: ["waiting", "interrupted"],
+  /** It stopped: ended, or interrupted. */
+  stopped: ["interrupted", "ended"],
+} as const satisfies Record<string, readonly RunPhase[]>;
+export type RunGroup = keyof typeof RUN_GROUPS;
+
+/** Whether a run in `state` is in any of these phases or groups. A state this version does not know is in none. */
+export function runIs(state: string | null | undefined, ...where: readonly (RunPhase | RunGroup)[]): boolean {
+  if (!state || !Object.hasOwn(RUN_PHASE, state)) return false;
+  const phase: RunPhase = RUN_PHASE[state as RunState];
+  return where.some((one) => one === phase || (Object.hasOwn(RUN_GROUPS, one) && (RUN_GROUPS[one as RunGroup] as readonly RunPhase[]).includes(phase)));
+}
+
 export interface RunOutcome {
   status: "completed" | "failed" | "cancelled";
   /** The engine's own account; an interpretation, not proof. */

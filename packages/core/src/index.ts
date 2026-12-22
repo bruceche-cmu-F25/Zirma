@@ -13,7 +13,8 @@ export {
   type ReminderItem, type Area, type AreaColour, type Preference, type AutomationTemplate, type Schedule, type SessionMode, type DeviceKind,
   type DeviceScope, type FileInfo, type FileKind,
 } from "@zirma/protocol";
-export { CORE_MIGRATIONS, UNFINISHED_RUN_STATES } from "./schema.ts";
+export { CORE_MIGRATIONS } from "./schema.ts";
+export { inPhase, statesIn } from "./run-phase.ts";
 export { withCoreContext, withDefaultActor, coreContext, actingRun, type CoreContext } from "./context.ts";
 export { newId } from "./ids.ts";
 export {
