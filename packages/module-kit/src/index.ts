@@ -270,6 +270,17 @@ export type Delivered =
    * waits for the next pass; one that is not (an email) is marked unknown, and the user is asked to check. */
   | { state: "unclear"; error: string };
 
+/** What a service's answer that is not a success says about a change, the same for every module: a refusal (4xx)
+ * did not happen, and asking again would get the same no, so it `failed`. A server's error (5xx) may or may not have
+ * happened: `unclear`. A 408 or 429 did not happen yet, the service asked to be asked later: a change that is safe to
+ * deliver again (`idempotent`) is `unclear`, so the queue tries it in a later pass; one that is not (an email) `failed`,
+ * and the user sends it again when they choose. */
+export function deliveryState(status: number, idempotent: boolean): "failed" | "unclear" {
+  if (status >= 500) return "unclear";
+  if (status === 408 || status === 429) return idempotent ? "unclear" : "failed";
+  return "failed";
+}
+
 /** The outside services the user has connected, as the home node hands them to modules' syncs. */
 export interface ModuleServices {
   google?: GoogleService;

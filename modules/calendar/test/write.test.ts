@@ -64,6 +64,18 @@ test("a run can only propose calendar changes: the tools are not offered to call
   assert.match(propose.description, /calendar_add, calendar_move, calendar_respond/);
 });
 
+test("Google asking to wait (429) puts a change off to the next pass; it is not told as refused", async () => {
+  const w = world();
+  const { google, sent } = fakeGoogle({ answers: [{ status: 429, body: { error: { message: "Rate Limit Exceeded" } } }, { status: 200 }] });
+  await syncCalendar(w, { google });
+  await proposeAndAccept(w, [{ tool: "calendar_add", params: { title: "Plan", start: local(at(2, 14)), end: local(at(2, 15)) } }]);
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.deepEqual([listOutbound(w)[0].state, listOutbound(w)[0].error], ["queued", "Google answered 429"]);
+  await deliverQueued(w, calendarModule, { google }, signal);
+  assert.equal(listOutbound(w)[0].state, "done");
+  assert.equal(sent.length, 2);
+});
+
 test("holding time: proposed in the user's words, accepted, created under its own id, and safe to deliver twice", async () => {
   const w = world();
   const { google, sent } = fakeGoogle({ answers: [{ status: 503 }, { status: 409 }] });

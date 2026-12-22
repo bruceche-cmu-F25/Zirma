@@ -1,4 +1,4 @@
-import type { Delivered, Locale, ModuleServices } from "@zirma/module-kit";
+import { deliveryState, type Delivered, type Locale, type ModuleServices } from "@zirma/module-kit";
 
 export class MailLabelError extends Error {
   override readonly name = "MailLabelError";
@@ -32,7 +32,7 @@ export async function changeGmailLabel(
   const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}/modify`;
   const { status, body } = await session.send("POST", url, changes, { signal });
   if (status === 404 || status === 410) return { state: "failed", error: say.missing };
-  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return { state: "failed", error: `Gmail answered ${status}` };
+  if (status >= 400 && deliveryState(status, true) === "failed") return { state: "failed", error: `Gmail answered ${status}` };
   // Gmail may omit labelIds when the last label was removed. An archive still needs the message ID as a receipt.
   const wrongMessage = (label === "INBOX" || body.id !== undefined) && body.id !== id;
   const wrongLabels = body.labelIds !== undefined && (!Array.isArray(body.labelIds) || body.labelIds.includes(label) !== present);
