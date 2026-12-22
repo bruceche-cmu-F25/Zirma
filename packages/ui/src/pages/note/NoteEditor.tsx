@@ -1,61 +1,49 @@
 /** One page, written as it looks (docs/research/notes-editor.md 3.2): ProseMirror, with our own keys and Markdown
- * shortcuts. It saves a moment after you stop typing: the blocks you did not change are copied from the file, the
- * ones you changed are written, and the result must read back as what you see, or it is not saved (3.1). One save
- * is on its way at a time, each from the version the last one left (3.4); a file changed elsewhere is never
- * written over: you choose. */
+ * shortcuts (editorKeys.ts). It saves a moment after you stop typing, and a file changed elsewhere is never written
+ * over (usePageSave.ts). The menu typed into the words is useSlashMenu.ts; what is picked to put in, Pickers.tsx. */
 import { useKeepLink } from "../../shell/keepLink.ts";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { baseKeymap, setBlockType, splitBlock, splitBlockAs, toggleMark, chainCommands, exitCode } from "prosemirror-commands";
+import { baseKeymap } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
-import { history, redo, undo } from "prosemirror-history";
-import { InputRule, inputRules, textblockTypeInputRule } from "prosemirror-inputrules";
+import { history, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import type { Node as PmNode } from "prosemirror-model";
-import { EditorState, Plugin, TextSelection, type Command } from "prosemirror-state";
-import { EditorView, type Decoration, type NodeView } from "prosemirror-view";
-import { assignSources, blanksBefore, compose, isImageName, newWidget, opensSafely, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
+import { Fragment, Slice, type Node as PmNode } from "prosemirror-model";
+import { EditorState, TextSelection } from "prosemirror-state";
+import { EditorView, type Decoration } from "prosemirror-view";
+import { blanksBefore, isImageName, newWidget, opensSafely, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
-import { Fragment, Slice } from "prosemirror-model";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import type { AskOn, Material } from "./square.ts";
 import { carriesOwnPicture } from "./ownPicture.ts";
 import { clipboardSerializer, copyPicture } from "./copyPicture.ts";
-import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, taskOf, tasksKey, tasksPlugin, type PageContext, type TaskMark } from "./embeds.ts";
-import { CalloutView, cellAt, menuAt, menuItems, Overlays, tableCommands, type AddressAsk, type MenuAt } from "./blocks.tsx";
+import { embedView, fileUrl, isFileName, linkName, putFiles, showTask, tasksKey, tasksPlugin, type Attached, type PageContext } from "./embeds.ts";
+import { CalloutView, Overlays, type AddressAsk } from "./blocks.tsx";
 import type { LinkPage } from "./linkMenu.ts";
 import { t } from "../../i18n/index.ts";
 import { useNotesAddresses } from "./addresses.ts";
 import { askedKey, askedPlugin, insertAfterAsked, replaceAsked, selectedSource, type AskKind, type Selected } from "./ask.ts";
 import { fileTarget, studyPlugin } from "./study.ts";
 import { marksByPrint, marksKey, marksPlugin, nodePrint } from "./marks.ts";
-import type { Attached } from "./embeds.ts";
 import { filesOf } from "./Batch.tsx";
 import { REVEAL_CARET, revealInScroll } from "../../viewport.ts";
 import { goTo as goBack, placeOf, type NotePlace } from "./place.ts";
 import { editingRaw, RawView } from "./math.ts";
-import { addressAs, cardsPlugin, stampsPlugin } from "./materials.ts";
-import { LinkPick, type PickLink } from "./LinkPick.tsx";
-import { ChatPick } from "./ChatPick.tsx";
-import { chatLine } from "@zirma/protocol";
-import type { NoteChats, PickChat } from "./chats.ts";
-import { videoOf } from "@zirma/module-notes/media";
+import { cardsPlugin, stampsPlugin } from "./materials.ts";
+import type { PickLink } from "./LinkPick.tsx";
+import type { NoteChats } from "./chats.ts";
 import { KeyboardBar } from "./keyboardBar.tsx";
 import { arrangeIn, benchPlugin, codeView, unfoldBench, widgetKey, type Face, type Faces } from "./widgets/view.ts";
 import { BenchTray, WidgetFace } from "./widgets/Widget.tsx";
 import { folderOf } from "./widgets/where.ts";
 import { WidgetPageContext, type WidgetPage } from "./widgets/world.ts";
-import { changedRuns, mergeBlocks } from "./merge.ts";
-import { heldEdits, type HeldEdit } from "./heldEdits.ts";
-
-/** A change brought into the editor from the file (its changes made elsewhere, merge.ts): not the user's typing, so
- * not in their ⌘Z and not a reason to save. */
-const ELSEWHERE = "zirma-elsewhere";
-/** A block of the page as text, to compare it with another. */
-const blockKey = (node: PmNode) => JSON.stringify(node.toJSON());
-const blocksOf = (doc: PmNode) => { const out: PmNode[] = []; doc.forEach((node) => out.push(node)); return out; };
-const docOf = (parsed: ParsedPage) => blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed));
+import { heldEdits } from "./heldEdits.ts";
+import { isTextish, keys, rules, trailing } from "./editorKeys.ts";
+import { ItemView } from "./itemView.ts";
+import { ELSEWHERE, standingOn, usePageSave, type SaveState } from "./usePageSave.ts";
+import { useSlashMenu } from "./useSlashMenu.ts";
+import { FileChooser, Pickers, putLinks, type FileChooserHandle, type Picking } from "./Pickers.tsx";
 
 function revealCaret(view: EditorView): boolean {
   if (!document.documentElement.hasAttribute("data-keyboard")) return false;
@@ -75,19 +63,6 @@ function revealCaret(view: EditorView): boolean {
   }
   return true;
 }
-
-export type SaveState =
-  | { kind: "saved" }
-  | { kind: "saving" }
-  /** The words would not read back as shown: not saved; they are still here, and can go to a new page. */
-  | { kind: "unsaved" }
-  /** The file changed elsewhere since: what is there now (null: the page is gone). */
-  | { kind: "changed"; current: { text: string; fp: string } | null }
-  /** The notes moved to another folder while this page was open. */
-  | { kind: "library" }
-  /** The save failed on the way (the home node not reached, or it broke): not written; the words are still here, and
-   * the next change (or Retry) tries again. */
-  | { kind: "failed"; error: unknown };
 
 /** How a page is looked at. `page`: its words, written as they look. `bench`: a folder's cover as the workbench it
  * is (docs/design/workbench.md §4): its `zirma` blocks drawn as components in three places (widgets/view.ts), used
@@ -146,210 +121,13 @@ function flashAt(editor: EditorView, at: number): boolean {
   return true;
 }
 
-/* ── Keys ── */
-
-const isTextish = (node: PmNode) => node.type === schema.nodes.code_block || node.type === schema.nodes.raw;
-
-const enter: Command = (state, dispatch) => {
-  const { $from } = state.selection;
-  const node = $from.parent;
-  // In a table: the cell below (a new row past the last).
-  if (cellAt(state)) return tableCommands.down(state, dispatch);
-  if (isTextish(node)) { dispatch?.(state.tr.insertText("\n").scrollIntoView()); return true; }
-  if (node.type === schema.nodes.item) {
-    // An empty item ends the list.
-    if (!node.content.size) return setBlockType(schema.nodes.paragraph)(state, dispatch);
-    return splitBlockAs(() => ({ type: schema.nodes.item, attrs: { ...node.attrs, checked: false, number: (node.attrs.number as number) + 1 } }))(state, dispatch);
-  }
-  return splitBlock(state, dispatch);
-};
-
-/** At the start of a heading, item, quote or code: it becomes words first, then joins the block above. */
-const backspace: Command = (state, dispatch) => {
-  const { $from, empty } = state.selection;
-  if (!empty || $from.parentOffset !== 0 || $from.parent.type === schema.nodes.paragraph) return false;
-  // At the start of a cell nothing joins across cells.
-  if ($from.parent.type === schema.nodes.table_cell) return true;
-  return setBlockType(schema.nodes.paragraph)(state, dispatch);
-};
-
-function indent(by: 1 | -1): Command {
-  return (state, dispatch) => {
-    const { $from } = state.selection;
-    const node = $from.parent;
-    if (node.type !== schema.nodes.item) return by === 1 ? false : false;
-    const index = $from.index(0);
-    const above = index > 0 ? state.doc.child(index - 1) : null;
-    const most = above?.type === schema.nodes.item ? (above.attrs.depth as number) + 1 : 0;
-    const depth = Math.max(0, Math.min(most, (node.attrs.depth as number) + by));
-    if (depth === node.attrs.depth) return true;
-    dispatch?.(state.tr.setNodeMarkup($from.before(1), undefined, { ...node.attrs, depth }));
-    return true;
-  };
-}
-
-/** Tab where it is neither a table cell nor a list item. In code, a tab. In words, a tab between words only: one at
- * the start of a line would make the line code once saved as Markdown. Either way the keys stay in the page, never
- * jumping to the next button. */
-const tab: Command = (state, dispatch) => {
-  const { $from } = state.selection;
-  if (isTextish($from.parent) || $from.parent.inlineContent && $from.parentOffset > 0) dispatch?.(state.tr.insertText("\t"));
-  return true;
-};
-
-const keys = keymap({
-  Enter: enter,
-  "Shift-Enter": chainCommands(exitCode, (state, dispatch) => { dispatch?.(state.tr.insertText("\n")); return true; }),
-  Backspace: backspace,
-  Tab: chainCommands(tableCommands.move(1), indent(1), tab),
-  "Shift-Tab": chainCommands(tableCommands.move(-1), indent(-1), () => true),
-  "Mod-b": toggleMark(schema.marks.strong),
-  "Mod-i": toggleMark(schema.marks.em),
-  "Mod-e": toggleMark(schema.marks.code),
-  "Mod-Shift-x": toggleMark(schema.marks.strike),
-  "Mod-Shift-h": toggleMark(schema.marks.highlight),
-  "Mod-z": undo,
-  "Shift-Mod-z": redo,
-  "Mod-y": redo,
-});
-
-/* ── Markdown as you type, at the start of a line ── */
-
-function toItem(pattern: RegExp, attrs: (match: RegExpMatchArray) => Record<string, unknown>) {
-  return textblockTypeInputRule(pattern, schema.nodes.item, attrs);
-}
-
-const rules = inputRules({
-  rules: [
-    textblockTypeInputRule(/^(#{1,3})\s$/, schema.nodes.heading, (match) => ({ level: match[1].length })),
-    toItem(/^\[( |x)?\]\s$/, (match) => ({ list: "task", depth: 0, checked: match[1] === "x" })),
-    toItem(/^[-*+]\s$/, () => ({ list: "bullet", depth: 0 })),
-    toItem(/^(\d+)\.\s$/, (match) => ({ list: "ordered", depth: 0, number: Number(match[1]) })),
-    textblockTypeInputRule(/^>\s$/, schema.nodes.quote),
-    textblockTypeInputRule(/^```$/, schema.nodes.code_block),
-    // `---` on a line of its own: a rule, and the cursor in a new line under it.
-    new InputRule(/^---$/, (state, _match, start, end) => {
-      const $start = state.doc.resolve(start);
-      if ($start.parent.type !== schema.nodes.paragraph || $start.parent.content.size !== end - start) return null;
-      const before = $start.before();
-      const tr = state.tr.replaceWith(before, $start.after(), [schema.nodes.rule.create(), schema.nodes.paragraph.create()]);
-      return tr.setSelection(TextSelection.create(tr.doc, before + 2));
-    }, { undoable: true }),
-    // `[[name]]`: a link to a page, one piece.
-    new InputRule(/\[\[([^[\]\n|]+)(?:\|([^[\]\n]+))?\]\]$/, (state, match, start, end) => {
-      if (isTextish(state.doc.resolve(start).parent)) return null;
-      return state.tr.replaceWith(start, end, schema.nodes.wiki.create({ target: match[1].trim(), alias: match[2] ?? null, raw: "" }));
-    }),
-    new InputRule(/\*\*([^*\n]+)\*\*$/, (state, match, start, end) => state.tr.replaceWith(start, end, schema.text(match[1], [schema.marks.strong.create()]))),
-    new InputRule(/(?:^|[^`])`([^`\n]+)`$/, (state, match, _start, end) => {
-      // The match may begin with the character before the opening backtick; only the backtick and the words go.
-      const from = end - match[1].length - 1;
-      return state.tr.replaceWith(from, end, schema.text(match[1], [schema.marks.code.create()]));
-    }),
-  ],
-});
-
-/** Only one block may claim the space of an empty line at the end: a click below the last block lands in a new
- * empty line there, never in a code block or a kept-as-written block. */
-const trailing = new Plugin({
-  appendTransaction(_transactions, _old, state) {
-    const last = state.doc.lastChild;
-    if (last && last.type === schema.nodes.paragraph) return null;
-    return state.tr.insert(state.doc.content.size, schema.nodes.paragraph.create()).setMeta("addToHistory", false);
-  },
-});
-
-/* ── How some blocks look ── */
-
-/** A list item: its marker (a to-do's box), its words, and, on a to-do of a page being written, "to todos" or "on your
- * todos" (`tasksPlugin`) at the row's end, beside the words: they wrap before it, so it never drops onto a line of its
- * own or moves as they are typed. */
-class ItemView implements NodeView {
-  dom: HTMLElement;
-  contentDOM: HTMLElement;
-  private node: PmNode;
-  private task: TaskMark | undefined;
-  private taskEl: HTMLElement | null = null;
-  constructor(node: PmNode, view: EditorView, getPos: () => number | undefined, editable: boolean, decorations: readonly Decoration[], private put: (ref: string, words: string) => void) {
-    this.node = node;
-    this.dom = document.createElement("div");
-    const marker = document.createElement(node.attrs.list === "task" ? "button" : "span");
-    marker.className = "nt-marker";
-    marker.contentEditable = "false";
-    if (node.attrs.list === "task") {
-      const box = marker as HTMLButtonElement;
-      box.type = "button";
-      box.setAttribute("role", "checkbox");
-      box.setAttribute("aria-label", t("notes.done"));
-      box.disabled = !editable;
-      box.addEventListener("mousedown", (event) => event.preventDefault());
-      box.addEventListener("click", () => {
-        const pos = getPos();
-        if (pos === undefined) return;
-        view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, checked: !this.node.attrs.checked }));
-      });
-    }
-    this.contentDOM = document.createElement("div");
-    this.contentDOM.className = "nt-item-text";
-    this.dom.append(marker, this.contentDOM);
-    this.paint();
-    this.showTask(taskOf(decorations));
-  }
-  /** The classes paint() put on, the item's own: others on it are decorations' (a line from a file), kept. */
-  private painted: string[] = [];
-  private paint() {
-    const { list, depth, checked, number } = this.node.attrs as { list: string; depth: number; checked: boolean; number: number };
-    this.dom.classList.remove(...this.painted);
-    this.painted = ["nt-item", `nt-${list}`, ...(checked ? ["nt-checked"] : [])];
-    this.dom.classList.add(...this.painted);
-    this.dom.style.setProperty("--depth", String(depth));
-    const marker = this.dom.firstElementChild as HTMLElement;
-    if (list === "task") marker.setAttribute("aria-checked", String(!!checked));
-    else marker.textContent = list === "ordered" ? `${number}.` : "";
-  }
-  /** "To todos" (a button) or "on your todos"; nothing when the row is not a to-do with words, or the page is read. */
-  private showTask(task: TaskMark | undefined) {
-    const was = this.task;
-    this.task = task;
-    if (was?.taskThere === task?.taskThere && !!was === !!task) return;
-    this.taskEl?.remove();
-    this.taskEl = null;
-    if (!task) return;
-    const el = document.createElement(task.taskThere ? "span" : "button");
-    el.className = task.taskThere ? "nt-in-todo" : "nt-to-todo";
-    el.contentEditable = "false";
-    el.textContent = task.taskThere ? t("notes.inTodo") : t("notes.toTodo");
-    if (!task.taskThere) {
-      (el as HTMLButtonElement).type = "button";
-      el.addEventListener("mousedown", (event) => event.preventDefault());
-      el.addEventListener("click", () => { if (this.task && !this.task.taskThere) this.put(this.task.taskRef, this.task.taskWords); });
-    }
-    this.taskEl = el;
-    this.dom.append(el);
-  }
-  update(node: PmNode, decorations: readonly Decoration[]) {
-    if (node.type !== this.node.type || node.attrs.list !== this.node.attrs.list) return false;
-    this.node = node;
-    this.paint();
-    this.showTask(taskOf(decorations));
-    return true;
-  }
-  /** A press on "to todos" is the button's, not the editor's (no cursor put there, no selection started). */
-  stopEvent(event: Event) {
-    return !!this.taskEl && this.taskEl.contains(event.target as Node);
-  }
-  ignoreMutation(mutation: MutationRecord | { type: "selection"; target: Node }) {
-    return mutation.type !== "selection" && !this.contentDOM.contains(mutation.target as Node);
-  }
-}
-
 /** A page with nothing written in it yet: one empty line. */
 const isBlank = (doc: PmNode) => doc.childCount <= 1 && !doc.firstChild?.content.size;
 const ADDRESS = /^https?:\/\/\S+$/i;
 /** HTML that carries its own formatting (a web page, a chat's rendered reply), pasted as it is. */
 const SEMANTIC_HTML = /<(?:strong|b|em|i|s|del|h[1-6]|ul|ol|li|table|a|code|blockquote|img)[\s>]/i;
 
-export function NoteEditor({ detail, readOnly, mode = "page", arranging = false, onLink, onState, onBlank, handle, exists, tasks, focus, flash, suggestions, onDecide, onError, onEdit, onMerged, onSubpage, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, paste, onAsk, onAskPage, asked, answer, onLetGo, marks, lit, onMark, pages, savedLinks, chats, onFindRelated }: {
+export interface NoteEditorProps {
   detail: PageDetail;
   readOnly: boolean;
   /** How the page is looked at; its words as they are, unless said. */
@@ -357,82 +135,103 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   /** A bench being arranged by hand (docs/design/workbench.md §4.3): each component shows what can be done to it,
    * and under them what can be put on. */
   arranging?: boolean;
-  /** A link to a page was clicked. */
-  onLink(target: string): void;
-  onState(state: SaveState): void;
-  /** Whether the page has no words at all, said when it changes (an empty page offers ways to start it). */
-  onBlank?(blank: boolean): void;
   handle?: Ref<EditorHandle>;
-  /** Whether a page by this name is in the library (a link to one that is not is dashed). */
-  exists(target: string): boolean;
-  /** The to-dos of this page already on the todo list (by ref), and how to put one there. */
-  tasks?: { listed: ReadonlySet<string>; put(ref: string, words: string): void };
-  /** One to-do to bring into view when the page opens: `<words key>:<which>`. */
-  focus?: string | null;
-  /** Words to find and flash when the page opens (a line the assistant gathered from here), or a heading a link named. */
-  flash?: string | { heading: string } | null;
-  /** The assistant's suggestions to change words here, shown in place. */
-  suggestions?: readonly Suggestion[];
-  onDecide?(suggestion: Suggestion, accept: boolean): void;
-  /** Something the user did could not be done (a file not put in). */
-  onError(message: string): void;
+  /** How saving goes (usePageSave.ts). */
+  save: {
+    onState(state: SaveState): void;
+    /** The page's file changed elsewhere while it was written in, and those changes were brought in beside the user's
+     * (they touched other blocks); the page is saved again with both. */
+    onMerged?(): void;
+  };
   /** The words changed here (typed, pasted, a to-do ticked). */
   onEdit?(): void;
-  /** The page's file changed elsewhere while it was written in, and those changes were brought in beside the user's
-   * (they touched other blocks); the page is saved again with both. */
-  onMerged?(): void;
-  /** Makes a page under this one (from the / menu) and answers its name. */
-  onSubpage?(): Promise<string | null>;
-  /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (Notes.tsx). */
-  onPasted?(text: string): void;
-  /** Words were pasted into the page while it had words of its own (notes-study.md 3.1): it may offer to merge them. */
-  onAdded?(text: string): void;
-  /** Files were put in the page (pasted, dropped, picked), with what the home node read of each PDF or text file. */
-  onFiled?(kept: Attached[]): void;
-  /** A line's `p.12` was clicked: the link to that page of a file (`Attachments/x.pdf#page=12`). */
-  onSource?(target: string): void;
-  /** Zirma's square on a material in the page was pressed (square.ts): the page opens the ways to ask beside it. */
-  onSquare?: AskOn;
-  /** Two files or more, or a folder, put on the page: a batch, one page each (notes-study.md 4), not embeds here. */
-  onBatch?(files: Promise<File[]>): void;
-  /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
-  paste?: string | null;
-  /** The user asks Zirma about the selected words (the bar over them: explain, translate, ask; ⌘J asks), or about the
-   * page (`/ask`). */
-  onAsk?(selected: Selected, kind: AskKind): void;
-  onAskPage?(): void;
-  /** Whether the words last asked about are still being asked about (in the bar, or being answered): they stay
-   * marked until not. */
-  asked?: boolean;
-  /** Where the answer to the asked words is drawn (Notes' answer card), under their block while they are marked. */
-  answer?: HTMLElement | null;
-  /** Escape in the page while the answer is open: it goes. */
-  onLetGo?(): void;
-  /** The blocks Zirma wrote (notes-agent.md §3.7): a mark beside the first of each write, and where a click goes. */
-  marks?: readonly PageMark[];
-  /** The run whose reply is pointed at in Zirma's panel: the blocks it wrote light up. */
-  lit?: string | null;
-  onMark?(mark: PageMark): void;
-  /** The pages `[[` offers to link to. */
-  pages?: readonly LinkPage[];
-  /** The links saved in Links, for 「从链接里选」 (absent when Links is not there). */
-  savedLinks?: readonly PickLink[];
-  /** The user's conversations: how a card put in the page reads and opens one, and those 「对话」 offers. */
-  chats?: NoteChats;
-  /** 「找相关的」 in the + list: asks Zirma for what belongs with this page (absent where it cannot be asked). */
-  onFindRelated?(): void;
-}) {
+  /** Whether the page has no words at all, said when it changes (an empty page offers ways to start it). */
+  onBlank?(blank: boolean): void;
+  /** Something the user did could not be done (a file not put in). */
+  onError(message: string): void;
+  /** What the page points to, and where a press on it goes. */
+  links: {
+    /** A link to a page was clicked. */
+    onLink(target: string): void;
+    /** Whether a page by this name is in the library (a link to one that is not is dashed). */
+    exists(target: string): boolean;
+    /** A line's `p.12` was clicked: the link to that page of a file (`Attachments/x.pdf#page=12`). */
+    onSource?(target: string): void;
+    /** Zirma's square on a material in the page was pressed (square.ts): the page opens the ways to ask beside it. */
+    onSquare?: AskOn;
+  };
+  /** What the + list and the / menu offer to put in the page. */
+  menu?: {
+    /** Makes a page under this one and answers its name. */
+    onSubpage?(): Promise<string | null>;
+    /** The pages `[[` offers to link to. */
+    pages?: readonly LinkPage[];
+    /** The links saved in Links, for 「从链接里选」 (absent when Links is not there). */
+    savedLinks?: readonly PickLink[];
+    /** The user's conversations: those 「对话」 offers, and how a card put in the page reads and opens one. */
+    chats?: NoteChats;
+    /** 「找相关的」: asks Zirma for what belongs with this page (absent where it cannot be asked). */
+    onFindRelated?(): void;
+  };
+  /** Words and files put into the page by pasting or dropping. */
+  input?: {
+    /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
+    paste?: string | null;
+    /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (Notes.tsx). */
+    onPasted?(text: string): void;
+    /** Words were pasted into the page while it had words of its own (notes-study.md 3.1): it may offer to merge them. */
+    onAdded?(text: string): void;
+    /** Files were put in the page (pasted, dropped, picked), with what the home node read of each PDF or text file. */
+    onFiled?(kept: Attached[]): void;
+    /** Two files or more, or a folder, put on the page: a batch, one page each (notes-study.md 4), not embeds here. */
+    onBatch?(files: Promise<File[]>): void;
+  };
+  /** Asking Zirma about the page's words, and its answer under them. */
+  ask?: {
+    /** The user asks Zirma about the selected words (the bar over them: explain, translate, ask; ⌘J asks). */
+    onAsk?(selected: Selected, kind: AskKind): void;
+    /** The user asks Zirma about the page (`/ask`). */
+    onAskPage?(): void;
+    /** Whether the words last asked about are still being asked about (in the bar, or being answered): they stay
+     * marked until not. */
+    asked?: boolean;
+    /** Where the answer to the asked words is drawn (Notes' answer card), under their block while they are marked. */
+    answer?: HTMLElement | null;
+    /** Escape in the page while the answer is open: it goes. */
+    onLetGo?(): void;
+  };
+  /** What Zirma did here. */
+  zirma?: {
+    /** The blocks Zirma wrote (notes-agent.md §3.7): a mark beside the first of each write, and where a click goes. */
+    marks?: readonly PageMark[];
+    /** The run whose reply is pointed at in Zirma's panel: the blocks it wrote light up. */
+    lit?: string | null;
+    onMark?(mark: PageMark): void;
+    /** Zirma's suggestions to change words here, shown in place. */
+    suggestions?: readonly Suggestion[];
+    onDecide?(suggestion: Suggestion, accept: boolean): void;
+  };
+  /** What the page brings into view as it opens. */
+  opening?: {
+    /** One to-do: `<words key>:<which>`. */
+    focus?: string | null;
+    /** Words to find and flash (a line the assistant gathered from here), or a heading a link named. */
+    flash?: string | { heading: string } | null;
+  };
+  /** The to-dos of this page already on the todo list (by ref), and how to put one there. */
+  tasks?: { listed: ReadonlySet<string>; put(ref: string, words: string): void };
+}
+
+export function NoteEditor(props: NoteEditorProps) {
+  const { detail, readOnly, mode = "page", arranging = false, handle, menu, ask, zirma, tasks } = props;
   const notes = useNotesAddresses();
   const host = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
-  const files = useRef<HTMLInputElement>(null);
-  const photos = useRef<HTMLInputElement>(null);
-  const camera = useRef<HTMLInputElement>(null);
+  const chooser = useRef<FileChooserHandle>(null);
   /** A web address is being asked for (the list's Link or Video), to go where the cursor is. */
   const [addressAsk, setAddressAsk] = useState<AddressAsk | null>(null);
-  /** 「从链接里选」 is open. */
-  const [pickingLinks, setPickingLinks] = useState(false);
-  const [pickingChats, setPickingChats] = useState(false);
+  /** 「从链接里选」 or 「对话」 is open. */
+  const [picking, setPicking] = useState<Picking | null>(null);
   /** The cursor is in the page's words: the bar over a phone's keyboard is theirs (keyboardBar.tsx). */
   const [focused, setFocused] = useState(false);
   const view = useRef<EditorView | null>(null);
@@ -444,7 +243,6 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   });
   /** The words as they stood when the page was last looked at another way (`mode`): what is not saved yet stays. */
   const keptDoc = useRef<PmNode | null>(null);
-  const copied = useRef<PmNode | null>(null);
   /** A cover is used, not typed in; what its components change is still saved. */
   const typed = !readOnly && mode !== "bench";
   /** The user put the cursor in the words (since the page was loaded): it marks where 「放进这一页」 goes. */
@@ -452,73 +250,40 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   /** The page as a paste into it while empty left it (EditorHandle.pastedAs). */
   const pastedAs = useRef<string | null>(null);
   /** Changes with every change to the editor, for what floats over it. */
-  const [tick, setTick2] = useState(0);
-  const [slashIndex, setSlashIndex] = useState(0);
-  /** The `/` that was closed with Escape: its menu stays closed until the cursor leaves it. */
-  const dismissed = useRef<number | null>(null);
-  /** The menu typed into the words (`/` or `[[`), if one is open, and its chosen line. */
-  const slashRef = useRef<{ at: MenuAt | null; index: number }>({ at: null, index: 0 });
+  const [tick, setTick] = useState(0);
+  const redraw = () => setTick((n) => n + 1);
+  const keep = useKeepLink();
+  const latest = useRef({ ...props, keep, here: detail.id });
+  latest.current = { ...props, keep, here: detail.id };
+  const saving = usePageSave({ detail, readOnly, view, onState: props.save.onState, onMerged: props.save.onMerged });
   /** The selected words go to the bar under the page, and stay marked here while they are asked about. */
   const askSelected = (kind: AskKind = "ask"): boolean => {
     const editor = view.current;
-    const picked = editor && latest.current.onAsk ? selectedSource(editor.state) : null;
-    if (!editor || !picked) return false;
+    const onAsk = latest.current.ask?.onAsk;
+    const picked = editor && onAsk ? selectedSource(editor.state) : null;
+    if (!editor || !onAsk || !picked) return false;
     // The mark shows the words from now on; the selection's own bar goes (the cursor is about to leave for the bar).
     const tr = editor.state.tr.setMeta(askedKey, { from: picked.from, to: picked.to }).setMeta("addToHistory", false);
     editor.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(picked.to))));
-    latest.current.onAsk!(picked, kind);
+    onAsk(picked, kind);
     return true;
   };
   const slashContext = {
-    newSubpage: () => latest.current.onSubpage?.() ?? Promise.resolve(null),
-    pickFiles: (from?: "photos" | "camera") => (from === "photos" ? photos : from === "camera" ? camera : files).current?.click(),
+    newSubpage: () => latest.current.menu?.onSubpage?.() ?? Promise.resolve(null),
+    pickFiles: (from?: "photos" | "camera") => chooser.current?.choose(from),
     askAddress: (kind: AddressAsk) => setAddressAsk(kind),
     ask: askSelected,
-    askPage: () => latest.current.onAskPage?.(),
-    links: () => ({ pages: latest.current.pages ?? [], here: latest.current.here }),
-    ...(savedLinks ? { pickLinks: () => setPickingLinks(true) } : {}),
-    ...(chats ? { pickChats: () => setPickingChats(true) } : {}),
-    ...(onFindRelated ? { findRelated: onFindRelated } : {}),
+    askPage: () => latest.current.ask?.onAskPage?.(),
+    links: () => ({ pages: latest.current.menu?.pages ?? [], here: latest.current.here }),
+    ...(menu?.savedLinks ? { pickLinks: () => setPicking("links") } : {}),
+    ...(menu?.chats ? { pickChats: () => setPicking("chats") } : {}),
+    ...(menu?.onFindRelated ? { findRelated: menu.onFindRelated } : {}),
   };
   // The editor's keys are set up once per page: they read the menu's choices as drawn now, not as they were then
   // (saved links, conversations or 「找相关」 can arrive after the page opens).
   const slashNow = useRef(slashContext);
   slashNow.current = slashContext;
-  /** Saved links put where the cursor was, each on a line of its own: a web page as its card, a video as its cover
-   * (docs/design/links-notes.md §2), after the cursor's line, or in its place when that line is empty. */
-  const putLinks = (chosen: readonly PickLink[]) => {
-    setPickingLinks(false);
-    putLines(chosen.map((link) => (link.video && videoOf(link.url) ? addressAs(link.url, "embed") : link.url)));
-  };
-  /** Conversations put where the cursor was, each on a line of its own as its card (notes-links-chats.md §4). */
-  const putChats = (chosen: readonly PickChat[]) => {
-    setPickingChats(false);
-    putLines(chosen.map((chat) => chatLine(chat.id, chat.title)));
-  };
-  /** Pieces kept as written (addresses, conversations), each on a line of its own, after the cursor's line, or in its
-   * place when that line is empty; the cursor after them. */
-  const putLines = (raws: readonly string[]) => {
-    const editor = view.current;
-    if (!editor || !raws.length) return;
-    const lines = raws.map((raw) => schema.nodes.paragraph.create(null, schema.nodes.atom.create({ raw })));
-    const { $from } = editor.state.selection;
-    const inBlock = $from.depth >= 1;
-    const empty = inBlock && !$from.parent.content.size && $from.parent.type === schema.nodes.paragraph;
-    const start = inBlock ? (empty ? $from.before(1) : $from.after(1)) : editor.state.doc.content.size;
-    let tr = empty ? editor.state.tr.replaceWith(start, $from.after(1), lines) : editor.state.tr.insert(start, lines);
-    const after = start + lines.reduce((size, line) => size + line.nodeSize, 0);
-    if (after >= tr.doc.content.size) tr = tr.insert(tr.doc.content.size, schema.nodes.paragraph.create());
-    editor.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(after + 1, tr.doc.content.size)))).scrollIntoView());
-    editor.focus();
-  };
-  const page = useRef<{ parsed: ParsedPage; text: string; fp: string | null; busy: boolean; again: boolean; stuck: boolean }>({
-    parsed: parsePage(detail.text), text: detail.text, fp: detail.fp, busy: false, again: false, stuck: false,
-  });
-  const timer = useRef<number | undefined>(undefined);
-  const settled = useRef<Array<(saved: boolean) => void>>([]);
-  const [, setTick] = useState(0);
-  const report = useRef(onState);
-  report.current = onState;
+  const slash = useSlashMenu(() => slashNow.current, redraw);
   const blankNow = useRef<boolean | null>(null);
   const tellBlank = (doc: PmNode) => {
     const blank = isBlank(doc);
@@ -526,131 +291,40 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     blankNow.current = blank;
     latest.current.onBlank?.(blank);
   };
-  const linkTo = useRef(onLink);
-  linkTo.current = onLink;
-  const keep = useKeepLink();
-  const latest = useRef({ exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, keep, here: detail.id });
-  latest.current = { exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, keep, here: detail.id };
-  const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
+  const hooks = { list: () => latest.current.zirma?.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.zirma?.onDecide?.(one, accept) };
   const context = (): PageContext => ({
-    page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
-    ...(latest.current.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.onSquare?.(at, material) } : {}),
-    source: (target: string) => latest.current.onSource?.(target),
+    page: detail.id, library: detail.library, exists: (target) => latest.current.links.exists(target),
+    ...(latest.current.links.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.links.onSquare?.(at, material) } : {}),
+    source: (target: string) => latest.current.links.onSource?.(target),
     card: notes.card,
     // Without the conversations a card keeps the title the file wrote: never 「不在了」 for want of asking.
-    ...(latest.current.chats ? { chat: (id: string) => latest.current.chats?.read(id) ?? Promise.resolve(null) } : {}),
-    ...(latest.current.chats?.open ? { openChat: (id: string) => latest.current.chats?.open?.(id) } : {}),
+    ...(latest.current.menu?.chats ? { chat: (id: string) => latest.current.menu?.chats?.read(id) ?? Promise.resolve(null) } : {}),
+    ...(latest.current.menu?.chats?.open ? { openChat: (id: string) => latest.current.menu?.chats?.open?.(id) } : {}),
     // Read when the cursor comes to an address's line, so it says what is saved now.
     ...(latest.current.keep ? { keep: { saved: (url: string) => latest.current.keep?.saved(url) ?? true, save: (url: string) => latest.current.keep?.save(url) } } : {}),
   });
   /** Files into the page where they landed; then the page hears what was kept. */
   const putHere = (editor: EditorView, chosen: File[], at: number) => {
-    void putFiles(editor, chosen, at, detail.id, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.onFiled?.(kept); });
-  };
-
-  /** The file changed elsewhere since this page read it: its changes are put into the editor where they touch none of
-   * the user's (merge.ts), as one step outside ⌘Z, and the page then stands on that version of the file. False, with
-   * nothing changed, when they touch the same blocks: the user chooses (SaveBanner). */
-  const bringIn = (editor: EditorView, current: typeof page.current, theirs: { text: string; fp: string }): boolean => {
-    const theirsParsed = parsePage(theirs.text);
-    const base = blocksOf(docOf(current.parsed)), mine = blocksOf(editor.state.doc), elsewhere = blocksOf(docOf(theirsParsed));
-    const taken = mergeBlocks(base.map(blockKey), mine.map(blockKey), elsewhere.map(blockKey));
-    if (!taken?.length) return false;
-    const merged = taken.map((one) => (one.side === "mine" ? mine : elsewhere)[one.at]);
-    const runs = changedRuns(mine.map(blockKey), merged.map(blockKey));
-    if (!runs) return false;
-    // Where each of the editor's blocks starts; the runs come last first, so each place still holds when its turn comes.
-    const starts = [0];
-    for (const node of mine) starts.push(starts[starts.length - 1] + node.nodeSize);
-    const tr = editor.state.tr;
-    for (const run of runs) tr.replaceWith(starts[run.from], starts[run.to], merged.slice(run.withFrom, run.withTo));
-    editor.dispatch(tr.setMeta("addToHistory", false).setMeta(ELSEWHERE, true));
-    current.text = theirs.text;
-    current.fp = theirs.fp;
-    current.parsed = theirsParsed;
-    return true;
-  };
-
-  const dirty = () => {
-    const editor = view.current;
-    if (!editor || readOnly) return false;
-    const current = page.current;
-    const composed = compose(current.parsed, assignSources(current.parsed, docToBlocks(editor.state.doc)));
-    return !composed.ok || composed.text !== current.text;
-  };
-
-  const flush = async (): Promise<boolean> => {
-    window.clearTimeout(timer.current);
-    const current = page.current;
-    const editor = view.current;
-    if (readOnly) return true;
-    if (!editor || current.stuck) return false;
-    if (current.busy) { current.again = true; return new Promise((resolve) => settled.current.push(resolve)); }
-    const sent = editor.state.doc;
-    const blocks = docToBlocks(sent);
-    const composed = compose(current.parsed, assignSources(current.parsed, blocks));
-    if (!composed.ok) { report.current({ kind: "unsaved" }); return false; }
-    if (composed.text === current.text) { report.current({ kind: "saved" }); return true; }
-    current.busy = true;
-    report.current({ kind: "saving" });
-    let answer: Awaited<ReturnType<typeof notes.save>> | { failed: unknown };
-    try {
-      answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
-    } catch (error) {
-      answer = { failed: error };
-    }
-    current.busy = false;
-    if (view.current !== editor || page.current !== current) {
-      // An unmounted editor must not report a late failure or merge into the next page. What it wrote is still noted:
-      // words of it held after it closed stand on that version (heldEdits.ts).
-      if ("ok" in answer && answer.ok) { current.fp = answer.fp; current.text = composed.text; current.parsed = parsePage(composed.text); }
-      const saved = "ok" in answer && answer.ok && editor.state.doc === sent;
-      for (const resolve of settled.current.splice(0)) resolve(saved);
-      return saved;
-    }
-    if ("failed" in answer) report.current({ kind: "failed", error: answer.failed });
-    else if (answer.ok) {
-      current.fp = answer.fp;
-      current.text = composed.text;
-      current.parsed = parsePage(composed.text);
-      // Typing during a slow save may still be inside the debounce interval when navigation resumes.
-      if (editor.state.doc !== sent) current.again = true;
-      else report.current({ kind: "saved" });
-    } else if (answer.reason === "changed" && answer.current && bringIn(editor, current, answer.current)) {
-      // What changed elsewhere is in the editor now, beside the user's words, and the page stands on that version:
-      // saved again at once, on top of it.
-      current.again = true;
-      latest.current.onMerged?.();
-    } else {
-      // Not written: nothing more is tried until the user chooses.
-      current.stuck = true;
-      report.current(answer.reason === "changed" ? { kind: "changed", current: answer.current } : { kind: answer.reason === "library" ? "library" : "unsaved" });
-    }
-    let saved = "ok" in answer && answer.ok;
-    if (current.again && !current.stuck) { current.again = false; saved = await flush(); }
-    for (const resolve of settled.current.splice(0)) resolve(saved);
-    return saved;
+    void putFiles(editor, chosen, at, detail.id, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.input?.onFiled?.(kept); });
   };
 
   useImperativeHandle(handle, () => ({
     id: detail.id,
-    flush,
+    flush: saving.flush,
     load(text, fp) {
       placed.current = false;
-      const parsed = parsePage(text);
-      page.current = { parsed, text, fp, busy: false, again: false, stuck: false };
+      saving.standOn(text, fp);
       const editor = view.current;
-      if (editor) { editor.updateState(stateFor(parsed)); tellBlank(editor.state.doc); }
-      report.current({ kind: "saved" });
-      setTick((n) => n + 1);
+      if (editor) { editor.updateState(stateFor(saving.page.current.parsed)); tellBlank(editor.state.doc); }
+      redraw();
     },
     markdown() {
-      return view.current ? writeBlocks(docToBlocks(view.current.state.doc)) : page.current.text;
+      return view.current ? writeBlocks(docToBlocks(view.current.state.doc)) : saving.page.current.text;
     },
-    copied() { copied.current = view.current?.state.doc ?? null; },
+    copied() { saving.copied(view.current?.state.doc ?? null); },
     pastedAs: () => pastedAs.current,
-    fp: () => page.current.fp,
-    dirty,
+    fp: () => saving.page.current.fp,
+    dirty: saving.dirty,
     askedSource() {
       const editor = view.current;
       const range = editor ? askedKey.getState(editor.state) : null;
@@ -669,7 +343,10 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       const editor = view.current;
       return !!editor && flashAt(editor, headingBlock(editor.state.doc, heading));
     },
-    putLinks(links) { putLinks(links); },
+    putLinks(links) {
+      setPicking((was) => (was === "links" ? null : was));
+      putLinks(view.current, links);
+    },
     placeIn(scroller) {
       const editor = view.current;
       return editor ? placeOf(editor, scroller, placed.current && !readOnly) : null;
@@ -709,8 +386,8 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
 
   // ⌘J with words selected asks about them; with none, the workspace's ⌘J puts the cursor in the bar (the page).
   const pluginsFor = () => mode === "bench" ? [benchPlugin(), cardsPlugin({ forms: false }), stampsPlugin()]
-    : readOnly ? [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: false }), stampsPlugin()] : [studyPlugin(), marksPlugin(() => latest.current.onMark), editingRaw, cardsPlugin({ forms: true }), stampsPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
-      tasksPlugin(context), suggestPlugin(hooks), askedPlugin(() => latest.current.answer ?? null)];
+    : readOnly ? [studyPlugin(), marksPlugin(() => latest.current.zirma?.onMark), editingRaw, cardsPlugin({ forms: false }), stampsPlugin()] : [studyPlugin(), marksPlugin(() => latest.current.zirma?.onMark), editingRaw, cardsPlugin({ forms: true }), stampsPlugin(), rules, keymap({ "Mod-j": () => askSelected("ask") }), keys, keymap(baseKeymap), history(), dropCursor({ color: "var(--alf)" }), trailing,
+      tasksPlugin(context), suggestPlugin(hooks), askedPlugin(() => latest.current.ask?.answer ?? null)];
   const stateFor = (parsed: ParsedPage) => EditorState.create({
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)), plugins: pluginsFor(),
   });
@@ -723,11 +400,11 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     const taken = readOnly ? null : heldEdits.take(key);
     if (taken) {
       keptDoc.current = taken.edit.doc;
-      page.current = { text: taken.edit.text, fp: taken.edit.fp, parsed: parsePage(taken.edit.text), busy: false, again: false, stuck: false };
+      saving.page.current = standingOn(taken.edit.text, taken.edit.fp);
     }
     const editor = new EditorView(host.current!, {
       // Looked at another way: the same words, with what was not saved yet.
-      state: keptDoc.current ? EditorState.create({ doc: keptDoc.current, plugins: pluginsFor() }) : stateFor(page.current.parsed),
+      state: keptDoc.current ? EditorState.create({ doc: keptDoc.current, plugins: pluginsFor() }) : stateFor(saving.page.current.parsed),
       editable: () => editable,
       attributes: { class: "nt-doc", spellcheck: "false", "aria-label": t("notes.body") },
       nodeViews: {
@@ -749,13 +426,13 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
           window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
           return true;
         }
-        linkTo.current(node.attrs.target as string);
+        latest.current.links.onLink(node.attrs.target as string);
         return true;
       },
       handleDOMEvents: {
         // The cursor left the words (for the bar under the page, say): they are saved now, so a question asked
         // next is about the page as it stands.
-        blur() { setFocused(false); void flush(); return false; },
+        blur() { setFocused(false); void saving.flush(); return false; },
         // A picture copied or cut alone goes on the clipboard as the picture too, not only its address (copyPicture.ts).
         copy(view) { copyPicture(view.state, latest.current.here); return false; },
         cut(view) { copyPicture(view.state, latest.current.here); return false; },
@@ -780,18 +457,19 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
         // A picture copied out of a page comes with its bytes: it is the same picture, not a new file to keep.
         const own = carriesOwnPicture(event.clipboardData?.getData("text/html") ?? "");
         const files = own ? [] : [...(event.clipboardData?.files ?? [])];
-        if (files.length >= 2 && latest.current.onBatch) { latest.current.onBatch(Promise.resolve(files)); return true; }
+        const onBatch = latest.current.input?.onBatch;
+        if (files.length >= 2 && onBatch) { onBatch(Promise.resolve(files)); return true; }
         if (files.length) {
           putHere(view, files, view.state.selection.from);
           return true;
         }
         const text = event.clipboardData?.getData("text/plain")?.trim() ?? "";
         if (text && isBlank(view.state.doc)) {
-          latest.current.onPasted?.(text);
+          latest.current.input?.onPasted?.(text);
           // The page as the paste leaves it, read once it is in (it goes in after this).
           const editor = view;
           window.setTimeout(() => { pastedAs.current = writeBlocks(docToBlocks(editor.state.doc)); }, 0);
-        } else if (text) latest.current.onAdded?.(text);
+        } else if (text) latest.current.input?.onAdded?.(text);
         // Markdown copied from a code editor comes with HTML that is only its source, coloured: read the Markdown.
         const html = event.clipboardData?.getData("text/html") ?? "";
         const { $from } = view.state.selection;
@@ -828,73 +506,50 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
         if (!files.length) return false;
         // Two files or more, or a folder: a batch (its entries are taken now, while the drop still holds them).
         const folder = [...(transfer?.items ?? [])].some((item) => item.webkitGetAsEntry?.()?.isDirectory);
-        if (transfer && (files.length >= 2 || folder) && latest.current.onBatch) { event.preventDefault(); latest.current.onBatch(filesOf(transfer)); return true; }
+        const onBatch = latest.current.input?.onBatch;
+        if (transfer && (files.length >= 2 || folder) && onBatch) { event.preventDefault(); onBatch(filesOf(transfer)); return true; }
         const at = view.posAtCoords({ left: (event as DragEvent).clientX, top: (event as DragEvent).clientY })?.pos ?? view.state.selection.from;
         event.preventDefault();
         putHere(view, files, at);
         return true;
       },
       handleKeyDown(_view, event) {
-        const open = slashRef.current;
         if (event.isComposing) return false;
         // Escape lets an answer under asked words go (when no / menu is open to close first).
-        if (event.key === "Escape" && !open.at && latest.current.answer && latest.current.onLetGo) { latest.current.onLetGo(); return true; }
-        if (!open.at) return false;
-        const items = menuItems(open.at, slashNow.current);
-        if (!items.length) return false;
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          const next = (open.index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
-          slashRef.current.index = next; setSlashIndex(next);
-          return true;
-        }
-        if (event.key === "Enter" || event.key === "Tab") {
-          event.preventDefault();
-          items[Math.min(open.index, items.length - 1)].choose(editor);
-          slashRef.current.at = null;
-          return true;
-        }
-        if (event.key === "Escape") { dismissed.current = open.at.from; slashRef.current.at = null; setTick2((n) => n + 1); return true; }
-        return false;
+        const asking = latest.current.ask;
+        if (event.key === "Escape" && !slash.isOpen() && asking?.answer && asking.onLetGo) { asking.onLetGo(); return true; }
+        return slash.key(editor, event);
       },
       dispatchTransaction(transaction) {
         editor.updateState(editor.state.apply(transaction));
         if (transaction.docChanged) tellBlank(editor.state.doc);
-        const at = editable ? menuAt(editor.state) : null;
-        if (at && dismissed.current !== at.from) {
-          if (slashRef.current.at?.from !== at.from || slashRef.current.at.query !== at.query) { slashRef.current.index = 0; setSlashIndex(0); }
-          slashRef.current.at = at;
-        } else {
-          slashRef.current.at = null;
-          if (!at) dismissed.current = null;
-        }
-        setTick2((n) => n + 1);
+        slash.follow(editor.state, editable);
+        redraw();
         if (transaction.docChanged && !readOnly && !transaction.getMeta(ELSEWHERE)) {
           latest.current.onEdit?.();
-          window.clearTimeout(timer.current);
           // What a component changed (a door put on) is saved now; typing, a moment after it stops.
-          if (transaction.getMeta(widgetKey)) void flush();
-          else timer.current = window.setTimeout(() => void flush(), 700);
+          saving.changed(!!transaction.getMeta(widgetKey));
         }
       },
     });
     view.current = editor;
     if (taken) {
-      const standing = page.current;
+      const standing = saving.page.current;
       void taken.landed.then((written) => {
         // A save from heldEdits wrote them while the page opened: the page stands on that version, so its own save is
         // not refused as changed elsewhere.
-        if (written && page.current === standing && standing.fp === taken.edit.fp && !standing.busy) {
+        if (written && saving.page.current === standing && standing.fp === taken.edit.fp && !standing.busy) {
           standing.text = written.text;
           standing.fp = written.fp;
           standing.parsed = parsePage(written.text);
         }
-        if (view.current === editor) void flush();
+        if (view.current === editor) void saving.flush();
       });
     }
     tellBlank(editor.state.doc);
-    if (mode !== "bench") editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(latest.current.marks), lit: latest.current.lit ?? null }).setMeta("addToHistory", false));
+    if (mode !== "bench") editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(latest.current.zirma?.marks), lit: latest.current.zirma?.lit ?? null }).setMeta("addToHistory", false));
     if (editable) editor.dispatch(editor.state.tr.setMeta(tasksKey, latest.current.tasks?.listed ?? new Set()).setMeta("addToHistory", false));
+    const { focus, flash } = latest.current.opening ?? {};
     if (focus) {
       const [key, nth] = focus.split(":");
       requestAnimationFrame(() => showTask(editor, { library: detail.library, page: detail.id }, key, Number(nth)));
@@ -907,38 +562,28 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
     // A new page opens with the cursor in its first line.
     if (editable && !detail.text.trim()) editor.dispatch(editor.state.tr.setSelection(TextSelection.atStart(editor.state.doc)));
     // Made for words pasted onto Recent: they go in as a paste here would, and are saved at once.
-    const pasted = editable ? paste?.trim() : "";
+    const pasted = editable ? latest.current.input?.paste?.trim() : "";
     if (pasted && isBlank(editor.state.doc)) {
-      latest.current.onPasted?.(pasted);
+      latest.current.input?.onPasted?.(pasted);
       if (ADDRESS.test(pasted)) editor.dispatch(editor.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: pasted }), false));
       else editor.pasteText(pasted);
       pastedAs.current = writeBlocks(docToBlocks(editor.state.doc));
-      void flush();
+      void saving.flush();
     }
     const warn = (event: BeforeUnloadEvent) => {
-      if (page.current.busy || dirty()) {
+      if (saving.page.current.busy || saving.dirty()) {
         event.preventDefault();
         event.returnValue = true;
       }
     };
     window.addEventListener("beforeunload", warn);
-    const leave = () => void flush();
+    const leave = () => void saving.flush();
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("pagehide", leave);
-      const current = page.current;
-      if (copied.current !== editor.state.doc && (current.busy || dirty())) {
-        // Held in this window, and saved from there if this last save does not get through (heldEdits.ts).
-        const edit: HeldEdit = { key, library: detail.library, id: detail.id, title: detail.title, doc: editor.state.doc, text: current.text, fp: current.fp };
-        const { save } = notes;
-        heldEdits.hold(edit);
-        void flush().then((saved) => {
-          if (saved) { heldEdits.settle(edit, { saved: true }); return; }
-          const composed = compose(current.parsed, assignSources(current.parsed, docToBlocks(edit.doc)));
-          heldEdits.settle(edit, { saved: false, text: current.text, fp: current.fp, write: composed.ok ? composed.text : null, stuck: current.stuck, save });
-        });
-      }
+      // Words not saved yet are held in this window (heldEdits.ts).
+      saving.close(editor, key);
       keptDoc.current = editor.state.doc;
       editor.destroy();
       view.current = null;
@@ -951,26 +596,26 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   useEffect(() => {
     const editor = view.current;
     if (editor && typed) editor.dispatch(editor.state.tr.setMeta(suggestKey, true).setMeta("addToHistory", false));
-  }, [suggestions, typed]);
-  const unplaced = view.current && suggestions?.length ? placeEdits(view.current.state.doc, suggestions).unplaced : [];
+  }, [zirma?.suggestions, typed]);
+  const unplaced = view.current && zirma?.suggestions?.length ? placeEdits(view.current.state.doc, zirma.suggestions).unplaced : [];
 
   // The answer's card came or went: drawn again under the words.
   useEffect(() => {
     const editor = view.current;
     if (editor && typed) editor.dispatch(editor.state.tr.setMeta("answer", true).setMeta("addToHistory", false));
-  }, [answer, typed]);
+  }, [ask?.answer, typed]);
 
   // Asked and answered (or let go of): the words are no longer marked.
   useEffect(() => {
     const editor = view.current;
-    if (editor && !asked && askedKey.getState(editor.state)) editor.dispatch(editor.state.tr.setMeta(askedKey, null).setMeta("addToHistory", false));
-  }, [asked]);
+    if (editor && !ask?.asked && askedKey.getState(editor.state)) editor.dispatch(editor.state.tr.setMeta(askedKey, null).setMeta("addToHistory", false));
+  }, [ask?.asked]);
 
   // What Zirma wrote here was read again (the page changed), or a reply is pointed at in the panel.
   useEffect(() => {
     const editor = view.current;
-    if (editor && mode !== "bench") editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(marks), lit: lit ?? null }).setMeta("addToHistory", false));
-  }, [marks, lit, mode]);
+    if (editor && mode !== "bench") editor.dispatch(editor.state.tr.setMeta(marksKey, { marks: marksByPrint(zirma?.marks), lit: zirma?.lit ?? null }).setMeta("addToHistory", false));
+  }, [zirma?.marks, zirma?.lit, mode]);
 
   // The todo list changed (a to-do was put there): the marks at the to-dos follow.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the marks follow the listed to-dos, not every change to the todo bridge
@@ -1004,22 +649,15 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       )}
       {arranging && mode === "bench" && <BenchTray faces={faces} add={(kind) => { if (view.current) arrangeIn(view.current, { do: "add", text: newWidget(kind) }); }} />}
       {typed && <Overlays view={view.current} host={wrap.current} tick={tick}
-        slash={slashRef.current.at ? { at: slashRef.current.at, index: slashIndex, setIndex: (n) => { slashRef.current.index = n; setSlashIndex(n); }, close: () => { slashRef.current.at = null; setTick2((n) => n + 1); } } : null}
+        slash={slash.drawn}
         context={slashContext} address={addressAsk ? { kind: addressAsk, close: () => setAddressAsk(null) } : null} />}
-      {pickingLinks && savedLinks && <LinkPick links={savedLinks} onPut={putLinks} onClose={() => { setPickingLinks(false); view.current?.focus(); }} />}
-      {pickingChats && chats && <ChatPick chats={chats.list} onPut={putChats} onClose={() => { setPickingChats(false); view.current?.focus(); }} />}
+      <Pickers picking={picking} view={view} savedLinks={menu?.savedLinks} chats={menu?.chats} onDone={() => setPicking(null)} />
       {/* The bar over a phone's keyboard is the page's last row, under the words that scroll (notes.css shows it only
           on a phone with its keyboard up). */}
       {typed && focused && view.current && wrap.current?.closest(".nt-main") && createPortal(
         <KeyboardBar view={view.current} context={slashContext} tick={tick} />, wrap.current.closest(".nt-main")!)}
       {/* Any files; pictures alone (a phone then offers its photo library); one picture straight from the camera. */}
-      {([[files, {}], [photos, { accept: "image/*" }], [camera, { accept: "image/*", capture: "environment", multiple: false }]] as const).map(([ref, more], i) => (
-        <input key={i} ref={ref} type="file" multiple hidden tabIndex={-1} {...more} onChange={(event) => {
-          const chosen = [...(event.target.files ?? [])];
-          event.target.value = "";
-          if (view.current && chosen.length) putHere(view.current, chosen, view.current.state.selection.from);
-        }} />
-      ))}
+      <FileChooser handle={chooser} onChosen={(chosen) => { if (view.current) putHere(view.current, chosen, view.current.state.selection.from); }} />
     </div>
   );
 }
