@@ -2,7 +2,7 @@
  * use a private on-disk world and leave without running any JS rollback or closing the database. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fs, { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +72,20 @@ function noPending(root: string) {
   const pending = join(root, "world.sqlite.note-writes");
   assert.deepEqual(fs.existsSync(pending) ? readdirSync(pending) : [], []);
   assert.deepEqual(readdirSync(join(root, "Notes"), { recursive: true }).filter((name) => String(name).includes(".zirma-")), []);
+}
+
+const originals = (folder: string) => readdirSync(folder).filter((name) => name.endsWith(".zirma-original"))
+  .map((name) => fs.readFileSync(join(folder, name), "utf8"));
+
+/** The records the interrupted process left, in the order it wrote them. */
+const records = (root: string) => {
+  const dir = join(root, "world.sqlite.note-writes");
+  return readdirSync(dir).sort().map((name) => join(dir, name));
+};
+
+/** As if the database was put back from a copy older than the proposal. */
+function forget(root: string) {
+  for (const path of records(root)) writeFileSync(path, JSON.stringify({ ...JSON.parse(fs.readFileSync(path, "utf8")), proposal: "gone" }));
 }
 
 for (const when of ["swap", "first", "both"]) {
@@ -151,5 +165,58 @@ test("a later error in the outer transaction restores both pages immediately", (
   assert.deepEqual(files(), ["Friday\n", "Friday\n"]);
   assert.deepEqual(hits("Friday"), pages);
   assert.deepEqual(history(), [0, 0]);
+  noPending(root);
+});
+
+test("a record whose proposal the database does not have leaves the pages and their earlier versions, and the notes open", (t) => {
+  const { root, folder } = interrupt(t, "both");
+  forget(root);
+  for (let i = 0; i < 2; i++) {
+    const { world, files, hits } = open(root);
+    try {
+      assert.deepEqual(files(), ["Monday\n", "Monday\n"]);
+      assert.deepEqual(hits("Monday"), pages);
+      assert.deepEqual(originals(folder), ["Friday\n", "Friday\n"]);
+      // Set aside, so a later start does not take them for its own.
+      assert.deepEqual(records(root).map((path) => path.endsWith(".json.kept")), [true, true]);
+    } finally { world.close(); }
+  }
+});
+
+test("a page caught between its two renames comes back, whatever the database says", (t) => {
+  const { root } = interrupt(t, "swap");
+  forget(root);
+  const { world, files } = open(root);
+  t.after(() => world.close());
+  assert.deepEqual(files(), ["Friday\n", "Friday\n"]);
+  noPending(root);
+});
+
+for (const what of ["cut short", "missing its page"]) {
+  test("a record that cannot be read does not keep the notes or the other pages from coming back: " + what, (t) => {
+    const { root, folder } = interrupt(t, "both");
+    writeFileSync(records(root)[1], what === "cut short" ? "{" : JSON.stringify({ root: fs.realpathSync(folder), proposal: "x" }));
+    for (let i = 0; i < 2; i++) {
+      const { world, files } = open(root);
+      try {
+        assert.deepEqual(files(), ["Friday\n", "Monday\n"]);
+        assert.deepEqual(originals(folder), ["Friday\n"]);
+        assert.equal(records(root).length, 1);
+      } finally { world.close(); }
+    }
+  });
+}
+
+test("pages that cannot be put back now are put back at the next start, the last write first", (t) => {
+  const { root, folder } = interrupt(t, "mixed");
+  const left = pages.map((id) => fs.readFileSync(join(folder, id + ".md"), "utf8"));
+  chmodSync(folder, 0o500);
+  try {
+    const { world, files } = open(root);
+    try { assert.deepEqual(files(), left); } finally { world.close(); }
+  } finally { chmodSync(folder, 0o700); }
+  const { world, files } = open(root);
+  t.after(() => world.close());
+  assert.deepEqual(files(), ["Friday\n", "Friday\n"]);
   noPending(root);
 });

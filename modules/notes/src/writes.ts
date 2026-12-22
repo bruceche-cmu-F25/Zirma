@@ -10,7 +10,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { acceptingProposal, getProposal, operatorLog, type World } from "@zirma/module-kit";
+import { acceptingProposal, getProposal, operatorLog, ProposalStateError, type World } from "@zirma/module-kit";
 import { fingerprint, LibraryError, TRASH_DIR, VERSIONS_DIR, type Library } from "./library.ts";
 
 /** A page's text and its fingerprint, as the file holds it now. */
@@ -301,23 +301,62 @@ function finishEdit(library: Library, entry: EditRecord, files: PendingFiles, co
   rmSync(record, { force: true });
 }
 
+/** The record in a file, or null if it is not one (the disk lost part of it). */
+function readRecord(path: string): EditRecord | null {
+  let entry: Partial<EditRecord> | null;
+  try { entry = JSON.parse(readFileSync(path, "utf8")); }
+  catch (error) { if (error instanceof SyntaxError) return null; throw error; }
+  const whole = [entry?.root, entry?.proposal, entry?.page, entry?.written].every((one) => typeof one === "string");
+  return whole ? entry as EditRecord : null;
+}
+
+/** Whether the database kept a write: null if it does not have the proposal (it was put back from an older copy).
+ * A write whose swap never finished, or that left nothing to put back, needs no answer from it. */
+function committedEdit(world: World, entry: EditRecord, files: PendingFiles): boolean | null {
+  if (existsSync(files.temporary) || !existsSync(files.original)) return false;
+  try { return getProposal(world, entry.proposal).state === "executed"; }
+  catch (error) { if (error instanceof ProposalStateError) return null; throw error; }
+}
+
 /** Called before the library is used after a restart. SQLite either kept the decision and all its history,
- * or rolled them back. Return the paths to reindex, including any files changed elsewhere in the meantime. */
+ * or rolled them back. Return the paths to reindex, including any files changed elsewhere in the meantime.
+ *
+ * No record keeps the notes from opening. One that nothing can settle is set aside under another name, with the
+ * page and its earlier version left as they are: numbers start over with each process, so a record left in line
+ * could come before a newer one for the same page. One that failed (a folder that cannot be written now) stays in
+ * line for the next start, and so do the earlier writes to its page, which can only be undone after it. */
 export function recoverEdits(world: World, library: Library): string[] {
   const dir = recordsDir(world);
   if (world.path === ":memory:" || !existsSync(dir)) return [];
+  const root = realpathSync(library.root);
   const pages = new Set<string>();
+  const failed = new Set<string>();
   for (const name of readdirSync(dir).sort().reverse()) {
     const match = /^(\d{12}-[a-f0-9]{24})\.json(\.tmp)?$/.exec(name);
     if (!match) continue;
     const path = join(dir, name);
-    if (match[2]) { unlinkSync(path); continue; }
-    const entry: EditRecord = JSON.parse(readFileSync(path, "utf8"));
-    if (entry.root !== realpathSync(library.root)) continue;
-    const files = pendingFiles(world, library, entry.page, match[1]);
-    const committed = getProposal(world, entry.proposal).state === "executed";
-    finishEdit(library, entry, files, committed);
-    pages.add(entry.page);
+    let page: string | null = null;
+    try {
+      if (match[2]) { unlinkSync(path); continue; }
+      const entry = readRecord(path);
+      if (!entry) {
+        renameSync(path, path + ".kept");
+        operatorLog(`notes: a pending edit's record cannot be read, its page is left as it is: ${path}.kept`);
+        continue;
+      }
+      if (entry.root !== root || failed.has(entry.page)) continue;
+      page = entry.page;
+      const files = pendingFiles(world, library, page, match[1]);
+      const committed = committedEdit(world, entry, files);
+      if (committed === null) {
+        renameSync(path, path + ".kept");
+        operatorLog(`notes: a pending edit's proposal is not in the database, its page is left as it is, earlier version kept at ${files.original}`);
+      } else finishEdit(library, entry, files, committed);
+      pages.add(page);
+    } catch (error) {
+      if (page !== null) failed.add(page);
+      operatorLog("notes: leaving a pending edit for the next start: " + String(error));
+    }
   }
   return [...pages];
 }
