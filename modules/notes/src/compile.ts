@@ -2,63 +2,96 @@
  * in the notes' settings, and when the user asks, it reads the pages the user changed since and keeps the page about
  * them (“关于你”) as its understanding of who they are. Nothing else: it no longer gathers subjects into pages of its
  * own or suggests changes to the user's pages. This file decides whether a pass is due and what it is told; the home
- * node starts it as a run under the notes' own profile (`note-compile`), whose only tools are in index.ts. */
-import type { JobClock, JobRun, World } from "@zirma/module-kit";
+ * node starts it as a run under the notes' own profile (`note-compile`), whose only tools are in index.ts.
+ *
+ * Each pass is a job ticket (core job-tickets.ts, docs/design/job-runs.md J4), done once its run completes: a pass may
+ * rightly change nothing. When the last pass came off is its done ticket's; one that did not come off moves nothing,
+ * so its pages are the next pass's too, and the next is tried a while later (`retryAt`), not a week on. */
+import { latestTicket, retryAt, type JobClock, type JobRun, type Migration, type World } from "@zirma/module-kit";
+import { NOTE_MODULE } from "./follow.ts";
 import { ABOUT } from "./layer.ts";
 import type { Locale } from "./kept-format.ts";
 
-export interface CompileState {
+/** A pass's run is a job ticket now (J4): the table keeps no run of its own. */
+export const COMPILE_TICKET_MIGRATIONS: Migration[] = [{ id: "note:26", sql: "ALTER TABLE note_compile DROP COLUMN run;" }];
+
+/** The notes' weekly pass (jobs.ts). A pass the user asked for is a thing of its own, tried again on its own. */
+const COMPILE = { module: NOTE_MODULE, job: "compile" } as const;
+const ASKED = "asked";
+
+interface Kept {
   /** Off: nothing of the notes goes to a model for a pass (notes-two-layers.md 5). */
   enabled: boolean;
   /** The weekly pass's time of day, local `HH:MM` (the table's column is still called `daily`). */
   time: string;
-  /** When the last pass began looking: pages changed after this are the next pass's. */
-  lastAt: string | null;
-  /** When the last weekly (or first) pass began. */
-  lastWeekly: string | null;
   /** The user asked for a pass now. */
   asked: boolean;
-  run: string | null;
+  /** When a pass with nothing to look at was passed over, which is a pass of its own (`lastAt`, `lastWeekly`); a pass
+   * that came off from before tickets is here too. */
+  skippedAt: string | null; skippedWeekly: string | null;
+}
+
+export interface CompileState extends Omit<Kept, "skippedAt" | "skippedWeekly"> {
+  /** When the last pass that came off began looking: pages changed after this are the next pass's. */
+  lastAt: string | null;
+  /** When the last weekly (or first) one that came off began. */
+  lastWeekly: string | null;
+  /** A pass's run is going. */
+  running: boolean;
 }
 
 /** Off until the user switches it on: a pass sends the notes' words to the model, which is theirs to allow. */
-const DEFAULT: CompileState = { enabled: false, time: "07:30", lastAt: null, lastWeekly: null, asked: false, run: null };
+const DEFAULT: Kept = { enabled: false, time: "07:30", asked: false, skippedAt: null, skippedWeekly: null };
 
 const WEEK_MS = 7 * 86_400_000;
 
-export function compileState(world: World): CompileState {
+function kept(world: World): Kept {
   const row = world.db.prepare("SELECT * FROM note_compile WHERE one = 1").get();
   if (!row) return { ...DEFAULT };
   return {
-    enabled: row.enabled === 1, time: row.daily as string, lastAt: (row.last_at as string | null) ?? null, lastWeekly: (row.last_daily as string | null) ?? null,
+    enabled: row.enabled === 1, time: row.daily as string, skippedAt: (row.last_at as string | null) ?? null, skippedWeekly: (row.last_daily as string | null) ?? null,
     // Subjects asked for before 2026-12-09 are passed over; any ask is now "a pass now".
-    asked: (JSON.parse(row.asked as string) as string[]).length > 0, run: (row.run as string | null) ?? null,
+    asked: (JSON.parse(row.asked as string) as string[]).length > 0,
   };
 }
 
-function write(world: World, state: CompileState): void {
-  world.db.prepare(`INSERT INTO note_compile (one, enabled, daily, last_at, last_daily, asked, run) VALUES (1, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(one) DO UPDATE SET enabled = excluded.enabled, daily = excluded.daily, last_at = excluded.last_at, last_daily = excluded.last_daily, asked = excluded.asked, run = excluded.run`)
-    .run(state.enabled ? 1 : 0, state.time, state.lastAt, state.lastWeekly, JSON.stringify(state.asked ? ["*"] : []), state.run);
+const later = (...at: Array<string | null | undefined>) => at.reduce<string | null>((last, one) => (one && (!last || one > last) ? one : last), null);
+
+export function compileState(world: World): CompileState {
+  const { skippedAt, skippedWeekly, ...settings } = kept(world);
+  const weekly = latestTicket(world, { ...COMPILE, subject: null });
+  const asked = latestTicket(world, { ...COMPILE, subject: ASKED });
+  const doneWeekly = latestTicket(world, { ...COMPILE, subject: null, state: "done" })?.at;
+  const doneAsked = latestTicket(world, { ...COMPILE, subject: ASKED, state: "done" })?.at;
+  return {
+    ...settings, lastAt: later(skippedAt, doneWeekly, doneAsked), lastWeekly: later(skippedWeekly, doneWeekly),
+    running: weekly?.state === "open" || asked?.state === "open",
+  };
+}
+
+function write(world: World, state: Kept): void {
+  world.db.prepare(`INSERT INTO note_compile (one, enabled, daily, last_at, last_daily, asked) VALUES (1, ?, ?, ?, ?, ?)
+    ON CONFLICT(one) DO UPDATE SET enabled = excluded.enabled, daily = excluded.daily, last_at = excluded.last_at, last_daily = excluded.last_daily, asked = excluded.asked`)
+    .run(state.enabled ? 1 : 0, state.time, state.skippedAt, state.skippedWeekly, JSON.stringify(state.asked ? ["*"] : []));
 }
 
 export function setCompile(world: World, patch: { enabled?: boolean; time?: string }): CompileState {
   return world.tx(() => {
-    const state = compileState(world);
+    const state = kept(world);
     if (patch.enabled !== undefined) state.enabled = patch.enabled;
     if (patch.time !== undefined) {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(patch.time)) throw new Error("The time is HH:MM");
       state.time = patch.time;
     }
     write(world, state);
-    return state;
+    return compileState(world);
   });
 }
 
 /** The user asked for a pass now. */
 export function askCompile(world: World): void {
   world.tx(() => {
-    const state = compileState(world);
+    const state = kept(world);
     state.asked = true;
     write(world, state);
   });
@@ -83,20 +116,24 @@ function lastSlot(time: string, now: number): number {
 const linked = (ids: readonly string[]) => ids.map((id) => `[[${id}]]`).join(", ");
 
 /** Whether a pass is due now, and what it is told. Null: nothing to do (or passes are off, or one is running). The
- * weekly pass comes at the set time on the first day a week or more after the last one. */
-export function compileDue(world: World, input: { now: number; running: boolean; locale: Locale }): DuePass | null {
+ * weekly pass comes at the set time on the first day a week or more after the last one that came off. One that did
+ * not come off is tried again when `retryAt` says, as the kind it was; the user asking is a pass now. */
+export function compileDue(world: World, input: { now: number; locale: Locale }): DuePass | null {
   const state = compileState(world);
-  if (!state.enabled || input.running) return null;
+  if (!state.enabled || state.running) return null;
   const rows = world.db.prepare("SELECT id, mtime FROM note_pages WHERE zirma = 0 AND file = 1").all().map((row) => ({ id: row.id as string, mtime: row.mtime as number }));
   if (!rows.length) return null;
   const lastAt = state.lastAt ? Date.parse(state.lastAt) : null;
   // A day's slack: the slot a week on may fall a little before the moment the last pass began.
   const weeklyDue = !state.lastWeekly || lastSlot(state.time, input.now) - Date.parse(state.lastWeekly) > WEEK_MS - 86_400_000;
   const at = new Date(input.now).toISOString();
+  const waits = (subject: string | null) => { const retry = retryAt(world, { ...COMPILE, subject }); return retry !== null && input.now < retry; };
+  const askedAgain = retryAt(world, { ...COMPILE, subject: ASKED }) !== null && !waits(ASKED);
   let kind: DuePass["kind"];
-  if (lastAt === null) kind = "first";
-  else if (state.asked) kind = "asked";
-  else if (weeklyDue) kind = "weekly";
+  if (lastAt === null && !waits(null)) kind = "first";
+  else if (lastAt === null) return null;
+  else if (state.asked || askedAgain) kind = "asked";
+  else if (weeklyDue && !waits(null)) kind = "weekly";
   else return null;
 
   const ids = rows.filter((row) => lastAt === null || row.mtime > lastAt).sort((a, b) => b.mtime - a.mtime).map((row) => row.id);
@@ -114,14 +151,16 @@ export function compileDue(world: World, input: { now: number; running: boolean;
   return { kind, goal: lines.join("\n\n"), at };
 }
 
-/** A pass began (`run`), or a pass with nothing to look at was passed over (null). */
-export function compileStarted(world: World, pass: DuePass, run: string | null): void {
+/** A pass began (`started`: the user's ask is taken up; when it comes off is its ticket's), or a pass with nothing to
+ * look at was passed over (it is a pass of its own, made here). */
+export function compileStarted(world: World, pass: DuePass, started: boolean): void {
   world.tx(() => {
-    const state = compileState(world);
-    state.lastAt = pass.at;
-    if (pass.kind !== "asked") state.lastWeekly = pass.at;
+    const state = kept(world);
+    if (!started) {
+      state.skippedAt = pass.at;
+      if (pass.kind !== "asked") state.skippedWeekly = pass.at;
+    }
     state.asked = false;
-    state.run = run;
     write(world, state);
   });
 }
@@ -130,16 +169,15 @@ export function compileStarted(world: World, pass: DuePass, run: string | null):
  * `prune` takes sources that are gone out of Zirma's pages, which needs no model; a pass with nothing to look at is
  * only marked done. */
 export function compilePassRun(world: World, clock: JobClock, options: { locale: Locale; prune(): void }): JobRun | null {
-  const state = compileState(world);
-  const running = !!state.run && clock.runState(state.run) === "unfinished";
-  const pass = compileDue(world, { now: clock.now, running, locale: options.locale });
+  const pass = compileDue(world, { now: clock.now, locale: options.locale });
   if (!pass) return null;
   // Sources that are gone go first; the pass then sees the pages as they are.
   try { options.prune(); } catch { /* the library is not there: the pass will say so */ }
-  if (!pass.goal) { compileStarted(world, pass, null); return null; }
+  if (!pass.goal) { compileStarted(world, pass, false); return null; }
   return {
     requestId: `note-compile:${pass.kind}:${clock.now}`, goal: pass.goal, title: options.locale === "zh" ? "整理「关于你」" : "Keeping “About you”",
-    started: (runId) => compileStarted(world, pass, runId),
+    subject: pass.kind === "asked" ? ASKED : null,
+    started: () => compileStarted(world, pass, true),
   };
 }
 
