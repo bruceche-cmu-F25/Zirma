@@ -24,7 +24,7 @@ const home = join(base, "home");
 mkdirSync(join(home, ".ssh"), { recursive: true });
 const situation = (mode: SessionMode | null, extra: Partial<Situation> = {}): Situation => ({
   project: mode ? { root, mode, commands: [] } : null, others: [other], readable: [skills], files: [], unattended: false,
-  home, scratch: [], written: [], folders: [], tools: [], ...extra,
+  home, scratch: [], written: [], folders: [], tools: [], protectedDirs: [], ...extra,
 });
 const look = (path: string, how: "read" | "search" | "find" | "list" = "read"): ExternalCall => ({ kind: "look", how, path });
 const verdict = (call: ExternalCall, s: Situation) => decideCall(call, s).verdict;
@@ -61,6 +61,27 @@ test("changing and commands: only in a session, by its mode; outside the project
   const granted = situation("ask", { project: { root, mode: "ask", commands: ["npm test"] } });
   assert.equal(verdict({ kind: "command", command: "npm test -- --watch" }, granted), "free", "a granted command and longer ones that start with it");
   assert.equal(verdict({ kind: "command", command: "npm test; rm -rf ." }, granted), "ask");
+});
+
+test("a session set to always allow looks anywhere but the sensitive places, and writes in the temporary folders", () => {
+  const tmp = join(base, "tmp");
+  const data = join(base, "elsewhere", "world");
+  const edits = situation("edits", { scratch: [tmp], protectedDirs: [data] });
+  const write = (path: string): ExternalCall => ({ kind: "change", how: "write", path });
+  assert.equal(verdict(look(join(base, "notes", "a.md")), edits), "free");
+  assert.equal(verdict(look(join(base, "notes"), "search"), edits), "free");
+  assert.equal(verdict(look(home, "list"), edits), "free", "the names in the home folder");
+  assert.equal(verdict(look(join(base, "notes", "a.md")), situation("ask", { scratch: [tmp] })), "ask", "only in that mode");
+  // Sensitive places ask as before, and so does a search or a find that would pass through one.
+  for (const path of [join(home, ".ssh", "config"), join(base, "notes", ".env"), join(data, "world.sqlite")]) {
+    assert.deepEqual(decideCall(look(path), edits), { verdict: "ask", allowSession: false }, path);
+  }
+  for (const how of ["search", "find"] as const) for (const path of [home, base, "/", join(base, "elsewhere")]) assert.equal(verdict(look(path, how), edits), "ask", `${how} ${path}`);
+  assert.equal(verdict(write(join(tmp, "shots", "capture.mjs")), edits), "free");
+  assert.equal(verdict(write(join(tmp, ".env")), edits), "ask");
+  assert.equal(verdict(write(join(base, "notes", "a.md")), edits), "ask", "elsewhere, a change still asks");
+  assert.equal(verdict(write(join(tmp, "x.mjs")), situation("ask", { scratch: [tmp] })), "ask");
+  assert.equal(verdict(write(join(tmp, "x.mjs")), situation("plan", { scratch: [tmp] })), "refuse");
 });
 
 test("a path is judged where a write lands: through a link into folders not made yet, and through a link to nothing", () => {
@@ -135,8 +156,8 @@ test("sensitive places always ask, whatever else is allowed, and offer no folder
   assert.equal(verdict(look(join(base, "secrets", ".env")), situation(null, { files: [join(base, "secrets", ".env")] })), "free", "a file the user sent");
   assert.equal(verdict(look(join(root, ".env")), situation("ask")), "free", "the session's own project");
   assert.deepEqual(decideCall(look(key), situation(null, { unattended: true })), { verdict: "refuse", tell: GATE_TELL.denied });
-  assert.equal(sensitivePath(join(base, "docs", ".env.local"), home), true);
-  assert.equal(sensitivePath(join(base, "docs", "id_ed25519.pub"), home), false, "a public key");
+  assert.equal(sensitivePath(join(base, "docs", ".env.local"), home, []), true);
+  assert.equal(sensitivePath(join(base, "docs", "id_ed25519.pub"), home, []), false, "a public key");
 });
 
 test("「以后都允许」: a connector's tool offers its name as the grant, and once allowed runs freely, also unattended", () => {

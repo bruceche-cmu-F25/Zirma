@@ -25,6 +25,19 @@ export interface About {
   sticky?: boolean;
 }
 
+/** A page's door (docs/design/one-line.md 7.3): the pill at the end of the page's own row that sends you to the line
+ * under the page. Pressed, it flies down and becomes the line's label, and the line says what to tell it. Unlike an
+ * `About` it names no thing on the page and takes no words itself: they go the way plain words go on that page (the
+ * page puts them down, AskPlace.take, or Zirma reads them). */
+export interface Door {
+  /** The pill's words, and the label's. */
+  label: string;
+  /** What the empty field says while the label is there. */
+  hint: string;
+  /** The pill it was pressed on, to fly from; none (reduced motion, put there by keys): the label is simply there. */
+  from?: HTMLElement | null;
+}
+
 /** Where a page wants the ask bar, and what it says there (a goal's desk, docs/design/workbench.md §16.17 5): the
  * bar is the page's one, with its voice, its + and its send, only drawn elsewhere. */
 export interface AskPlace {
@@ -68,6 +81,11 @@ export interface PageLine {
   attach(about: About | null, how?: { show?: boolean }): void;
   /** The cursor into the bar with nothing in it: a question about the page as a whole (Notes' `/ask`). */
   focus(): void;
+  /** The page's door, while its label is in the line (Zirma's panel's input when the panel is open). */
+  door: Door | null;
+  /** Opens the page's door: its label goes into the line, or the panel's input while the panel is open (which stays
+   * open), and the cursor after it. Null takes it back out. */
+  openDoor(door: Door | null): void;
   /** Asks Zirma about something picked on this page. What it makes of it shows on the page, where the thing is.
    * Resolves with the run's id, for the page to follow. It joins the open conversation while that is recent and at
    * rest, unless `conversation` says which: null starts a new one, an id goes on with that one. */

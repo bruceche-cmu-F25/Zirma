@@ -22,7 +22,7 @@ export interface Upkeep { outputs: number; commands: number }
 /** One pass. It goes on from where the last one stopped (`core_upkeep.trimmed_seq`), so it reads only the events
  * that have come of age since, however long the log is. */
 export function tidyWorld(world: World, options: { now?: number; outputDays?: number; commandDays?: number } = {}): Upkeep {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   const outputBefore = iso(now - (options.outputDays ?? OUTPUT_DAYS) * DAY_MS);
   const commandBefore = iso(now - (options.commandDays ?? COMMAND_DAYS) * DAY_MS);
   return world.tx((db) => {

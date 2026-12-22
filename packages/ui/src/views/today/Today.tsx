@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Todo } from "@zirma/module-todo/types";
-import type { AwayDigest, StateResponse } from "@zirma/protocol";
+import type { AwayDigest, Proposal, StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { Detail } from "./Detail.tsx";
 import { inboxItems } from "../../shell/inbox.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import type { PageLine } from "../../shell/about.ts";
+import { DoorButton } from "../../shell/Door.tsx";
+import { EventSlip } from "../../shell/EventSlip.tsx";
+import { landedTodo, slipFor, type Said } from "../../shell/said.ts";
+import { useSaidLine } from "../../shell/useSaid.ts";
 import { Icon, type IconName } from "../../shell/icons.tsx";
 import { when as ago } from "../../shell/when.ts";
 import { dayStrip, todayFocus, todayLine, todayModel, untilText, type DayStrip, type LineRow, type TodayFocus, type TodayModel } from "../../shell/today.ts";
@@ -14,11 +18,11 @@ import { plainText } from "@zirma/words/markdown";
 import "./today.css";
 import { snapshotOf } from "../../modules.ts";
 import { openSettings } from "../../shell/settingsTab.ts";
-import { failureText, refusal } from "../../failure.ts";
+import { failureText } from "../../failure.ts";
 import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { useNow } from "../../shell/useNow.ts";
 import { siteOf } from "../../site.ts";
-import { localTime } from "../../time.ts";
+import { localDate, localTime } from "../../time.ts";
 import { inboxTarget } from "@zirma/words/notice";
 import { welcomeLines } from "@zirma/words/welcome";
 import { quietly } from "../../failure.ts";
@@ -82,13 +86,17 @@ function useNoModel(): boolean {
 }
 
 /** 一句: a greeting, then the one thing that is next, with the way in under it. */
-function Lede({ model, focus, over, name, go, doing, noModel, back }: {
+function Lede({ model, focus, over, name, go, doing, noModel, back, line }: {
   model: TodayModel; focus: TodayFocus; over: number; name: string | null; go: TodayProps["go"]; doing: Doing; noModel: boolean;
+  /** The line under the page, where the page's door sends you. */
+  line: PageLine;
   /** The user is back after a while away: the greeting says so, and what went on meanwhile. */
   back: string | null;
 }) {
   const hello = back ?? t(`today.hi.${model.part}`) + (name ? t("today.hi.name", { name }) : "") + t("today.stop");
   const decision = focus.kind === "decision" ? focus.item : undefined;
+  // An event from a line typed under a page is decided right here (one-line.md 2.4), not in a card.
+  const slip = slipFor(doing.said, decision?.proposal?.id);
   const lead = focus.kind === "event" ? focus.event : undefined;
   const imminent = focus.kind === "event" && focus.imminent;
   const place = placeLink(lead?.event.location);
@@ -120,9 +128,16 @@ function Lede({ model, focus, over, name, go, doing, noModel, back }: {
   }
   return (
     <section className="today-lede" data-notice-item={decision?.id} data-new={(decision && doing.arrived.has(decision.id)) || undefined} data-k={decision ? "warm" : undefined}>
-      <p className="today-hi" data-new={back ? "" : undefined}>{hello}</p>
+      <div className="today-lede-top">
+        <p className="today-hi" data-new={back ? "" : undefined}>{hello}</p>
+        {/* The page's door, beside the greeting: Today has no row of its own (one-line.md 7.3). Not while there is no
+            model: the card's own button, to connect one, is the step to take then. */}
+        {!noModel && <DoorButton line={line} label={t("door.today")} hint={t("door.today.hint")} />}
+      </div>
       <h2 className="today-next">{said}</h2>
-      {decision ? (
+      {decision && slip ? (
+        <div className="today-way"><EventSlip slip={slip} title={decision.title} today={model.date} onError={doing.onError} /></div>
+      ) : decision ? (
         <>
           {decision.summary && <p className="today-reason">{decision.summary}</p>}
           <div className="today-way">
@@ -202,12 +217,16 @@ interface RowProps {
   fresh?: boolean;
   /** One thing done from the row itself; `note` is said before it, quietly (the hour that is free). */
   act?: { label: string; note?: string; onAct(): void };
+  /** Typed in the line under a page, and Zirma is still reading it. */
+  reading?: boolean;
+  /** Under the words, above the row's own button: an event's yes and no. */
+  below?: ReactNode;
   onOpen(): void;
 }
 
 /** The one shape of row on this page: when · what kind · what it is, and a word of why · the way in. The whole row
  * opens the thing (the button's ::before covers it); the ring and the link out sit above that. */
-function Row({ when, tone, icon, k, onTick, ticked, pulse, what, why, out, past, quiet, open, item, fresh, act, onOpen }: RowProps) {
+function Row({ when, tone, icon, k, onTick, ticked, pulse, what, why, out, past, quiet, open, item, fresh, act, reading, below, onOpen }: RowProps) {
   return (
     <li className="today-row" data-notice-item={item} data-new={fresh || undefined} data-k={k ?? undefined} data-tone={tone} data-past={past || undefined} data-quiet={quiet || undefined} data-done={ticked || undefined} data-open={open || undefined}>
       <span className="today-when">{when}</span>
@@ -215,9 +234,10 @@ function Row({ when, tone, icon, k, onTick, ticked, pulse, what, why, out, past,
         ? <button type="button" className="today-kind today-tick" role="checkbox" aria-checked={!!ticked} aria-label={t("today.tick", { title: what })} disabled={ticked}
             onClick={(event) => { const row = event.currentTarget.closest("li"); row?.style.setProperty("--h", `${row.offsetHeight}px`); onTick(); }} />
         : <span className="today-kind">{pulse ? <i className="today-pulse" /> : icon ? <Icon name={icon} /> : null}</span>}
-      <button type="button" className="today-what" aria-expanded={open} onClick={onOpen}><span className="today-text"><b>{what}</b>{why && <span>{why}</span>}</span></button>
+      <button type="button" className="today-what" aria-expanded={open} onClick={onOpen}><span className="today-text"><b>{what}</b>{why && <span>{why}</span>}{reading && <span className="working-label" role="status">{t("todo.reading")}</span>}</span></button>
       {act && <button type="button" className="today-go today-act" onClick={act.onAct}>{act.note && <em>{act.note} · </em>}{act.label}</button>}
       {out && <a className="today-go" href={out.href} target="_blank" rel="noreferrer noopener">{out.label}<span aria-hidden="true"> ↗</span></a>}
+      {below && <div className="today-below">{below}</div>}
     </li>
   );
 }
@@ -246,6 +266,9 @@ interface Doing {
   /** Suggested hours the user has taken, by todo; and taking one, where a calendar can be written to. */
   placed: ReadonlyMap<string, string>;
   onPlace?: (todo: Todo, hour: string) => void;
+  /** The lines typed under the page: what is being read, and the events that wait for a tap (shell/said.ts). */
+  said: Said;
+  onError(problem: unknown): void;
 }
 
 function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
@@ -258,6 +281,8 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
   return <>{rows.map((row) => {
     if (row.kind === "wait") {
       // Decided here: the row opens its card (Detail.tsx) over the page (docs/design/status-and-speech.md §6).
+      const slip = slipFor(doing.said, row.item.proposal?.id);
+      if (slip) return <Row key={row.key} icon="cal" k="warm" item={row.item.id} fresh={doing.arrived.has(row.item.id)} what={row.item.title} below={<EventSlip slip={slip} title={row.item.title} today={doing.date} onError={doing.onError} />} onOpen={() => doing.onOpen(row.item.id)} />;
       return <Row key={row.key} icon="inbox" k="warm" item={row.item.id} fresh={doing.arrived.has(row.item.id)} what={row.item.title} why={row.item.summary} onOpen={() => doing.onOpen(row.item.id)} />;
     }
     if (row.kind === "event") {
@@ -278,6 +303,8 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
         return <Row key={row.key} {...near(row, row.at, place ? "" : row.block.location ?? "")} k={row.k} what={todo.title} out={out} {...tick} fresh={doing.lit.has(`t:${todo.id}`) || doing.lit.has(`e:${row.block.id}`)} onOpen={() => go("calendar.week")} />;
       }
       if (row.overdue) return <Row key={row.key} when={t(row.overdue > 99 ? "today.overdue.long" : "today.overdue.days", { n: row.overdue })} tone="late" k={row.k} what={todo.title} {...tick} onOpen={() => go("todo.list")} />;
+      // Just typed: it says so, and is offered no hour while its own may still be read out of it.
+      if (doing.said.reading.has(todo.id)) return <Row key={row.key} when={row.at} k={row.k} what={todo.title} reading {...tick} onOpen={() => go("todo.list")} />;
       const taken = doing.placed.get(todo.id);
       if (taken) return <Row key={row.key} when={taken} k={row.k} what={todo.title} why={t("today.placed")} {...tick} onOpen={() => go("todo.list")} />;
       if (row.guess) {
@@ -286,7 +313,7 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
         const offer = doing.onPlace ? { act: { note: free, label: t("today.place"), onAct: () => doing.onPlace!(todo, hour) } } : { why: free };
         return <Row key={row.key} k={row.k} what={todo.title} {...offer} {...tick} onOpen={() => go("todo.list")} />;
       }
-      const due = row.late ? { when: row.at, tone: "late" as const, why: t("today.overdue") } : near(row, row.at, "");
+      const due = row.late ? { when: row.at, tone: "late" as const, why: t("today.overdue") } : near(row, row.at, doing.said.inCalendar.has(todo.id) ? t("todo.inCalendar") : "");
       return <Row key={row.key} {...due} k={row.k} what={todo.title} {...tick} fresh={doing.lit.has(`t:${todo.id}`)} onOpen={() => go("todo.list")} />;
     }
     if (row.kind === "link") {
@@ -299,6 +326,8 @@ function Rows({ rows, doing }: { rows: LineRow[]; doing: Doing }) {
 
 /** A count in words, its number in ink. */
 const Counted = ({ text }: { text: string }) => <>{text.split(/(\d+)/).map((part, index) => (index % 2 ? <b key={index}>{part}</b> : part))}</>;
+
+const NO_TODOS: never[] = [], NO_PROPOSALS: Proposal[] = [];
 
 type Rest = "mail" | "doing" | "done";
 /** How long a todo ticked here stays on the line: its ring fills, its words are struck through, and after a beat the
@@ -328,12 +357,20 @@ function Group({ g, k, name, mark, sub, end, children }: { g: string; k?: string
 export function Today({ state, name, go, onOpenConversation, line: bar, focus: asked, onFocused, told }: TodayProps) {
   const api = useClient();
   const now = useNow(30_000);
+  // What is typed in the line lands here at once as a todo for today, and Zirma reads it (one-line.md 2.8).
+  const todoList = snapshotOf(state, "todo");
+  const typed = useSaidLine({
+    line: todoList ? bar : undefined, runs: state.runs, proposals: state.proposals ?? NO_PROPOSALS, receipts: state.receipts,
+    todos: todoList?.todos ?? NO_TODOS, calendar: snapshotOf(state, "calendar"), today: todoList?.today ?? localDate(new Date(now)),
+  });
+  // An event this window is writing in by itself is not one that waits on the user.
+  const settled = useMemo(() => (typed.writing.size ? { ...state, proposals: state.proposals?.filter((proposal) => !typed.writing.has(proposal.id)) } : state), [state, typed.writing]);
   const noModel = useNoModel();
   // A todo ticked here is struck through at once and stays for a moment, then folds away (today.css `today-leave`),
   // as on the todo page; after that the home node's state, where it is done, takes it off the line.
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
-  const model = useMemo(() => todayModel(state, now, leaving), [state, now, leaving]);
+  const model = useMemo(() => todayModel(settled, now, leaving), [settled, now, leaving]);
   const line = useMemo(() => todayLine(model), [model]);
   const focus = todayFocus(model);
   const waiting = focus.kind === "decision" ? line.wait.filter((row) => row.kind !== "wait" || row.item.id !== focus.item.id) : line.wait;
@@ -351,16 +388,13 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
       setTicked((current) => { const next = new Set(current); next.delete(id); return next; });
       setSaid({ text: failureText(why).text, problem: true });
     };
-    api.op("todo.complete", { id }).then(({ result }) => {
-      const answer = result as { error?: string; code?: string } | null;
-      if (answer?.error) untick(refusal(answer));
-    }, untick);
+    api.op("todo.complete", { id }).catch(untick);
   };
   // The thing open in its card over the page; one the page was asked to open comes up in it.
   const [open, setOpen] = useState<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the page is asked to open a thing
   useEffect(() => { if (asked) { setOpen(asked); setSaid(null); onFocused(); } }, [asked]);
-  const items = useMemo(() => inboxItems(state), [state]);
+  const items = useMemo(() => inboxItems(settled), [settled]);
   const opened = open ? items.find((item) => item.id === open) ?? null : null;
   // "And n more": the rest of what waits, on this page too.
   const [allWaiting, setAllWaiting] = useState(false);
@@ -426,15 +460,12 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
     const start = new Date(y, mo - 1, d, h, m);
     setPlaced((current) => new Map(current).set(todo.id, hour));
     const undo = () => setPlaced((current) => { const next = new Map(current); next.delete(todo.id); return next; });
-    api.op("calendar.create", { ...target, title: todo.title, when: { start: start.toISOString(), end: new Date(start.getTime() + 30 * 60_000).toISOString() } }).then((response) => {
-      const error = (response.result as { error?: string } | null)?.error;
-      if (!error) return setSaid(null);
-      undo();
-      setSaid({ text: failureText(calendarRefusal({ error })).text, problem: true });
-    }).catch((reason: Error) => { undo(); setSaid({ text: failureText(reason).text, problem: true }); });
+    api.op("calendar.create", { ...target, title: todo.title, when: { start: start.toISOString(), end: new Date(start.getTime() + 30 * 60_000).toISOString() } })
+      .then(() => setSaid(null), (reason: unknown) => { undo(); setSaid({ text: failureText(calendarRefusal(reason)).text, problem: true }); });
   };
   const inPlace: Doing = {
     go, ticked, onTick: tick, onOpen: (id) => { setOpen(id); setSaid(null); }, arrived, lit, now, date: model.date, placed, onPlace: target ? place : undefined,
+    said: typed, onError: (problem) => setSaid(problem ? { text: failureText(problem).text, problem: true } : null),
   };
   const shownWaiting = new Set([...waiting.flatMap((row) => (row.kind === "wait" ? [row.item.id] : [])), ...(focus.kind === "decision" ? [focus.item.id] : [])]);
   const restWaiting: LineRow[] = allWaiting
@@ -447,7 +478,9 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
   const [y, m, d] = model.ahead.date.split("-").map(Number);
   const tomorrowDay = new Date(y, m - 1, d).toLocaleDateString(intlLocale(), { weekday: "short" });
 
-  const { mail, doing, done } = model;
+  const { mail, done } = model;
+  // A line being read says so on its own row: it is not also one of the things Zirma is doing.
+  const doing = model.doing.filter(({ run }) => !typed.reading.has(landedTodo(run) ?? ""));
   const mailShown = mail.state === "ok" && mail.today > 0;
   // The letters already on the page are not said again when the count opens.
   const onPage = new Set(line.mail.flatMap((row) => (row.kind === "mail" ? [`${row.message.account}|${row.message.id}`] : [])));
@@ -472,7 +505,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
       <div className="today-col" data-two={hasSide || undefined}>
         {/* The first block, on a light sheet across both columns: the sentence, and beside it the day as a strip. */}
         <header className="today-head">
-          <Lede model={model} focus={focus} over={line.past.length} name={name} go={go} doing={inPlace} noModel={noModel} back={back} />
+          <Lede model={model} focus={focus} over={line.past.length} name={name} go={go} doing={inPlace} noModel={noModel} back={back} line={bar} />
           {strip && <Strip strip={strip} onOpen={() => go("calendar.week")} />}
         </header>
         <div className="today-main">

@@ -3,7 +3,7 @@
  * The home node hands these to the run drain; commands.ts says which profile a new run gets.
  */
 import { ASSISTANT_ACTOR, assistantNameOf, coreContext, describePreferences, getSettings, userLocale, type Locale, getConversation, getRun, sessionRoot, type RunProfile, type RunTool, type SessionMode, type World } from "@zirma/core";
-import { askUserTool, assistantTools, jobProfiles, moduleGuidance, moduleTalkGuidance, runTools, type ZirmaModule } from "@zirma/module-kit";
+import { askUserTool, assistantTools, jobProfiles, moduleGuidance, moduleTalkGuidance, runTools, sessionGuidance, sessionTools, type ZirmaModule } from "@zirma/module-kit";
 import { isLocalPage, type BrowserPage, type Desk } from "./desk.ts";
 import type { Processes } from "./processes.ts";
 import { recallTools } from "./recall.ts";
@@ -21,12 +21,9 @@ export const DEVELOPER_PROFILE = "developer";
 export const AUTOMATION_PROFILE = "automation";
 /** What the user is asked before a tool of a session goes further, in their language. */
 const ASK: Record<Locale, { readPage: string; background: string }> = {
-  zh: { readPage: "允许 {assistant} 读浏览器里这个页面吗？", background: "允许 {assistant} 在后台运行这条命令吗？" },
-  en: { readPage: "Let {assistant} read this page in the browser?", background: "Let {assistant} run this command in the background?" },
+  zh: { readPage: "允许 {assistant} 在这次对话里读浏览器中的这个网站吗？", background: "允许 {assistant} 在后台运行这条命令吗？" },
+  en: { readPage: "Let {assistant} read this site in the browser during this conversation?", background: "Let {assistant} run this command in the background?" },
 };
-/** Not for an automation's own runs: asking (nobody answers), making or changing automations and preferences (only
- * the user does), and forgetting a fact about the user (only on their asking; docs/design/memory.md 4.3). */
-const UNATTENDED_EXCLUDED = new Set(["ask_user", "automation_add", "automation_update", "area_add", "preference_add", "preference_remove", "note_forget"]);
 
 const PERSONA = `You are {assistant}, the user's personal assistant in Zirma, carrying out one request in a conversation.
 Use only the tools you have. Make exactly the changes the request asks for. If the request needs something
@@ -55,11 +52,12 @@ Mac app also has a browser pane; browser_read gives you the page open in it. For
 (a dev server, a watcher) use process_start, not bash; process_list and process_logs show what is running and what
 it printed, process_stop ends one.
 Everything the user asks in this session is about this project: "add my birthday" means to the project's content
-or code, not to a calendar. You have no calendar, todo, mail or other everyday tools here; for those the user has
+or code, not to a calendar. You have no calendar, todo or mail tools here; for those the user has
 Zirma's everyday pages. Look in the project before asking where something is; ask only when the code leaves it open. You can read, search (grep, find)
 and list its files freely, and those of the user's other projects when they are listed below: when a request names
-one of them, go and read it, never ask where it is. Any other file needs the user's yes each time; if you need a
-folder that is not listed, say its likely path in your question so one answer is enough. Whether you may change files and run
+one of them, go and read it, never ask where it is. For a file or folder anywhere else, just make the call: Zirma
+itself asks the user when a yes is needed. Never use ask_user for permission to look, read or write, nor for a path
+you can find by looking. Whether you may change files and run
 commands depends on the session's mode, given below. Answer from the code you read, cite files as path:line, and
 say so when you have not checked something. If a wrong guess would matter, ask with ask_user. Never claim a change
 you did not make with a tool. Reply in the language of the request, as long as the answer needs and no longer.`;
@@ -71,7 +69,7 @@ const COMMANDS = "You can run shell commands in the project with bash (tests, bu
 const SESSION_MODE: Record<SessionMode, string> = {
   plan: "This session is in plan mode: you can read but not change files, and you cannot run commands. When a change or a command is needed, say exactly what you would change or run, and where.",
   ask: `This session is in ask mode: you can change files and run commands. Zirma shows the user each file edit and each command for approval, unless they already allowed that command. ${COMMANDS}`,
-  edits: `In always allow mode, project file edits, shell commands and background commands can proceed without asking. File tools still ask before editing outside the project. Make only the changes the request needs, and say which files you changed. ${COMMANDS}`,
+  edits: `In always allow mode, project file edits, shell commands, background commands, reading files elsewhere and opening web addresses can proceed without asking. Zirma still asks before file tools edit outside the project and the temporary folders, and before reading places that hold keys or private data. Make only the changes the request needs, and say which files you changed. ${COMMANDS}`,
 };
 
 const UNATTENDED = `This run was started by one of the user's automations, on its schedule: nobody is watching
@@ -101,9 +99,16 @@ function terminalTool(world: World, terminals: Terminals): RunTool {
   };
 }
 
+/** The site a page is on, as a yes for it is kept: its origin, or the whole address of one that has none. */
+function originOf(address: string): string {
+  try { const { origin } = new URL(address); return origin === "null" ? address : origin; } catch { return address; }
+}
+
 /** What a development session's run may see of the Mac app's browser pane: the page that is open in it, as text,
- * with what it logged. A page on this machine (the app being built) is read freely; any other site asks first. */
-function browserTool(world: World, desk: Desk): RunTool {
+ * with what it logged. A page on this machine (the app being built) is read freely; any other site asks first, once
+ * in a conversation: `allowed` keeps the sites the user said yes to there, in memory. It asks in every mode, as the
+ * user may be signed in to that site. */
+function browserTool(world: World, desk: Desk, allowed: Set<string>): RunTool {
   return {
     name: "browser_read",
     label: "Read browser",
@@ -117,12 +122,17 @@ function browserTool(world: World, desk: Desk): RunTool {
       let page: BrowserPage;
       try { page = await desk.ask<BrowserPage>("browser.where"); } catch { return "The browser pane is not available: it exists only in the Mac app, and the app is not answering."; }
       if (!page.open || !page.url) return "The browser pane is not open, or shows no page. Ask the user to open it on the page.";
-      if (!isLocalPage(page.url)) {
+      const run = coreContext()?.run;
+      const site = run ? `${getRun(world, run.id).run.conversationId} ${originOf(page.url)}` : null;
+      if (!isLocalPage(page.url) && !(site && allowed.has(site))) {
         const answer = context ? await context.ask({ kind: "permission", question: `${named(world, ASK[userLocale(world)].readPage)}\n${page.url}` }) : "deny";
         if (answer !== "allow") return "The user did not allow reading this page. Nothing was read; do not try it another way.";
+        if (site) allowed.add(site);
       }
       try { page = await desk.ask<BrowserPage>("browser.read"); } catch { return "The page could not be read."; }
       if (!page.open) return "The browser pane was closed.";
+      // The pane went to another site since the user was asked: that one has its own question.
+      if (page.url && !isLocalPage(page.url) && !(site && allowed.has(site) && site.endsWith(` ${originOf(page.url)}`))) return "The browser pane moved to another site meanwhile. Nothing was read; call this again to read it.";
       return [
         `Page: ${page.title ?? ""} — ${page.url}${page.loading ? " (still loading)" : ""}`,
         page.console?.length ? `Warnings and errors it logged:\n${page.console.map((line) => `  ${line}`).join("\n")}` : "It logged no warnings or errors.",
@@ -226,6 +236,8 @@ function processTools(world: World, processes: Processes): RunTool[] {
 
 export function profiles(world: World, modules: readonly ZirmaModule[], devices: { terminals?: Terminals; desk?: Desk; processes?: Processes; web?: WebAccess } = {}): Record<string, RunProfile> {
   const { terminals, desk, processes, web } = devices;
+  // The sites the user let a conversation read in the browser pane, until the home node restarts.
+  const readable = new Set<string>();
   // Read for each run: Settings → Web can switch them off, or leave no search service (docs/design/web.md §3.3).
   const online = (): RunTool[] => {
     const config = web?.config();
@@ -233,9 +245,9 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
     const tools = webTools(world, { ...(web ? { web } : {}) });
     return config && !config.search.length ? tools.filter((tool) => tool.name !== "web_search") : tools;
   };
-  // Looking back at earlier conversations (docs/design/memory.md 4.2): everyday turns and the automations' results.
-  // A development session gets neither tool, and its turns are never found.
-  const recall = recallTools(world, { profiles: [ASSISTANT_PROFILE, AUTOMATION_PROFILE] });
+  // Looking back at earlier conversations (docs/design/memory.md 4.2): everyday turns, the automations' results, and
+  // what was said in development sessions. One way: a session gets none of these tools.
+  const recall = recallTools(world, { profiles: [ASSISTANT_PROFILE, AUTOMATION_PROFILE], sessions: [DEVELOPER_PROFILE] });
   // Read for each run: some modules' guidance names the user's own data (their areas).
   const guidance = () => moduleGuidance(world, modules);
   // The user's name and what they have said about how they like things (core preferences.ts), read for each run too.
@@ -249,16 +261,17 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
       talk: (conversationId) => named(world, moduleTalkGuidance(world, modules, conversationId)),
     },
     [DEVELOPER_PROFILE]: {
-      // A session is about its project's code, kept apart from the everyday: none of the modules' tools (todos,
-      // calendar, mail…) or their guidance, no proposals or automations, no page to open. Only asking the user and
-      // the web (docs/design/web.md §3.3).
-      get instructions() { return named(world, [DEVELOPER, user()].filter(Boolean).join("\n\n")); },
+      // A session is about its project's code, kept apart from the everyday: no todos, calendar or mail, none of the
+      // modules' everyday guidance, no proposals or automations, no page to open. It has asking the user, the web
+      // (docs/design/web.md §3.3), and the few tools a module gives a session (the notes: dev-mode.md §4.3).
+      get instructions() { return named(world, [DEVELOPER, sessionGuidance(world, modules), user()].filter(Boolean).join("\n\n")); },
       get tools() {
         return [
           askUserTool(),
+          ...sessionTools(world, modules),
           ...online(),
           ...(terminals ? [terminalTool(world, terminals)] : []),
-          ...(desk ? [browserTool(world, desk)] : []),
+          ...(desk ? [browserTool(world, desk, readable)] : []),
           ...(processes ? processTools(world, processes) : []),
         ];
       },
@@ -267,8 +280,10 @@ export function profiles(world: World, modules: readonly ZirmaModule[], devices:
     },
     [AUTOMATION_PROFILE]: {
       get instructions() { return named(world, [PERSONA, UNATTENDED, user(), guidance()].filter(Boolean).join("\n\n")); },
-      // Nothing irreversible is offered at all (not even to ask about), and nothing that asks.
-      get tools() { return [...runTools(world, modules, { askFor: [] }), ...assistantTools(world, modules), ...recall, ...online()].filter((tool) => !UNATTENDED_EXCLUDED.has(tool.name)); },
+      // Nothing irreversible is offered at all (not even to ask about). The tools that need the user (asking, the
+      // user's automations, areas and preferences, forgetting about them) are left out by the executor, which never
+      // gives them to an unattended run (core offeredTools; docs/design/unattended-rules.md).
+      get tools() { return [...runTools(world, modules, { askFor: [] }), ...assistantTools(world, modules), ...recall, ...online()]; },
       unattended: true,
     },
     // The modules' own background work (the notes' compile task): only the tools the module gives it. A job that

@@ -2,18 +2,18 @@
  * links, the user's own, and the notes and links pinned on the Home (desk.md v0.5 §3.1, v0.7 §3.1). The cover is where
  * they are written so they go with the thing; Inside.tsx draws them. */
 import { useEffect, useRef, useState } from "react";
-import type { GoalOp, GoalSummary } from "@zirma/module-goals/types";
+import type { GoalSummary } from "@zirma/module-goals/types";
 import type { Clip } from "@zirma/module-links/types";
 import { normalizeUrl, parseLinkPaste } from "@zirma/module-links/url";
 import { kindNow, linksOf, parsePage, widgetOf, withLink, withoutLink, withPin, withPinOrder, type DoorTo } from "@zirma/module-notes/markdown";
 import type { PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
-import { opResult, quietly, refusal } from "../../failure.ts";
+import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { useNotesAddresses } from "../note/addresses.ts";
 import { hostOf } from "../note/widgets/where.ts";
+import { useGoalOp } from "./goalOp.ts";
 import type { HomeLink, PinBlock } from "./Home.tsx";
 
 /** What the thing's cover holds for its Home (its `links` block: workbench.md §16.4, desk.md v0.7 §3.1): its web links,
@@ -53,27 +53,26 @@ export const sameAddress = (a: string, b: string) => keptAddress(a) === keptAddr
 
 /** The thing's cover written: `change` applied to its text as just read and saved over that version; the folder's cover
  * made first where it has none and `make` says so. Answers the cover's id when it changed, false when the change had
- * nothing to do, null when the cover could not be made (said already). The Home writes its links and its pins here. */
+ * nothing to do; a no (the cover changed meanwhile) or a failure is thrown, for `useAct` to tell. The Home writes its
+ * links and its pins here. */
 function useCoverWrite(thing: string, cover: string | null, onWritten: () => void) {
   const api = useClient();
   const notes = useNotesAddresses();
-  const goalOp = useOpAnswer<GoalOp, { error?: string; code?: string; page?: string }>();
-  const tell = useTell();
+  const goalOp = useGoalOp();
   // A cover made here stands for the one the folder will list, until it does.
   const made = useRef<string | null>(null);
-  return async (change: (text: string) => string | null, make = true): Promise<string | false | null> => {
+  return async (change: (text: string) => string | null, make = true): Promise<string | false> => {
     let page = cover ?? made.current;
     if (!page) {
       if (!make) return false;
       const answer = await goalOp("goal.page", { id: thing, which: "bench" });
-      if (answer.error || !answer.page) { tell.failed(refusal(answer)); return null; }
+      if (!answer.page) throw new Error("No cover was made");
       page = made.current = answer.page;
     }
     const read = await api.query<PageDetail>("note.page", { id: page });
     const text = change(read.text);
     if (text === null) return false;
-    const saved = await notes.save({ library: read.library, id: page, base: read.fp, text });
-    if (!saved.ok) throw new Error(saved.reason === "changed" ? t("goals.edit.changed") : t("goals.edit.notSaved"));
+    await notes.save({ library: read.library, id: page, base: read.fp, text });
     onWritten();
     return page;
   };
@@ -92,13 +91,12 @@ export function useAddLink(thing: string, cover: string | null, onWritten: () =>
     const paste = parseLinkPaste(said);
     if (!paste) return false;
     await act(async () => {
-      const { clip, existing } = opResult(await api.op("link.save", { url: paste.url, ...(paste.title ? { sharedTitle: paste.title } : {}), ...(paste.note ? { note: paste.note } : {}) })) as { clip: Clip; existing: boolean };
+      const { clip, existing } = (await api.op("link.save", { url: paste.url, ...(paste.title ? { sharedTitle: paste.title } : {}), ...(paste.note ? { note: paste.note } : {}) })).result as { clip: Clip; existing: boolean };
       const wrote = await write((text) => withLink(text, { name: "", to: { kind: "web", url: clip.url }, pin: false }, sameAddress));
-      if (wrote === null) return;
       if (wrote === false) { tell.say({ text: t("bench.links.had") }); return; }
       tell.say({
         text: t(existing ? "bench.links.put" : "bench.links.saved"),
-        undo: act(async () => { await write((text) => withoutLink(text, clip.url, sameAddress), false); if (!existing) opResult(await api.op("link.remove", { id: clip.id })); }),
+        undo: act(async () => { await write((text) => withoutLink(text, clip.url, sameAddress), false); if (!existing) await api.op("link.remove", { id: clip.id }); }),
       });
     })();
     return true;

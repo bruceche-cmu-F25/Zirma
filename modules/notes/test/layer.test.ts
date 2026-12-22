@@ -12,7 +12,8 @@ import { acceptProposal, CORE_MIGRATIONS, declineProposal, listOpenProposals, op
 import { applyStep, invokeOp, jobProfiles, runQuery, runTools } from "@zirma/module-kit";
 import { ABOUT_MAX, aboutForRun, aboutId, createNotesModule, indexLibrary, listHistory, openSuggestions, readKept, setCompile, ZIRMA_DIR, type NotesSnapshot, type PageDetail } from "../src/index.ts";
 import { askCompile, compileDue, compileStarted, compileState } from "../src/compile.ts";
-import { flipHistory, trashPage } from "../src/domain.ts";
+import { trashPage } from "../src/domain.ts";
+import { flipHistory } from "../src/history.ts";
 import { keepPage, pruneSources, rejectLine, adoptPage, returnPage, suggestEdit, suggestMove, suggestRemember } from "../src/layer.ts";
 
 function setup() {
@@ -91,8 +92,7 @@ test("Zirma never writes outside its folder, never takes a name the user has, an
   assert.deepEqual(flipHistory(world, library, entry.id), { ok: true });
   assert.ok(keepPage(world, library, coffee([{ text: "又一行", sources: ["手冲"] }]), "zh").ok);
   // The user's own save never reaches Zirma's folder.
-  const saved = op("note.edit", { id: `${ZIRMA_DIR}/咖啡`, find: "又一行", replace: "改掉" });
-  assert.equal(saved.code, "zirma");
+  assert.throws(() => op("note.edit", { id: `${ZIRMA_DIR}/咖啡`, find: "又一行", replace: "改掉" }), { name: "Refused", code: "no_permission" });
 });
 
 test("a page of Zirma's changed elsewhere is left alone; given back, the changed file is kept aside", () => {
@@ -117,7 +117,7 @@ test("a line the user removed is not written again from the same place, until th
   const { world, library, file, op } = setup();
   keepPage(world, library, coffee(), "zh");
   const id = `${ZIRMA_DIR}/咖啡`;
-  assert.equal(op("note.reject", { id, index: 1, words: "已经变了" }).reason, "changed");
+  assert.throws(() => op("note.reject", { id, index: 1, words: "已经变了" }), { name: "Refused", code: "changed" });
   const removed = op("note.reject", { id, index: 1, words: "水温写过 92 度，也写过 94 度" });
   assert.equal(removed.ok, true);
   assert.doesNotMatch(file(id), /水温/);
@@ -311,8 +311,8 @@ test("given back without anything Zirma wrote, a file someone put in Zirma's fol
   index();
   assert.deepEqual(returnPage(world, library, `${ZIRMA_DIR}/别人放的`), { ok: true });
   assert.ok(!existsSync(join(root, ZIRMA_DIR, "别人放的.md")));
-  assert.equal(rejectLine(world, library, `${ZIRMA_DIR}/别人放的`, 0, "一行").ok, false);
-  assert.equal(adoptPage(world, library, "手冲").ok, false);
+  assert.throws(() => rejectLine(world, library, `${ZIRMA_DIR}/别人放的`, 0, "一行"), { name: "Refused", code: "missing" });
+  assert.throws(() => adoptPage(world, library, "手冲"), { name: "Refused", code: "invalid" });
 });
 
 test("a pass cannot write the page about the user whole, in either language; it adds one fact at a time with note_remember", () => {

@@ -6,12 +6,12 @@
  * trusting its code. Third parties extend Zirma through MCP and skills instead.
  */
 import {
-  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type ViewContext, type World,
+  ASSISTANT_ACTOR, coreContext, getProposal, getRun, openProposal, runCommand, sameProposal, sessionPermissions, withCoreContext, type Actor, type Migration, type ProposalStep, type RunTool, type ViewContext, type World,
   automationName, createAutomation, listAutomations, updateAutomation, userLocale, type AutomationView,
   addArea, deleteAreaRow, describeAreas, listAreas, type Area, type ToolAnswer,
   addPreference, listPreferences, removePreference, MAX_PREFERENCE,
   claimOutbound, finishOutbound, retryOutbound, type Outbound,
-  type ReminderEvent, type ReminderTodo, type ReminderMail,
+  type ReminderEvent, type ReminderTodo, type ReminderMail, type RefusalCode,
 } from "@zirma/core";
 import type { FileKind } from "@zirma/core";
 import { Type, type Static, type TSchema } from "typebox";
@@ -39,13 +39,14 @@ export {
   enqueueOutbound, listOutbound,
   getProposal, proposalsOf, amendProposal, withdrawProposals, sameProposal, refusedSteps, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
-  actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
+  actingRun, runScope, runState, isRunUnfinished, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
   listAutomations, automationName, type AutomationView,
   eventsAbout, latestEventSeq, conversationsAbout, type CoreEvent, type ThingConversation,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
+  REFUSAL_CODES, type RefusalCode,
 } from "@zirma/core";
 export { getPublic, readBody, decodeText, isPublicAddress, publicLookup, PageFetchError, type Lookup } from "@zirma/core/net";
 
@@ -67,6 +68,14 @@ export interface ModuleJob {
   /** `given`: the job may also read the web addresses written in its own request (the one the home node started it
    * with), and no other. Left out, a job has nothing to do with the web. */
   web?: "given";
+}
+
+/** What a module gives a development session (`ZirmaModule.session`). */
+export interface ModuleSession {
+  /** Only `read` and `local` tools are bound; while the session is in plan mode, the `local` ones do nothing. */
+  tools: readonly ModuleTool[];
+  /** What the session is told about them: when they are meant and when the project is. Read again for each run. */
+  guidance(world: World): string;
 }
 
 /** What a job is told when it is asked whether it is due. */
@@ -148,7 +157,11 @@ export interface ModuleTool<P extends TSchema = TSchema> {
   name: string;
   label: string;
   description: string;
+  /** How much consent a call needs. Choosing it, ask too whether this is something only the user decides (`needsUser`). */
   level: PermissionLevel;
+  /** Only for a run someone is there for: it changes what only the user decides (what Zirma remembers about them, say).
+   * A run nobody is there for (an automation's) is never given it, under any name (core RunTool.needsUser). */
+  needsUser?: true;
   parameters: P;
   /** Its answer; one that has to wait for something outside the world (the Mac app's browser pane) may come later.
    * A tool that reads the user's things also says what it read, as small records by kind (`ToolAnswer.sources`):
@@ -161,7 +174,8 @@ export interface ModuleTool<P extends TSchema = TSchema> {
   /**
    * For tools a run may propose instead of doing: the device operation this call stands for, pinned to the exact
    * records it names now (ids and revisions, not a title to search later), and the subjects it touches
-   * (`todo:<id>`), so the proposal goes stale if they change. Tools without it cannot be proposed.
+   * (`todo:<id>`), so the proposal goes stale if they change. Tools without it cannot be proposed. One that cannot be
+   * pinned says why with `{ error }`, or throws `Refused`.
    */
   pin?(world: World, params: Static<P>): { op: string; input: unknown; subjects?: string[]; preview?: string; detail?: string } | { error: string };
 }
@@ -197,6 +211,10 @@ export interface ZirmaModule {
    * bound; a job's tools are offered to no other run. Started by the home node when the job says it is due
    * (`ModuleJob.due`), never by the model. */
   jobs?: Readonly<Record<string, ModuleJob>>;
+  /** The few of its tools a development session has too. A session is about its project, so a module gives it
+   * nothing unless it says so here (docs/design/dev-mode.md §4.3): what the user would otherwise have to name a
+   * path for, or carry over by hand. */
+  session?: ModuleSession;
   /** Work of the module's own that goes on while the home node is up (watching its folder, following events).
    * Called once the node is up; returns what stops it. What it needs of the node comes in `host`. */
   start?(host: ModuleHost): () => void;
@@ -275,6 +293,17 @@ export type Delivered =
    * waits for the next pass; one that is not (an email) is marked unknown, and the user is asked to check. */
   | { state: "unclear"; error: string };
 
+/** What a service's answer that is not a success says about a change, the same for every module: a refusal (4xx)
+ * did not happen, and asking again would get the same no, so it `failed`. A server's error (5xx) may or may not have
+ * happened: `unclear`. A 408 or 429 did not happen yet, the service asked to be asked later: a change that is safe to
+ * deliver again (`idempotent`) is `unclear`, so the queue tries it in a later pass; one that is not (an email) `failed`,
+ * and the user sends it again when they choose. */
+export function deliveryState(status: number, idempotent: boolean): "failed" | "unclear" {
+  if (status >= 500) return "unclear";
+  if (status === 408 || status === 429) return idempotent ? "unclear" : "failed";
+  return "failed";
+}
+
 /** The outside services the user has connected, as the home node hands them to modules' syncs. */
 export interface ModuleServices {
   google?: GoogleService;
@@ -352,23 +381,47 @@ export async function deliverQueued(world: World, module: ZirmaModule, services:
   return tried.size;
 }
 
+/** A refusal is thrown (`Refused`, docs/design/refusals.md 3.1), never answered: whoever reads an answer (a device,
+ * a proposal, a test) takes it as done. Typed as one of these, an op's or query's answer does not compile
+ * (`defineOp`, `defineQuery`); one that gets past the types fails where it is answered, as the module's mistake. */
+type RefusalShape = { ok: false } | { error: unknown };
+type NotRefusal<R> = [Extract<R, RefusalShape>] extends [never] ? unknown : { "throw Refused instead of answering a refusal": Extract<R, RefusalShape> };
+
+/** A module answered a refusal instead of throwing one: its own mistake, so a fault (the server's 500), not a no. */
+export class RefusalAnswered extends Error {
+  override readonly name = "RefusalAnswered";
+  constructor(what: string) { super(`${what} answered a refusal; it throws Refused instead (docs/design/refusals.md 3.1)`); }
+}
+
+/** An answer of an op, a query or a route, let through only as something done (above). */
+export function answered<T>(what: string, answer: T): T {
+  const shape = answer as { ok?: unknown; error?: unknown } | null;
+  if (shape && typeof shape === "object" && (shape.ok === false || typeof shape.error === "string")) throw new RefusalAnswered(what);
+  return answer;
+}
+
 /** A read a device makes on demand (POST /api/queries/<name>): `<module>.<noun>`, synchronous, changes nothing. */
 export interface ModuleQuery<P extends TSchema = TSchema> {
   name: string;
   input: P;
   run(world: World, input: Static<P>): unknown;
 }
-export const defineQuery = <P extends TSchema>(query: ModuleQuery<P>): ModuleQuery => query as unknown as ModuleQuery;
+export const defineQuery = <P extends TSchema, R>(query: Omit<ModuleQuery<P>, "run"> & { run(world: World, input: Static<P>): R & NotRefusal<R> }): ModuleQuery =>
+  query as unknown as ModuleQuery;
 
 /** Answers a device's query; the input is checked like an op's. */
 export function runQuery(modules: readonly ZirmaModule[], world: World, name: string, input: unknown): unknown {
   const query = modules.flatMap((module) => module.queries ?? []).find((candidate) => candidate.name === name);
   if (!query) throw new UnknownOpError(name);
-  return query.run(world, checked(query.input, input ?? {}, `input for ${query.name}`));
+  return answered(query.name, query.run(world, checked(query.input, input ?? {}, `input for ${query.name}`)));
 }
 
-/** Keeps each op's and tool's parameter types while building a module. */
-export const defineOp = <P extends TSchema>(op: ModuleOp<P>): ModuleOp => op as unknown as ModuleOp;
+/** Keeps each op's and tool's parameter types while building a module. An op's answer that could be a refusal does
+ * not compile (`answered`). */
+export const defineOp = <P extends TSchema, R, G>(op: Omit<ModuleOp<P>, "run" | "together"> & {
+  run(world: World, input: Static<P>): R & NotRefusal<R>;
+  together?: { key(input: Static<P>): string; run(world: World, inputs: Static<P>[]): G & NotRefusal<G> };
+}): ModuleOp => op as unknown as ModuleOp;
 export const defineTool = <P extends TSchema>(tool: ModuleTool<P>): ModuleTool => tool as unknown as ModuleTool;
 
 export function defineModule(module: ZirmaModule): ZirmaModule {
@@ -470,12 +523,22 @@ export const logFailure = (what: string, log: (message: string) => void = operat
   return null;
 };
 
-/** What a route throws to refuse: the status and words the device gets, and a code its page can tell apart. */
-export class RouteRefusal extends Error {
-  override readonly name = "RouteRefusal";
-  readonly status: number;
-  readonly code?: string;
-  constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; }
+/** How a module says no, from an operation, a query or one of its own addresses (docs/design/refusals.md): it throws
+ * this, and nothing is changed. `code`: why, one of the reasons every module shares, which the interface says in the
+ * user's language. `words`: a few English words for the log and the model, never what a page says. `detail`: what
+ * the page needs to say more (the text as it is now, when a save met someone else's). `status`: only when the
+ * code's own (server wire.ts) is not right, such as 501 for what this machine cannot do. */
+export class Refused extends Error {
+  override readonly name = "Refused";
+  readonly code: RefusalCode;
+  readonly detail?: Record<string, unknown>;
+  readonly status?: number;
+  constructor(code: RefusalCode, words: string, detail?: Record<string, unknown>, status?: number) {
+    super(words);
+    this.code = code;
+    this.detail = detail;
+    this.status = status;
+  }
 }
 
 export class UnknownOpError extends Error {
@@ -494,7 +557,7 @@ export function opInput<P extends TSchema>(op: Pick<ModuleOp<P>, "name" | "input
 export function runOp(world: World, op: ModuleOp, request: { requestId: string; input: unknown; actor?: Actor }): { result: unknown; replayed: boolean } {
   const input = opInput(op, request.input);
   return withCoreContext({ actor: request.actor ?? "user" }, () =>
-    runCommand(world, { requestId: request.requestId, command: op.name, input }, () => op.run(world, input)));
+    runCommand(world, { requestId: request.requestId, command: op.name, input }, () => answered(op.name, op.run(world, input))));
 }
 
 /** A device's command to a module, by the operation's name. */
@@ -545,6 +608,34 @@ export function jobProfiles(world: World, modules: readonly ZirmaModule[]): Reco
   return out;
 }
 
+/** What a model reads when a tool's work said no: its words. Anything else thrown is a failure, and stays one. */
+function refusedWords(error: unknown): string {
+  if (error instanceof Refused) return error.message;
+  throw error;
+}
+
+/** What a tool of a module that writes answers while its session is in plan mode. */
+const PLANNING = "Not done: this session is in plan mode, where nothing is written. Say what you would write and where; the user can change the session's mode.";
+
+/** The modules' tools a development session has (ZirmaModule.session). The mode is read at each call, as it can
+ * change in the middle of a run. */
+export function sessionTools(world: World, modules: readonly ZirmaModule[]): RunTool[] {
+  const planning = (): boolean => {
+    const run = coreContext()?.run;
+    return !run || sessionPermissions(world, getRun(world, run.id).run.conversationId).mode === "plan";
+  };
+  return modules.flatMap((module) => module.session?.tools ?? []).filter((tool) => RUN_LEVELS.includes(tool.level)).map((tool) => {
+    const bound = bindTool(world, tool, RUN_LEVELS);
+    if (tool.level === "read") return bound;
+    return { ...bound, execute: (params, signal, context) => (planning() ? PLANNING : bound.execute(params, signal, context)) };
+  });
+}
+
+/** What a development session is told about those tools, as it is now. */
+export function sessionGuidance(world: World, modules: readonly ZirmaModule[]): string {
+  return modules.map((module) => module.session?.guidance(world)).filter(Boolean).join("\n\n");
+}
+
 function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLevel[]): RunTool {
   const parse = (params: Record<string, unknown>) => checked(tool.parameters, params, `parameters for ${tool.name}`);
   const safely = (text: () => string | undefined) => { try { return text(); } catch { return undefined; } };
@@ -553,8 +644,17 @@ function bindTool(world: World, tool: ModuleTool, levels: readonly PermissionLev
     label: tool.label,
     description: tool.description,
     parameters: tool.parameters as unknown as Record<string, unknown>,
-    execute: (params) => tool.execute(world, parse(params)),
+    // A refusal is the model's to read, in its words, as any answer is (docs/design/refusals.md §3.1).
+    execute: (params) => {
+      try {
+        const answer = tool.execute(world, parse(params));
+        return answer instanceof Promise ? answer.catch(refusedWords) : answer;
+      } catch (error) {
+        return refusedWords(error);
+      }
+    },
     ...(tool.describe ? { describe: (params) => safely(() => tool.describe!(world, parse(params))) ?? "" } : {}),
+    ...(tool.needsUser ? { needsUser: true } : {}),
   };
   if (!levels.includes(tool.level)) {
     runTool.permission = (params) => safely(() => tool.confirm?.(world, parse(params))) ?? `${tool.label}？`;
@@ -588,10 +688,14 @@ function groupOf(op: ModuleOp, together: NonNullable<ModuleOp["together"]>, step
   return steps.filter((one) => one.op === op.name && keyOf(one) === key);
 }
 
+/** The proposal whose accepted steps are being written, if any. A module with files can use getProposal
+ * after a restart to tell whether the database committed those writes. */
+export const acceptingProposal = (): string | undefined => coreContext()?.proposalId;
+
 /** Runs one proposal step as the device operation it is, with the same input checks as a click. On a yes, the first
  * step checks the whole selection first, and steps that go in together (`ModuleOp.together`) run as one when the
- * first of them comes up. Throws on failure (including an operation that answers with `{ error }`), so the
- * proposal's steps roll back together. */
+ * first of them comes up. Throws on failure (a refusal is thrown, `Refused`), so the proposal's steps roll back
+ * together. */
 export function applyStep(world: World, modules: readonly ZirmaModule[], step: ProposalStep): unknown {
   const op = modules.flatMap((module) => module.ops).find((candidate) => candidate.name === step.op);
   if (!op) throw new UnknownOpError(step.op);
@@ -607,8 +711,7 @@ export function applyStep(world: World, modules: readonly ZirmaModule[], step: P
   } else {
     result = op.run(world, checked(op.input, step.input, `input for ${op.name}`));
   }
-  if (result && typeof result === "object" && typeof (result as { error?: unknown }).error === "string") throw new Error((result as { error: string }).error);
-  return result;
+  return answered(op.name, result);
 }
 
 /** Shared by interactive sessions. Asking a question requires no access to personal modules. */
@@ -616,6 +719,7 @@ export function askUserTool(): RunTool {
   return {
     name: "ask_user",
     label: "Ask",
+    needsUser: true,
     description: "Ask the user a short question when you cannot go on without their choice. A last resort: use it only when there is nothing sensible to guess and a wrong guess could not be put right afterwards; otherwise act on your best guess and say what you assumed. Ask about one thing, and offer 2–4 short options that each answer the whole question. Returns their answer.",
     parameters: Type.Object({
       question: Type.String({ description: "One short question about one thing, in the language the user wrote in" }),
@@ -704,7 +808,8 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
           if (!tool) return `Call ${index + 1}: ${String(call.tool)} cannot be proposed. Use one of: ${proposable.map((candidate) => candidate.name).join(", ")}.`;
           let parsed: unknown;
           try { parsed = checked(tool.parameters, call.params ?? {}, `parameters for ${tool.name}`); } catch (error) { return `Call ${index + 1}: ${(error as Error).message}`; }
-          const pinned = tool.pin!(world, parsed as never);
+          let pinned: ReturnType<NonNullable<ModuleTool["pin"]>>;
+          try { pinned = tool.pin!(world, parsed as never); } catch (error) { return `Call ${index + 1}: ${refusedWords(error)}`; }
           if ("error" in pinned) return `Call ${index + 1}: ${pinned.error}`;
           const op = modules.flatMap((module) => module.ops).find((candidate) => candidate.name === pinned.op);
           if (!op) return `Call ${index + 1}: no operation ${pinned.op}.`;
@@ -758,6 +863,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "automation_add",
     label: "New automation",
+    needsUser: true,
     description: [
       "Make an automation: something you will do on your own, on a schedule, when the user asks for something recurring (\"every Monday morning, go over my todos\").",
       "Its runs are unattended: they read and make reversible changes, and propose anything else. It starts switched on.",
@@ -778,6 +884,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "automation_update",
     label: "Change automation",
+    needsUser: true,
     description: "Change one of the user's automations: rename it, reword what it does, move its time or days, or switch it on or off. Get its id from automation_list.",
     parameters: Type.Object({
       id: Type.String(),
@@ -810,6 +917,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "area_add",
     label: "New area",
+    needsUser: true,
     description: "Make a new area when the user asks for one (\"add an area for my kids\"). Not for sorting a single thing: use an area the user already has, or none.",
     parameters: Type.Object({
       name: Type.String({ minLength: 1, maxLength: 40, description: "Its name, in the user's language" }),
@@ -822,6 +930,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "preference_add",
     label: "Remember",
+    needsUser: true,
     description: [
       "Write down something lasting the user has said about how they like things: how to answer, what to call things, habits and rules",
       "(\"keep answers short\", \"my week starts on Monday\", \"no meetings before 10\"). Only what they said or plainly asked you to remember,",
@@ -839,6 +948,7 @@ export function assistantTools(world: World, modules: readonly ZirmaModule[]): R
   }, {
     name: "preference_remove",
     label: "Forget",
+    needsUser: true,
     description: "Remove a preference when the user says it no longer holds or asks you to forget it. Ids are in the list at the start of your instructions.",
     parameters: Type.Object({
       id: Type.String({ minLength: 1, maxLength: 64 }),

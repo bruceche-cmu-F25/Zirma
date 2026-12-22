@@ -8,10 +8,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { runTools, type ModuleServices } from "@zirma/module-kit";
 import { createNotesModule, listHistory } from "../src/index.ts";
-import { flipHistory, pageDetail } from "../src/domain.ts";
+import { pageDetail } from "../src/page-index.ts";
+import { flipHistory } from "../src/history.ts";
 import { appendToPage, putIntoPage } from "../src/put.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 
@@ -30,7 +31,7 @@ async function setup(t: TestContext) {
   /** A turn asked on the page `open`, running, as the home node leases it. */
   const running = (requestId: string, open: string | null = "Kafka") => {
     const run = submitRun(world, { requestId, goal: "x", profile: "assistant", context: { view: "note.list", ...(open ? { open: { id: open } } : {}) } }).run;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), run.id);
+    assert.equal(claimNextRun(world, "test")?.id, run.id, "the executor takes up this run");
     return run;
   };
   const as = <T>(run: string, act: () => T) => withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } }, act);
@@ -127,5 +128,5 @@ test("a conversation put in a note from the Chats page goes at the end as the us
   const [last] = listHistory(world, "Kafka");
   assert.equal(last.actor, "user");
   assert.equal(last.summary, "chat.put");
-  assert.deepEqual(append({ id: "Missing", text: line }), { ok: false, reason: "not_found" });
+  assert.throws(() => append({ id: "Missing", text: line }), { name: "Refused", code: "missing" });
 });

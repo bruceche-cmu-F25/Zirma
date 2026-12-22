@@ -109,7 +109,7 @@ function freeColour(world: World): AreaColour {
   return AREA_COLOURS.filter((k) => k !== "gray").reduce((best, k) => ((used.get(k) ?? 0) < (used.get(best) ?? 0) ? k : best), "blue" as AreaColour);
 }
 
-export function addArea(world: World, input: { name: unknown; k?: unknown }, now: number = Date.now()): Area {
+export function addArea(world: World, input: { name: unknown; k?: unknown }, now: number = world.now()): Area {
   return world.tx(() => {
     const name = cleanName(world, input.name);
     const k = input.k === undefined ? freeColour(world) : cleanColour(input.k);
@@ -121,7 +121,7 @@ export function addArea(world: World, input: { name: unknown; k?: unknown }, now
   });
 }
 
-export function updateArea(world: World, id: string, patch: { name?: unknown; k?: unknown }, now: number = Date.now()): Area {
+export function updateArea(world: World, id: string, patch: { name?: unknown; k?: unknown }, now: number = world.now()): Area {
   return world.tx(() => {
     const before = toArea(getRow(world, id), userLocale(world));
     const changes: Record<string, unknown> = {};
@@ -141,7 +141,7 @@ export function updateArea(world: World, id: string, patch: { name?: unknown; k?
 }
 
 /** Puts an area at `index` in the list (clamped); the others keep their order. */
-export function moveArea(world: World, id: string, index: number, now: number = Date.now()): Area[] {
+export function moveArea(world: World, id: string, index: number, now: number = world.now()): Area[] {
   return world.tx(() => {
     getRow(world, id);
     if (!Number.isInteger(index)) throw new AreaError("invalid", "index is a whole number");
@@ -160,7 +160,7 @@ export function moveArea(world: World, id: string, index: number, now: number = 
 
 /** Takes an area off the list. What was in it is the modules' to move (module-kit `removeArea` does both, in one
  * transaction): to `moveTo`, or to no area. */
-export function deleteAreaRow(world: World, id: string, moveTo: string | null, now: number = Date.now()): Area {
+export function deleteAreaRow(world: World, id: string, moveTo: string | null, now: number = world.now()): Area {
   const area = toArea(getRow(world, id), userLocale(world));
   if (moveTo !== null && (moveTo === id || !isArea(world, moveTo))) throw new AreaError("invalid", "Move its things to another of the user's areas, or to none");
   world.db.prepare("DELETE FROM core_areas WHERE id = ?").run(id);

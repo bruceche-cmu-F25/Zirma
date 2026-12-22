@@ -4,7 +4,9 @@
  * press as "tidy into a note" with the file or the words named. */
 import { useState } from "react";
 import type { PageDetail } from "@zirma/module-notes/types";
+import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
+import { failureKind } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
@@ -32,9 +34,12 @@ export function useStudy({ detail, offer, setNote, failed }: {
   /** What the home node knows of a file a page links, by its name as the page has it. */
   const fileInfo = async (name: string, from: string): Promise<FileInfo | null> => {
     try {
-      const found = await api.query<FileInfo | { error: string }>("note.file", { name, from });
-      return "error" in found ? null : found;
-    } catch (error) { failed(error); return null; }
+      return await api.query<FileInfo>("note.file", { name, from });
+    } catch (error) {
+      // Refused: no such file in the notes, which is not a failure to tell.
+      if (!(error instanceof ApiError && failureKind(error) === "refused")) failed(error);
+      return null;
+    }
   };
   /** A file that cannot be tidied with says why, once, on the page. */
   const sayWhy = (page: string, file: FileInfo) => setNote({ page, text: t(file.state === "scan" ? "notes.study.scan" : "notes.study.unreadable", { name: nameOf(file.path) }) });

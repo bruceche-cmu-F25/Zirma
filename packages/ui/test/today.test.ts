@@ -245,6 +245,13 @@ test("the line says once what runs over today and tomorrow; in the evening what 
   assert.deepEqual(titles(night.tomorrow), ["Conference", "Watch a lecture"]);
 });
 
+test("an event still to come and the todo of its name at its hour are one row; once the event is over the todo stands alone", () => {
+  const day = state({ events: [event("m", "Meet Leo", 15, 16)], todos: [todo("t", "Meet Leo", { due: DAY, at: "15:00" }), todo("u", "Call the bank", { due: DAY, at: "15:00" })] });
+  const rows = (hour: number) => todayLine(todayModel(day, at(hour))).ahead.map((row) => (row.kind === "todo" ? `todo ${row.todo.title}${row.block ? " block" : ""}${row.late ? " late" : ""}` : row.kind));
+  assert.deepEqual(rows(12), ["todo Meet Leo block", "todo Call the bank"]);
+  assert.deepEqual(rows(17), ["todo Meet Leo late", "todo Call the bank late"]);
+});
+
 test("suggested hours: the first free half hours from now, three at most, none in the evening's turn; a todo named like an event takes that event's hour", () => {
   const todos = ["A", "B", "C", "D"].map((title) => todo(title, title, { due: DAY }));
   const day = state({ events: [event("m", "Meeting", 10, 12), event("w", "Write report", 15, 16, { meeting: "https://meet.example/w" })], todos: [...todos, todo("r", "write report ", { due: DAY })] });

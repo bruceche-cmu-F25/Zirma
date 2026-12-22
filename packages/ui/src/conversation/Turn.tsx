@@ -2,6 +2,7 @@
  * it spent; with the versions of the last one, and a message still on its way. */
 import { memo, useLayoutEffect, useState } from "react";
 import type { CoreEvent, FileInfo, Run } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 import { useLiveDoing, useLiveText } from "../live.ts";
 import { useClient } from "../client.tsx";
 import { pointTurn } from "../shell/turnHover.ts";
@@ -23,7 +24,7 @@ import { SentFiles, AskedAbout, SentLinks } from "./attach.tsx";
 import type { SentTurn } from "./sentTurn.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { useNow } from "../shell/useNow.ts";
-import { BUSY, compact, dollars, num, phase, shownViews, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
+import { compact, dollars, num, phase, shownViews, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
 import { PERMISSION_ANSWER, Request } from "./Request.tsx";
 import { useAction } from "../shell/useAction.ts";
 
@@ -66,7 +67,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   const api = useClient();
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
-  const live = useLiveText(run.id, BUSY.has(run.state));
+  const live = useLiveText(run.id, runIs(run.state, "going"));
   useLayoutEffect(() => { if (live !== undefined) onGrow(); }, [live, onGrow]);
   const [error, setError] = useProblem();
   const action = useAction(setError);
@@ -89,7 +90,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   // biome-ignore lint/correctness/useHookAtTopLevel: api.useVersion is a request (use this version), not a React hook
   const switchTo = (member: Run | undefined) => { if (member) act(() => api.useVersion(member.id)); };
   const usage = activity.filter((event) => event.kind === "run.usage").at(-1);
-  const working = BUSY.has(run.state);
+  const working = runIs(run.state, "going");
   const now = useNow(1000, working);
   const doing = useLiveDoing(working ? run.id : undefined);
   const { dot, label } = phase(run, live, runSteps, held, doing);

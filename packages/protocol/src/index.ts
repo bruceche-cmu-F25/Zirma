@@ -89,6 +89,42 @@ export const RUN_STATES = [
 ] as const;
 export type RunState = (typeof RUN_STATES)[number];
 
+/** Where a run stands, coarser than its state (docs/design/core-state-rules.md §3.1): in line, being worked on,
+ * waiting on the user, interrupted, or ended. Every state is in exactly one phase. Anything that asks what a run is
+ * (busy? ended? does it need the user?) asks by phase or group, here, and never lists states itself. */
+export type RunPhase = "queued" | "working" | "waiting" | "interrupted" | "ended";
+
+/** Each state's phase. A new state does not compile until it is given one. */
+export const RUN_PHASE = {
+  queued: "queued",
+  running: "working", cancelling: "working",
+  waiting_input: "waiting", waiting_permission: "waiting",
+  interrupted: "interrupted",
+  completed: "ended", failed: "ended", cancelled: "ended",
+} as const satisfies Record<RunState, RunPhase>;
+
+/** The groups of phases that have a name. Made of phases, so no two of them can disagree about a state. */
+export const RUN_GROUPS = {
+  /** Something is going on: in line or being worked on. Its conversation is busy. */
+  going: ["queued", "working"],
+  /** Not ended or interrupted: it may still change the world. */
+  unfinished: ["queued", "working", "waiting"],
+  /** An executor holds its lease: working, or waiting on the user (a waiting run keeps its lease). */
+  leased: ["working", "waiting"],
+  /** It needs the user: a question to answer, or an interruption to go on with or drop. */
+  needsYou: ["waiting", "interrupted"],
+  /** It stopped: ended, or interrupted. */
+  stopped: ["interrupted", "ended"],
+} as const satisfies Record<string, readonly RunPhase[]>;
+export type RunGroup = keyof typeof RUN_GROUPS;
+
+/** Whether a run in `state` is in any of these phases or groups. A state this version does not know is in none. */
+export function runIs(state: string | null | undefined, ...where: readonly (RunPhase | RunGroup)[]): boolean {
+  if (!state || !Object.hasOwn(RUN_PHASE, state)) return false;
+  const phase: RunPhase = RUN_PHASE[state as RunState];
+  return where.some((one) => one === phase || (Object.hasOwn(RUN_GROUPS, one) && (RUN_GROUPS[one as RunGroup] as readonly RunPhase[]).includes(phase)));
+}
+
 export interface RunOutcome {
   status: "completed" | "failed" | "cancelled";
   /** The engine's own account; an interpretation, not proof. */
@@ -596,8 +632,9 @@ export interface Proposal {
   updatedAt: string;
   expiresAt: string;
   decidedAt: string | null;
-  /** deliveryQueued records whether approving these steps queued an external change. Older outcomes omit it. */
-  outcome: { error?: string; receipts?: string[]; deliveryQueued?: boolean } | null;
+  /** deliveryQueued records whether approving these steps queued an external change. Older outcomes omit it. A yes
+   * that failed keeps `error`, and `code` when a module refused a step (`REFUSAL_CODES`). */
+  outcome: { error?: string; code?: string; receipts?: string[]; deliveryQueued?: boolean } | null;
   /** Open ones: something it touches changed since; accepting would run nothing. */
   stale?: boolean;
   /** Open ones: the user asked for a change and this run is writing the new version, which will take its place. */
@@ -737,9 +774,23 @@ export interface AwayDigest {
   waiting: number;
 }
 
-/** `count`: how many, when the refusal is about a number of things (files a worktree has not committed). */
+/** Why a module says no (docs/design/refusals.md): a small set of reasons shared by every module, each said in the
+ * user's language by the interface (ui failure.ts). A module that needs a reason not here adds it, with its words. */
+export const REFUSAL_CODES = ["missing", "exists", "invalid", "changed", "conflict", "state", "busy", "no_permission", "reconnect"] as const;
+export type RefusalCode = (typeof REFUSAL_CODES)[number];
+/** What the home node puts before the code of a refusal of the core's or of one of its services (server wire.ts):
+ * `google_reconnect` is Google's `reconnect`. A module's refusal has none. */
+export const REFUSAL_PREFIXES = ["area_", "preference_", "file_", "git_", "process_", "terminal_", "voice_", "google_", "skill_"] as const;
+export type RefusalPrefix = (typeof REFUSAL_PREFIXES)[number];
+
+/** A refusal, as a device gets it with a 4xx. `error`: the home node's words, English, for a log or a tooltip, never
+ * the line a page says. `code`: why; a module's is a `RefusalCode`, the core's and the services' are their own, some
+ * with a prefix (`REFUSAL_PREFIXES`). `detail`: what a refusal carries for the page to say more (the text as it is
+ * now, when a save met someone else's). `count`: how many, when the refusal is about a number of things (files a
+ * worktree has not committed). */
 export interface ErrorResponse {
   error: string; code?: string; count?: number;
+  detail?: Record<string, unknown>;
   /** `git_dirty`: what Git ignores in the worktree, which goes with it too (a folder ignored as a whole is one name). */
   ignored?: string[];
 }

@@ -13,6 +13,7 @@ import { withCoreContext } from "./context.ts";
 import { getConversation } from "./conversations.ts";
 import { findProject, listProjects } from "./projects.ts";
 import { sessionPermissions } from "./shell.ts";
+import { zirmaDataDirs } from "./stage.ts";
 import { createExternalGate, englishGateWords, insideOf, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
 import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./events.ts";
 import { filesChangedIn, listFolderGrants, listToolGrants, toolKey } from "./grants.ts";
@@ -21,7 +22,7 @@ import { newId } from "./ids.ts";
 import { assistantNameOf, getSettings, userLocale } from "./settings.ts";
 import { firingContext } from "./automations.ts";
 import {
-  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, sweepRuns,
+  answerRequest, attemptDay, claimNextRun, conversationBefore, finishRun, heartbeatRun, runAfter, runBranches, openRequest, RUN_LEASE_MS, runAnswers, RunError, runState, sweepRuns, waitingRequest,
   type Run,
 } from "./runs.ts";
 import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
@@ -31,6 +32,7 @@ import {
   ASSISTANT_ACTOR, type EngineModel, type FileInfo, type Locale, type RunDoing, type RunRequest, type SessionMode,
   type ThinkingLevel, type ViewContext,
 } from "@zirma/protocol";
+import { inPhase } from "./run-phase.ts";
 
 /** What a tool may ask of the run it is part of. */
 export interface RunToolContext {
@@ -55,6 +57,15 @@ export interface RunTool {
   permission?(params: Record<string, unknown>): string;
   /** A short description of a call, shown as a step (e.g. the todo's title). */
   describe?(params: Record<string, unknown>): string;
+  /** Only for a run someone is there for: it asks the user, or it changes what only the user decides (their
+   * automations, areas, preferences, what Zirma remembers about them). An unattended run is never given it
+   * (offeredTools; docs/design/unattended-rules.md §3.1). */
+  needsUser?: true;
+}
+/** The tools a run under `profile` is given: all of its tools, except that a run nobody is there for never gets one
+ * that needs the user, whatever the profile put together (docs/design/unattended-rules.md §3.2). */
+export function offeredTools(profile: Pick<RunProfile, "tools" | "unattended">): readonly RunTool[] {
+  return profile.unattended ? profile.tools.filter((tool) => !tool.needsUser) : profile.tools;
 }
 /** A tool as an engine sees it: bound to the run, it answers with the text the model reads back. */
 export interface EngineTool extends Omit<RunTool, "execute"> {
@@ -170,7 +181,7 @@ export interface TurnUsage {
 }
 /** Why an engine's turn failed, when the engine can tell: the code the run records as its error and the interface
  * explains (words `err.<code>`). Any other failure is recorded as `engine_failed`. */
-export const ENGINE_FAILURES = ["engine_unavailable", "engine_crashed", "rate_limited", "fast_unavailable", "timeout"] as const;
+export const ENGINE_FAILURES = ["engine_unavailable", "sign_in_expired", "engine_crashed", "rate_limited", "fast_unavailable", "timeout"] as const;
 export type EngineFailure = (typeof ENGINE_FAILURES)[number];
 export const isEngineFailure = (value: unknown): value is EngineFailure => ENGINE_FAILURES.includes(value as EngineFailure);
 
@@ -215,7 +226,8 @@ export interface ExecuteOptions {
   /** The system's temporary folders, read without asking (engine-seam.md §3.1.2); none when left out. Never the
    * root or the home folder. */
   scratch?: readonly string[];
-  /** Zirma's own data directories: always ask before reading (engine-seam.md §3.1.2). */
+  /** More of Zirma's own data directories, besides those the core knows (stage.ts zirmaDataDirs): the world this node
+   * opened, when it is somewhere else. A run always asks before reading any of them (engine-seam.md §3.1.2). */
   protectedDirs?: readonly string[];
   /** What the user is asked before one of the engine's own tools goes on, in their language. English without it. */
   gateWords?: GateWords;
@@ -255,14 +267,17 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
 
   const context = { actor: ASSISTANT_ACTOR, run: { id: run.id, owner: options.owner } };
   const controller = new AbortController();
-  const heartbeat = setInterval(() => {
+  /** The one answer to "do I still hold this run, and should it stop": renews the lease, and stops the engine when the
+   * user asked to cancel or the lease went to someone else. On a timer, and at once when a cancel is asked here. */
+  const beat = () => {
     try {
       if (heartbeatRun(world, run.id, options.owner, { leaseMs }).cancelRequested) controller.abort(new Stop("cancel"));
     } catch (error) {
       if (error instanceof RunError && error.code === "lease") controller.abort(new Stop("lease"));
       else controller.abort(error);
     }
-  }, options.heartbeatMs ?? Math.floor(leaseMs / 3));
+  };
+  const heartbeat = setInterval(beat, options.heartbeatMs ?? Math.floor(leaseMs / 3));
   // A heartbeat alone never keeps the process alive.
   heartbeat.unref();
 
@@ -275,7 +290,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     request: Parameters<RunToolContext["ask"]>[0] & { allowSession?: boolean },
     currentDecision?: () => "allow" | "deny" | undefined,
   ): Promise<string> => {
-    // Unattended: a question would wait for no one. The profile offers no tool that asks; this is the backstop.
+    // Unattended: a question would wait for no one. No tool that asks is offered (offeredTools); this is the backstop.
     if (profile.unattended) return Promise.reject(new Error("This run is unattended: nobody can answer. Propose the change instead."));
     const opened = openRequest(world, run.id, options.owner, {
       kind: request.kind ?? "input", question: request.question, options: request.options,
@@ -295,9 +310,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
         if (!kinds.has("conversation.mode_set")) return;
         const decision = currentDecision();
         if (!decision) return;
-        const pending = world.db.prepare(`SELECT 1 FROM core_runs WHERE id = ? AND state = 'waiting_permission'
-          AND json_extract(request, '$.id') = ?`).get(run.id, opened.id);
-        if (pending) answerRequest(world, run.id, { requestId: opened.id, answer: decision });
+        if (waitingRequest(world, run.id)?.id === opened.id) answerRequest(world, run.id, { requestId: opened.id, answer: decision });
       });
       const cleanup = () => { unsubscribe?.(); runAnswers.off("answer", onAnswer); controller.signal.removeEventListener("abort", onAbort); };
       runAnswers.on("answer", onAnswer);
@@ -316,7 +329,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   // conversation changed outside its project (more join as this run changes them).
   const home = realPath(homedir());
   const scratch = [...new Set((options.scratch ?? []).map(realPath))].filter((dir) => dir !== "/" && dir !== home && !insideOf(dir, home));
-  const protectedDirs = [...new Set((options.protectedDirs ?? []).map(realPath))];
+  const protectedDirs = [...new Set([...zirmaDataDirs(), ...(options.protectedDirs ?? [])].map(realPath))];
   const written = new Set(filesChangedIn(world, conversation.id));
   const situation = (): Situation => {
     const { mode, grants } = sessionPermissions(world, conversation.id);
@@ -376,7 +389,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   // run's lease even if an engine loses the async context, and record each call.
   // What a tool read of the user's things is kept for an automation's run: its page shows it (run-sources.ts).
   const keepsSources = !!run.automationId;
-  const tools = profile.tools.map((tool): EngineTool => ({
+  const tools = offeredTools(profile).map((tool): EngineTool => ({
     ...tool,
     execute: async (params, signal) => {
       const step = newId();
@@ -423,8 +436,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     after: firing ? firing.after : runAfter(world, run),
     branched: firing ? true : runBranches(world, run),
     tools,
-    today: day?.date ?? localDate(),
-    now: localTime(),
+    today: day?.date ?? localDate(world.now()),
+    now: localTime(world.now()),
     timezone: day?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     locale: userLocale(world),
     assistant: assistantNameOf(getSettings(world)),
@@ -435,18 +448,13 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     }) : undefined,
     external: gate,
   };
-  // The local Stop action wakes this executor as soon as its transaction commits.
-  // The heartbeat still catches cancellation written by another connection.
-  const abortIfCancelled = () => {
-    const cancelled = world.db.prepare("SELECT 1 FROM core_runs WHERE id = ? AND lease_owner = ? AND state = 'cancelling'")
-      .get(run.id, options.owner);
-    if (cancelled) controller.abort(new Stop("cancel"));
-  };
+  // The local Stop action wakes this executor as soon as its transaction commits; the timer still catches a cancel
+  // written by another connection. A beat before the engine starts catches one asked while the run was claimed.
   const unsubscribe = onEvents(world, (kinds) => {
-    if (kinds.has("run.cancel_requested")) abortIfCancelled();
+    if (kinds.has("run.cancel_requested") && !controller.signal.aborted) beat();
   });
   try {
-    abortIfCancelled();
+    beat();
     controller.signal.throwIfAborted();
     // An engine that finished despite a cancel request reports what it actually did.
     const { reply } = await withCoreContext(context, () => engine.submit(request, controller.signal));
@@ -498,11 +506,12 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
   const concurrency = options.concurrency ?? 3;
   const freeWaiting = options.freeWaiting ?? 3;
   const active = new Map<string, Promise<unknown>>();
-  const steering = new Map<string, Set<Promise<boolean>>>();
+  /** Each run this drain drives that can still take more words: its conversation, and the steers in flight. */
+  const steering = new Map<string, { conversationId: string; accepted: Set<Promise<boolean>> }>();
   /** Slots in use: runs at work, and runs waiting for the user past the free ones. */
   const working = () => {
-    const row = world.db.prepare(`SELECT count(*) FILTER (WHERE state IN ('running', 'cancelling')) AS busy,
-      count(*) FILTER (WHERE state IN ('waiting_input', 'waiting_permission')) AS waiting FROM core_runs WHERE lease_owner = ?`)
+    const row = world.db.prepare(`SELECT count(*) FILTER (WHERE ${inPhase("state", "working")}) AS busy,
+      count(*) FILTER (WHERE ${inPhase("state", "waiting")}) AS waiting FROM core_runs WHERE lease_owner = ?`)
       .get(options.owner)!;
     return Number(row.busy) + Math.max(0, Number(row.waiting) - freeWaiting);
   };
@@ -514,7 +523,7 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       const run = claimNextRun(world, options.owner, { leaseMs: options.leaseMs });
       if (!run) break;
       const pending = new Set<Promise<boolean>>();
-      steering.set(run.id, pending);
+      steering.set(run.id, { conversationId: run.conversationId, accepted: pending });
       const job = drive(world, run, engine, options, async () => {
         // An accepted last-minute steer can change the destination of the result.
         steering.delete(run.id);
@@ -540,17 +549,16 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
       const words = text.trim().slice(0, 8000);
       const pending = steering.get(runId);
       if (!words || !pending || !engine.steer) return false;
-      const run = world.db.prepare("SELECT state, conversation_id FROM core_runs WHERE id = ?").get(runId);
       // A run waiting on a question takes an answer, not more words.
-      if (!run || run.state !== "running") return false;
-      const accepted = engine.steer(String(run.conversation_id), words).then((ok) => {
+      if (runState(world, runId) !== "running") return false;
+      const accepted = engine.steer(pending.conversationId, words).then((ok) => {
         if (ok) world.tx((db) => appendEvent(db, { kind: "run.steered", subject: `run:${runId}`, runId, actor: "user",
           payload: { text: words.slice(0, 2000) } }));
         return ok;
       });
-      pending.add(accepted);
+      pending.accepted.add(accepted);
       try { return await accepted; }
-      finally { pending.delete(accepted); }
+      finally { pending.accepted.delete(accepted); }
     },
   };
 }

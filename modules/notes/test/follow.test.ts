@@ -3,10 +3,11 @@
  * it does not. Every library is a temporary folder of made-up pages. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, type World } from "@zirma/core";
+import { invokeOp } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary } from "../src/index.ts";
 import { movePage } from "../src/domain.ts";
 import { followPage, movedPath, NOTE_TABLES } from "../src/follow.ts";
@@ -143,4 +144,55 @@ test("the conversations about a page go with it, renamed in Zirma or moved in an
   renameSync(join(root, "定稿.md"), join(root, "终稿.md"));
   indexLibrary(world, library);
   assert.deepEqual(conversationsAbout(world, "note", "终稿").map((one) => one.id), [talk]);
+});
+
+/** A notes module whose `onMoved` writes down each move it is told, once (one made in Zirma is told again when the
+ * folder is read right after); `fail`: it writes a row, then throws. */
+function told(fail = false) {
+  const root = mkdtempSync(join(tmpdir(), "zirma-follow-test-"));
+  const moves: string[] = [];
+  const module = createNotesModule({
+    defaultRoot: root,
+    onMoved: (world, { from, to }) => {
+      if (fail) {
+        world.db.prepare("INSERT INTO note_rejects (page, words, at) VALUES (?, 'a row of the follower', ?)").run(to, AT);
+        throw new Error("the todo list is unreachable");
+      }
+      if (!moves.includes(`${from}>${to}`)) moves.push(`${from}>${to}`);
+    },
+  });
+  const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
+  const { library } = module.library(world);
+  let n = 0;
+  const op = (name: string, input: unknown) => invokeOp(world, [module], { op: name, requestId: `r${++n}`, input }).result as Record<string, unknown>;
+  const lastRename = (page: string) => module.history(world, page).find((entry) => entry.kind === "rename" && !entry.undone)!.id;
+  return { root, world, module, library, moves, op, lastRename };
+}
+
+test("every way a page moves reaches the module's onMoved, so what is kept by its path outside the notes follows", () => {
+  const { root, world, module, library, moves, op, lastRename } = told();
+  mkdirSync(join(root, "项目"));
+  writeFileSync(join(root, "项目", "计划.md"), "- [ ] 写周报\n");
+  indexLibrary(world, library);
+  // Renamed in Zirma, and the rename taken back.
+  op("note.move", { id: "项目/计划", title: "新计划" });
+  op("note.undo", { entry: lastRename("项目/新计划") });
+  // Through the door other modules use (a goal keeps its pages in a folder), and put back through it.
+  module.move(world, { id: "项目/计划", title: "周计划" });
+  module.restore(world, lastRename("项目/周计划"));
+  // The folder renamed in another app, seen when the folder is read.
+  renameSync(join(root, "项目"), join(root, "工作"));
+  indexLibrary(world, library);
+  assert.deepEqual(moves, ["项目/计划>项目/新计划", "项目/新计划>项目/计划", "项目/计划>项目/周计划", "项目/周计划>项目/计划", "项目/计划>工作/计划"]);
+});
+
+test("a page still moves when what follows it outside the notes fails: only that is taken back, and the log says so", (t) => {
+  const logged = t.mock.method(console, "log", () => {});
+  const { root, world, library, op } = told(true);
+  writeFileSync(join(root, "草稿.md"), "# 草稿\n");
+  indexLibrary(world, library);
+  assert.equal(op("note.move", { id: "草稿", title: "定稿" }).id, "定稿");
+  assert.ok(existsSync(join(root, "定稿.md")) && !existsSync(join(root, "草稿.md")));
+  assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_rejects").get()!.n, 0);
+  assert.match(logged.mock.calls.map((call) => String(call.arguments[0])).join("\n"), /could not follow it to \[\[定稿\]\]: the todo list is unreachable/);
 });

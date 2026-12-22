@@ -60,8 +60,10 @@ export function RunFailure({ run }: { run: Run }) {
           <p>{detail}</p>
         </details>
       ) : <p className="failure-title">{title}</p>}
-      {outcome?.error === "engine_unavailable" && (
-        <button type="button" className="failure-act" onClick={() => openSettings("models")}>{t("run.connectModel")}</button>
+      {(outcome?.error === "engine_unavailable" || outcome?.error === "sign_in_expired") && (
+        <button type="button" className="failure-act" onClick={() => openSettings("models")}>
+          {t(outcome.error === "sign_in_expired" ? "run.signInAgain" : "run.connectModel")}
+        </button>
       )}
       {outcome?.error === "fast_unavailable" && !standard && (
         <button type="button" className="failure-act" onClick={() => {

@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
-import { invokeOp } from "@zirma/module-kit";
+import { invokeOp, Refused } from "@zirma/module-kit";
+
 import { groupPlaces, linksModule, listFolders, listPlaces, MIGRATIONS, movePlace, orderPlaces, pinPlace, removeLink, type LinksSnapshot } from "../src/index.ts";
 
 function ok<T extends object>(value: T | { error: string }): T {
@@ -78,8 +79,8 @@ test("moves reorder siblings and reject stale or nested destinations without los
   for (const input of [
     { id: folder.id, folderId: folder.id }, { id: "place-3", folderId: "absent" },
     { id: canvas.id, folderId: folder.id, beforeId: canvas.id }, { id: "place-3", beforeId: "place-1" },
-  ]) assert.ok("error" in movePlace(world, input));
-  assert.ok("error" in groupPlaces(world, { id: canvas.id, targetId: "place-2", title: "Stale" }));
+  ]) assert.throws(() => movePlace(world, input), Refused);
+  assert.throws(() => groupPlaces(world, { id: canvas.id, targetId: "place-2", title: "Stale" }), Refused);
   assert.deepEqual(linksModule.snapshot!(world), before);
   ok(movePlace(world, { id: "place-2", beforeId: folder.id }));
   orderPlaces(world, ["place-2", "place-1", canvas.id]);

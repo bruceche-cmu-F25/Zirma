@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Linked } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
-import { addDays, dayWord, md, weekdayName } from "./days.ts";
+import { addDays, dayWord, md, weekdayName } from "../../shell/days.ts";
 import { localTime } from "../../time.ts";
 import { byDue, byHour, dayGroups, offOn, runsOn, timedOn, type Item } from "./model.ts";
 import { Countdown, Icon, KeepDrop, Lead, Meta, Slip, type TodayHeading, type ViewProps } from "./parts.tsx";

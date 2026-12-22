@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { Notice, StateResponse } from "@zirma/protocol";
 import { useClient } from "./client.tsx";
@@ -17,6 +17,7 @@ import { QuickNote } from "./pages/note/QuickNote.tsx";
 import { BringLinksContext } from "./shell/bringLinks.ts";
 import { useBringLinksPort } from "./pages/note/bringLinks.tsx";
 import { AskBar } from "./shell/AskBar.tsx";
+import { DoorContext, type DoorPort } from "./shell/Door.tsx";
 import type { FindCommand, FindSources } from "./shell/find.ts";
 import { Dock } from "./shell/Dock.tsx";
 import { Says } from "./shell/Says.tsx";
@@ -249,7 +250,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   // Going to another page on a phone is by way of the tabs, which take the ask bar away: its words are kept here.
   const askDraft = useRef("");
   const askBar = (dock: boolean) => (
-    <AskBar dock={dock || undefined} cursor={cursor} kept={dock ? askDraft : undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} shown={talk.shown}
+    <AskBar dock={dock || undefined} cursor={cursor} kept={dock ? askDraft : undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} door={talk.door} onDoor={talk.setDoor} shown={talk.shown}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
       onBack={dock ? showTabs : undefined} hint={(dock && !talk.place?.take ? undefined : talk.place?.hint) ?? view?.hint} extra={dock ? undefined : talk.place?.extra} take={talk.place?.take} />
   );
@@ -260,6 +261,10 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const keepLinks = useKeepLinks(snapshotOf(state, "link"));
   // 「从链接里选」 in the inputs' + (shell/bringLinks.ts), while there is Links; its card drawn over the page.
   const bringLinks = useBringLinksPort(snapshotOf(state, "link"));
+  // While Zirma's panel is open its input has the page's door (one-line.md 7.3).
+  const { door, setDoor } = talk;
+  const take = talk.place?.take;
+  const doorPort = useMemo<DoorPort>(() => ({ door, close: () => setDoor(null), take }), [door, setDoor, take]);
   const [askHost] = useState(() => Object.assign(document.createElement("div"), { className: "ask-host" }));
   const askSlot = talk.place?.slot ?? null;
   const hadCursor = useRef(false);
@@ -356,10 +361,12 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {phone && panelMotion.moving && <div className="zirma-edge" aria-hidden="true" />}
         {panelMotion.drawn && (
           <PutInContext.Provider value={talk.putIn}>
+          <DoorContext.Provider value={doorPort}>
             <ZirmaPanel selected={selected} title={state.conversations.find((one) => one.id === selected)?.title} figure={figure} phone={phone} leaving={panelMode === "closed"}
               highlighted={chats.highlighted} view={view} pageTitle={pageTitle} automationTitle={automationOf} onEvent={onEvent} onView={onView} onStarted={chats.openHere}
               onOpenChats={() => chats.openInChats(selected)} onClose={arrangement.closeZirma}
               talks={talk.talks} />
+          </DoorContext.Provider>
           </PutInContext.Provider>
         )}
         {accessRequest && (

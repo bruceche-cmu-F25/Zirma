@@ -2,7 +2,7 @@
  * Moved out of Robin's extension/robin/alfred-core; it knows nothing about
  * HTTP, pages, engines or any particular module.
  */
-export { openWorld, type Migration, type World } from "./world.ts";
+export { openWorld, type Migration, type World, type WorldOptions } from "./world.ts";
 /** What the core keeps that devices see too is declared in @zirma/protocol; the core speaks in those types. */
 export {
   ASSISTANT_ACTOR, ACTORS, RUN_STATES, NOTICE_STATES, NOTICE_CLASSES, PROPOSAL_STATES, AREA_COLOURS, REF_HOWS, THINKING_LEVELS, SPEEDS, LOCALES,
@@ -13,7 +13,10 @@ export {
   type ReminderItem, type Area, type AreaColour, type Preference, type AutomationTemplate, type Schedule, type SessionMode, type DeviceKind,
   type DeviceScope, type FileInfo, type FileKind,
 } from "@zirma/protocol";
-export { CORE_MIGRATIONS, UNFINISHED_RUN_STATES } from "./schema.ts";
+export { CORE_MIGRATIONS } from "./schema.ts";
+export { inPhase, statesIn } from "./run-phase.ts";
+export { runIs, type RunGroup, type RunPhase } from "@zirma/protocol";
+export { REFUSAL_CODES, type RefusalCode } from "@zirma/protocol";
 export { withCoreContext, withDefaultActor, coreContext, actingRun, type CoreContext } from "./context.ts";
 export { newId } from "./ids.ts";
 export {
@@ -38,7 +41,10 @@ export {
 } from "./conversations.ts";
 export { actingTurn, conversationsAbout, followRefs, recordRef, refOf } from "./refs.ts";
 export { setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part } from "./parts.ts";
-export { searchChats, readChat, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn } from "./recall.ts";
+export {
+  searchChats, readChat, recentSessions, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn,
+  type Recallable, type SessionStand,
+} from "./recall.ts";
 export { saidHere, userSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
 export {
   listNotices, undeliveredNotices, isOpen, claimNotice, releaseNotice, presentNotice, acknowledgeNotice, createNotice, NoticeStateError, WELCOME_HOLDER,
@@ -52,7 +58,7 @@ export {
 } from "./presence.ts";
 export { ENGINE_FAILURES, EngineError, isEngineFailure, type EngineFailure } from "./executor.ts";
 export {
-  executeNextRun, createRunDrain,
+  executeNextRun, createRunDrain, offeredTools,
   type EnginePort, type EngineRequest, type EngineTool, type ExecuteOptions, type RunDrain, type TurnUsage, type LiveUpdate, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
 } from "./executor.ts";
 export {
@@ -77,7 +83,7 @@ export { listDevices, pairDevice, deviceForToken, revokeDevice, requestDevAccess
 export {
   addFile, getFile, listRunFiles, dropUnattachedFiles, fileName, FileError, FILE_ID, MAX_FILES_PER_RUN,
 } from "./files.ts";
-export { simpleCommand, commandAllowed, normalizeCommand, listCommandGrants, grantCommand, revokeCommand, type CommandGrant } from "./shell.ts";
+export { simpleCommand, commandAllowed, normalizeCommand, sessionPermissions, listCommandGrants, grantCommand, revokeCommand, type CommandGrant } from "./shell.ts";
 export {
   listFolderGrants, grantFolder, listToolGrants, grantTool, revokeTool, forgetConnectorTools, toolKey, GrantError,
   type FolderGrant, type ToolGrant,
@@ -85,7 +91,7 @@ export {
 export { defaultSecretStore, fileStore, keychainStore, type SecretStore } from "./secrets.ts";
 export { readJsonFile } from "./json-file.ts";
 export { adoptLegacyEnv, carryingOver, LEGACY_NAMES, legacyKeychainServices } from "./legacy.ts";
-export { currentStage, dataDirNamed, stageDataDir, dataDirFor, portFor, keychainServiceFor, agentLabelFor, checkStage, type Stage } from "./stage.ts";
+export { currentStage, dataDirNamed, stageDataDir, zirmaDataDirs, dataDirFor, portFor, keychainServiceFor, agentLabelFor, checkStage, type Stage } from "./stage.ts";
 export { tidyWorld, OUTPUT_DAYS, COMMAND_DAYS, type Upkeep } from "./upkeep.ts";
 export {
   enqueueOutbound, claimOutbound, finishOutbound, retryOutbound, interruptOutbound, getOutbound, listOutbound, OUTBOUND_STATES, OUTBOUND_MAX_ATTEMPTS,

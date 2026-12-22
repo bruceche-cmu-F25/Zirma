@@ -13,6 +13,7 @@ import {
   type Conversation as WireConversation, type CoreEvent, type RunState, SESSION_MODES, type SessionMode, type Speed,
   SPEEDS, THINKING_LEVELS, type ThinkingLevel,
 } from "@zirma/protocol";
+import { inPhase } from "./run-phase.ts";
 
 /** A conversation as the core keeps it: every field set, including those an older home node leaves out. */
 export type Conversation = Required<WireConversation>;
@@ -63,8 +64,8 @@ const SELECT = `SELECT c.*,
     AND NOT EXISTS (SELECT 1 FROM core_runs r WHERE r.conversation_id = c.id AND
       (r.automation_id IS NOT a.id OR EXISTS (SELECT 1 FROM core_events e WHERE e.run_id = r.id
         AND e.actor = 'user' AND e.kind IN ('run.steered', 'run.answered'))))) AS automation_only,
-  (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND r.state IN ('queued', 'running', 'cancelling')) AS busy,
-  (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 AND r.state IN ('waiting_input', 'waiting_permission', 'interrupted')) AS attention,
+  (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND ${inPhase("r.state", "going")}) AS busy,
+  (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 AND ${inPhase("r.state", "needsYou")}) AS attention,
   (SELECT r.goal FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS last_goal,
   (SELECT r.state FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS last_state,
   (SELECT r.goal FROM core_runs r WHERE r.conversation_id = c.id AND r.automation_id IS NULL ORDER BY r.created_at, r.rowid LIMIT 1) AS first_goal
@@ -131,7 +132,7 @@ export function startSession(world: World, input: {
   projectId: string; title: string; mode?: SessionMode; base?: string | null; worktree?: SessionWorktree | null;
   model?: string | null; thinking?: ThinkingLevel | null; speed?: Speed | null; now?: number;
 }): Conversation {
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   if (input.mode !== undefined && !SESSION_MODES.includes(input.mode)) throw new ConversationError("invalid", "Unknown permission mode");
   if (input.base !== undefined && input.base !== null && !COMMIT.test(input.base)) throw new ConversationError("invalid", "A base is a commit id");
   if (input.worktree && (!isAbsolute(input.worktree.path) || !BRANCH.test(input.worktree.branch))) throw new ConversationError("invalid", "A worktree is an absolute path and a branch");
@@ -161,7 +162,7 @@ export function sessionRoot(world: World, conversation: Pick<Conversation, "proj
 /** The user committed a development session's changes (from its changes panel): from now on its changes are
  * measured from `base`, the folder as it stood just after the commit. */
 export function recordCommit(world: World, id: string, input: { commit: string; base: string | null; message: string; files: number; now?: number }): Conversation {
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   if (!COMMIT.test(input.commit) || (input.base !== null && !COMMIT.test(input.base))) throw new ConversationError("invalid", "A commit id is hexadecimal");
   world.tx((db) => {
     const row = db.prepare("SELECT project_id FROM core_conversations WHERE id = ?").get(id);
@@ -178,7 +179,7 @@ export function recordCommit(world: World, id: string, input: { commit: string; 
 
 /** The user pushed a development session's branch and opened (or updated) its pull request. */
 export function recordPublished(world: World, id: string, input: { branch: string; url: string | null; created: boolean; now?: number }): Conversation {
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   world.tx((db) => {
     const row = db.prepare("SELECT project_id FROM core_conversations WHERE id = ?").get(id);
     if (!row) throw new ConversationError("missing");
@@ -209,7 +210,7 @@ export function requireOpenSession(db: DatabaseSync, id: string, resume = false)
 export function setArchivePlan(world: World, id: string, plan: Conversation["archivePlan"]): void {
   world.tx((db) => {
     const changed = db.prepare("UPDATE core_conversations SET archive_plan = ? WHERE id = ? AND archive_plan IS NOT ?").run(plan, id, plan);
-    if (changed.changes) appendEvent(db, { kind: "conversation.archive_plan", subject: `conversation:${id}`, runId: null, payload: { plan }, now: Date.now() });
+    if (changed.changes) appendEvent(db, { kind: "conversation.archive_plan", subject: `conversation:${id}`, runId: null, payload: { plan }, now: world.now() });
   });
 }
 
@@ -225,7 +226,7 @@ export function markConversationReplyRead(world: World, conversationId: string, 
   world.tx((db) => {
     if (!db.prepare("SELECT 1 FROM core_conversations WHERE id = ?").get(conversationId)) throw new ConversationError("missing");
     const changed = db.prepare("UPDATE core_conversations SET unread_reply_id = NULL WHERE id = ? AND unread_reply_id = ?").run(conversationId, runId);
-    if (changed.changes) appendEvent(db, { kind: "conversation.read", subject: `conversation:${conversationId}`, actor: "user", runId, payload: {}, now: Date.now() });
+    if (changed.changes) appendEvent(db, { kind: "conversation.read", subject: `conversation:${conversationId}`, actor: "user", runId, payload: {}, now: world.now() });
   });
 }
 
@@ -278,7 +279,7 @@ export function updateConversation(
   id: string,
   change: { title?: string; archived?: boolean; model?: string | null; thinking?: ThinkingLevel | null; speed?: Speed | null; mode?: SessionMode; now?: number },
 ): Conversation {
-  const now = change.now ?? Date.now();
+  const now = change.now ?? world.now();
   checkTuning(change);
   world.tx((db) => {
     const row = db.prepare("SELECT title, archived_at, archive_plan, model, thinking, speed, project_id, mode FROM core_conversations WHERE id = ?").get(id);

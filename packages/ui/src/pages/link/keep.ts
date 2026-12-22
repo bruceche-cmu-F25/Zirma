@@ -5,7 +5,6 @@ import { useMemo } from "react";
 import type { Clip, LinksSnapshot } from "@zirma/module-links/types";
 import { normalizeUrl } from "@zirma/module-links/url";
 import { useClient } from "../../client.tsx";
-import { opResult } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import type { KeepLink } from "../../shell/keepLink.ts";
 import { useTell } from "../../shell/Tell.tsx";
@@ -17,7 +16,7 @@ export function sayKept(api: ReturnType<typeof useClient>, tell: ReturnType<type
   if (existing) { tell.say({ text: t("keep.already") }); return; }
   tell.say({
     text: done,
-    undo: () => void api.op("link.remove", { id: clip.id }).then((answer) => { opResult(answer); tell.say({ text: t("keep.undone") }); }, (error: unknown) => tell.failed(error)),
+    undo: () => void api.op("link.remove", { id: clip.id }).then(() => tell.say({ text: t("keep.undone") }), (error: unknown) => tell.failed(error)),
   });
 }
 
@@ -29,7 +28,7 @@ export function useKeepLinks(links: LinksSnapshot | undefined): KeepLink | null 
     const saved = new Set(links.clips.map((clip) => clip.url));
     const save = (url: string) => {
       void api.op("link.save", { url }).then((response) => {
-        sayKept(api, tell, opResult(response) as { clip: Clip; existing: boolean }, t("keep.done"));
+        sayKept(api, tell, response.result as { clip: Clip; existing: boolean }, t("keep.done"));
       }, (error: unknown) => tell.failed(error, { retry: () => save(url) }));
     };
     return { saved: (url) => { const form = keptForm(url); return form !== null && saved.has(form); }, save };

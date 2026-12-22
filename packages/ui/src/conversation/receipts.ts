@@ -77,5 +77,5 @@ export function describeReceipt(event: CoreEvent): string {
 /** What a failed run's error code means, in the user's words. */
 export function errorText(code: string | undefined): string {
   const key = `err.${code ?? ""}` as Key;
-  return code && ["engine_failed", "engine_unavailable", "timeout", "unknown_profile", "lease_lost", "engine_crashed", "rate_limited", "fast_unavailable"].includes(code) ? t(key) : "";
+  return code && ["engine_failed", "engine_unavailable", "sign_in_expired", "timeout", "unknown_profile", "lease_lost", "engine_crashed", "rate_limited", "fast_unavailable"].includes(code) ? t(key) : "";
 }

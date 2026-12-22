@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   acceptProposal, CORE_MIGRATIONS, declineProposal, expireProposals, getProposal, listEvents, listNotices, listOpenProposals, openProposal, openWorld,
   ProposalStateError, PROPOSAL_TTL_MS, recordDomainEvent, refusedSteps, runCommand, supersedeProposal, withCoreContext, withdrawProposals, type ProposalStep, type World,
-  claimNextRun, finishRun, markRevising, submitRun,
+  claimNextRun, createAutomation, finishRun, markRevising, reportPresence, runAutomationNow, submitRun, type AwayDigest,
   getSettings, SettingsError, updateSettings, userLocale,
 } from "../src/index.ts";
 
@@ -248,4 +248,26 @@ test("a module takes back its own waiting proposals by key and step: they end ex
   assert.deepEqual(listOpenProposals(w).map((one) => one.id).sort(), [otherStep.id, otherKey.id].sort(), "\"_\" in a key is not a wildcard");
   assert.ok(!listNotices(w).some((notice) => notice.payload.proposalId === mine.id && notice.state !== "acknowledged"));
   assert.equal(withdrawProposals(w, "toy_", ["toy.remove"]), 0, "once is enough");
+});
+
+test("an automation's result the welcome counted is no longer counted once the proposal it made is declined (core-state-rules.md §1.2)", () => {
+  let now = Date.parse("2026-12-01T09:00:00Z");
+  const w = openWorld(":memory:", [...CORE_MIGRATIONS, TOY], { clock: () => now });
+  addToy(w, "ball");
+  const rule = createAutomation(w, { name: "Tidy toys", goal: "Which toys can go?", schedule: { at: "07:30", days: [1, 2, 3, 4, 5, 6, 7] } });
+  reportPresence(w, { clientId: "mac", kind: "active" });
+  now += 60_000;
+  // While the user is away, the automation proposes something and ends: its result is told in the Inbox.
+  const run = runAutomationNow(w, rule.id, "one", { profile: "automation" });
+  assert.equal(claimNextRun(w, "home")?.id, run.id);
+  const proposal = withCoreContext({ actor: "alfred", run: { id: run.id, owner: "home" } }, () => openProposal(w, {
+    title: "Remove ball?", summary: "", steps: [{ op: "toy.remove", input: { name: "ball" }, preview: "Remove ball" }], subjects: ["toy:ball"],
+  }));
+  finishRun(w, run.id, "home", { status: "completed", reply: "I proposed removing the ball." });
+  now += 3_600_000;
+  const welcome = reportPresence(w, { clientId: "mac", kind: "active" }).notice!;
+  const counted = () => (listNotices(w, { states: ["pending", "claimed", "presented"], includeNeedsYou: true }).find((one) => one.id === welcome.id)!.payload as unknown as AwayDigest).runs.completed;
+  assert.equal(counted(), 1);
+  declineProposal(w, proposal.id);
+  assert.equal(counted(), 0, "the result said \"I proposed this\", and it is decided");
 });

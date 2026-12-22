@@ -4,8 +4,8 @@
  *
  * The goals module does not import the modules those things belong to. The code that puts the home node together
  * hands it the little it needs of the todo list (`GoalTodos`, which the todo list's own listing fits). */
-import { automationName, listAutomations, localDate, partsOf, setWhole, userLocale, wholeOf, type World } from "@zirma/module-kit";
-import { GoalError, listGoals } from "./domain.ts";
+import { automationName, listAutomations, localDate, partsOf, Refused, setWhole, userLocale, wholeOf, type World } from "@zirma/module-kit";
+import { listGoals } from "./domain.ts";
 import type { GoalHands, GoalSummary } from "./types.ts";
 
 /** A todo as the todo list shows it: only what the goals read of it. */
@@ -38,8 +38,8 @@ export function findGoal(world: World, ref: string): GoalSummary {
   if (byId) return byId;
   const matches = needle ? goals.filter((goal) => goal.name.toLowerCase().includes(needle)) : [];
   if (matches.length === 1) return matches[0];
-  if (matches.length > 1) throw new GoalError("bad_input", `"${ref}" matches ${matches.length} goals: ${matches.map((goal) => `${goal.id} (${goal.name})`).join("; ")}`);
-  throw new GoalError("not_found", "No such goal");
+  if (matches.length > 1) throw new Refused("invalid", `"${ref}" matches ${matches.length} goals: ${matches.map((goal) => `${goal.id} (${goal.name})`).join("; ")}`);
+  throw new Refused("missing", "No such goal");
 }
 
 /** Puts one of the user's things on a goal: a todo or an automation, named as a ref (`todo:<id>`). A thing is on one
@@ -49,8 +49,8 @@ export function attachPart(world: World, todos: GoalTodos | undefined, goalId: s
   const [module, id] = [part.slice(0, part.indexOf(":")), part.slice(part.indexOf(":") + 1)];
   const known = module === "todo" ? todos?.(world).some((todo) => todo.id === id)
     : module === "automation" ? listAutomations(world).some((automation) => automation.id === id) : undefined;
-  if (known === undefined) throw new GoalError("bad_input", "Only a todo or an automation can be put on a goal");
-  if (!known) throw new GoalError("not_found", `No such ${module}`);
+  if (known === undefined) throw new Refused("invalid", "Only a todo or an automation can be put on a goal");
+  if (!known) throw new Refused("missing", `No such ${module}`);
   setWhole(world, part, goalRef(goal.id));
   return { goal: goal.id, part };
 }

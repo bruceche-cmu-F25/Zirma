@@ -218,17 +218,19 @@ test("the first quick note makes its page; later ones are saves of the user's, n
   assert.deepEqual(jot("a/b: c", "two"), { ok: true, id: "a/b c", made: false });
 });
 
-test("POST /api/notes/jot keeps a quick note, and answers why not with 409", async (t) => {
+test("POST /api/notes/jot keeps a quick note, and refuses with the notes' own reason", async (t) => {
   const { world, library, module } = setup(t);
   const route = module.routes!.find((one) => one.path === "/api/notes/jot")!;
   let told = 0;
-  const call = (body: unknown) => route.handle({ world, body, query: new URLSearchParams(), changed: () => { told += 1; }, log: () => {}, web: { on: false }, startJob: () => "" } as never);
+  const call = async (body: unknown) => route.handle({ world, body, query: new URLSearchParams(), changed: () => { told += 1; }, log: () => {}, web: { on: false }, startJob: () => "" } as never);
   const kept = await call({ id: "速记", text: "一笔" }) as { status: number; json: { ok: boolean; id?: string } };
   assert.equal(kept.status, 200);
   assert.equal(kept.json.id, "速记");
   assert.match(library.read("速记")!.text, /\n一笔\n$/);
   assert.equal(told, 1);
-  assert.equal((await call({ id: "zirma_notes/x", text: "一笔" }) as { status: number }).status, 409);
+  // A page of Zirma's is not the user's to write: refused, its reason kept for the page to say, nothing written.
+  await assert.rejects(call({ id: "zirma_notes/x", text: "一笔" }), { name: "Refused", code: "no_permission", detail: { reason: "zirma" } });
+  assert.equal(library.read("zirma_notes/x"), null);
   assert.equal(told, 1);
 });
 

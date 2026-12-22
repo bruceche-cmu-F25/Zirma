@@ -3,7 +3,7 @@
  * not edit yet (colour, estimate, work plan…) survive an import untouched.
  */
 import { createHash } from "node:crypto";
-import { changedFields, dropParts, isArea, lastChangesOf, localDate, localTime, unknownArea, newId, recordDomainEvent, withDefaultActor, type World } from "@zirma/module-kit";
+import { changedFields, dropParts, isArea, lastChangesOf, localDate, localTime, unknownArea, newId, recordDomainEvent, Refused, withDefaultActor, type World } from "@zirma/module-kit";
 import { CALENDAR_MODES, calendarKey, isDayOff, MAX_OFF_WORD, MAX_OFF_WORDS, MAX_SKIP_CALENDARS, SAMPLE_OFF_WORDS, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus } from "./types.ts";
 
 export { CALENDAR_MODES, TODO_STATUSES, type CalendarMode, type Todo, type TodoRepeat, type TodoSettings, type TodoSource, type TodoStatus };
@@ -28,12 +28,8 @@ export interface TodoPatch {
   /** Who the user is waiting on for it, in their words; empty string once they no longer wait. */
   waitingOn?: string;
 }
-export type TodoResult<T> = T | { error: string };
-
-export class TodoConflictError extends Error {
-  override name = "TodoConflictError";
-  constructor() { super("Task changed; reload the latest version before saving"); }
-}
+/** A todo changed since the copy a change was made on: the change is refused, and the page reads it again. */
+const changedSince = () => new Refused("conflict", "Task changed; reload the latest version before saving");
 
 export const MIGRATIONS = [{
   id: "todo:1",
@@ -112,18 +108,23 @@ export function listTodos(world: World, options: { includeDone?: boolean; includ
   return readAll(world).filter((todo) => (options.includeDone || !todo.done) && (options.includeArchived || !todo.archivedAt));
 }
 
-function findTodo(todos: Todo[], ref: TodoRef): TodoResult<Todo> {
-  if (ref.id) return todos.find((todo) => todo.id === ref.id) ?? { error: `No todo with id "${ref.id}".` };
-  if (!ref.title?.trim()) return { error: "Provide either id or title." };
+function findTodo(todos: Todo[], ref: TodoRef): Todo {
+  if (ref.id) {
+    const found = todos.find((todo) => todo.id === ref.id);
+    if (!found) throw new Refused("missing", `No todo with id "${ref.id}".`);
+    return found;
+  }
+  if (!ref.title?.trim()) throw new Refused("invalid", "Provide either id or title.");
   const needle = ref.title.trim().toLowerCase();
   const matches = todos.filter((todo) => todo.title.toLowerCase().includes(needle));
-  if (matches.length === 0) return { error: `No todo matching "${ref.title}".` };
-  if (matches.length > 1) return { error: `"${ref.title}" matches ${matches.length} todos — pass an id. Candidates: ${matches.slice(0, 8).map((todo) => `${todo.id}: ${todo.title}`).join("; ")}` };
+  if (matches.length === 0) throw new Refused("missing", `No todo matching "${ref.title}".`);
+  if (matches.length > 1) throw new Refused("invalid", `"${ref.title}" matches ${matches.length} todos — pass an id. Candidates: ${matches.slice(0, 8).map((todo) => `${todo.id}: ${todo.title}`).join("; ")}`);
   return matches[0];
 }
 
-/** The todo a reference names now (by id, or a distinctive part of its title). */
-export function resolveTodo(world: World, ref: TodoRef): TodoResult<Todo> {
+/** The todo a reference names now (by id, or a distinctive part of its title); refused when there is none, or more
+ * than one. */
+export function resolveTodo(world: World, ref: TodoRef): Todo {
   return findTodo(readAll(world), ref);
 }
 
@@ -220,12 +221,11 @@ const untouched = (world: World, todo: Todo) => lastChangesOf(world, [`todo:${to
  * put down a moment ago, so this never removes a todo the user has had or has changed. Looked at and removed in one
  * step: a change made meanwhile keeps it. Anything else is a deletion, and is asked about. Whose todo it is (the one
  * the acting run's message was put down as) is the caller's to check. */
-export function takeBackTodo(world: World, id: string, now = Date.now()): TodoResult<Todo> {
+export function takeBackTodo(world: World, id: string, now = Date.now()): Todo {
   return world.tx(() => {
     const found = resolveTodo(world, { id });
-    if (!("id" in found)) return found;
     if (!asTyped(found) || !untouched(world, found) || found.done || now - Date.parse(found.createdAt) > TAKE_BACK_MS) {
-      return { error: `"${found.title}" is not a todo just put down as typed, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).` };
+      throw new Refused("state", `"${found.title}" is not a todo just put down as typed, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).`);
     }
     return deleteTodo(world, { id, revision: todoRevision(found) });
   });
@@ -262,9 +262,10 @@ export function noteTodos(world: World): Array<{ id: string; ref: string; done: 
     .map((todo) => ({ id: todo.id, ref: todo.source!.ref, done: todo.done }));
 }
 
-/** A note page moved or was renamed (`from` → `to`, page paths in the library): the todos from it, and from the pages
- * under it, follow, so they still lead back to their lines. */
-export function moveNoteSources(world: World, from: string, to: string): number {
+/** A note page moved or was renamed (`from` → `to`, page paths in the library): the todos from it, and with `under`
+ * those from the pages under it, follow, so they still lead back to their lines. Following the same move again
+ * changes nothing. */
+export function moveNoteSources(world: World, { from, to, under }: { from: string; to: string; under: boolean }): number {
   let moved = 0;
   world.tx((db) => {
     for (const row of db.prepare("SELECT ref, todo_id FROM todo_sources WHERE ref >= 'note:' AND ref < 'note;'").all()) {
@@ -272,7 +273,7 @@ export function moveNoteSources(world: World, from: string, to: string): number 
       const found = /^note:([^:]+):(.+)#([0-9a-f]+:\d+)$/.exec(ref);
       if (!found) continue;
       const [, library, page, tail] = found;
-      if (page !== from && !page.startsWith(`${from}/`)) continue;
+      if (page !== from && !(under && page.startsWith(`${from}/`))) continue;
       const next = `note:${library}:${to}${page.slice(from.length)}#${tail}`;
       db.prepare("UPDATE todo_sources SET ref = ?, updated_at = ? WHERE ref = ?").run(next, new Date().toISOString(), ref);
       if (row.todo_id) {
@@ -315,12 +316,10 @@ function insertTodo(world: World, input: { title: string; said?: string } & Todo
   });
 }
 
-function changeTodo<T>(world: World, ref: TodoRef, op: TodoOp, change: (todo: Todo) => T): TodoResult<T> {
+function changeTodo<T>(world: World, ref: TodoRef, op: TodoOp, change: (todo: Todo) => T): T {
   return world.tx((db) => {
     const found = findTodo(readAll(world), ref);
-    // Todo keeps unknown fields, so test for the field only a todo has.
-    if (!("id" in found)) return found;
-    if (ref.revision !== undefined && ref.revision !== todoRevision(found)) throw new TodoConflictError();
+    if (ref.revision !== undefined && ref.revision !== todoRevision(found)) throw changedSince();
     const before = structuredClone(found);
     const result = change(found);
     // Whoever changes or finishes a suggestion has kept it.
@@ -338,17 +337,16 @@ function changeTodo<T>(world: World, ref: TodoRef, op: TodoOp, change: (todo: To
   });
 }
 
-export function updateTodo(world: World, ref: TodoRef, patch: TodoPatch): TodoResult<Todo> {
+export function updateTodo(world: World, ref: TodoRef, patch: TodoPatch): Todo {
   return changeTodo(world, ref, "updated", (todo) => { applyPatch(world, todo, patch); return todo; });
 }
 
 /** Finishes a todo. The next time of something that repeats can be finished only once its day has come: finishing
  * one makes the time after it, so ticking ahead would use up the days to come one click at a time. */
-export function completeTodo(world: World, ref: TodoRef, today = localDate(new Date())): TodoResult<{ todo: Todo; alreadyDone: boolean }> {
+export function completeTodo(world: World, ref: TodoRef, today = localDate(new Date())): { todo: Todo; alreadyDone: boolean } {
   const found = resolveTodo(world, ref);
-  if (!("id" in found)) return found;
   if (found.source?.repeat && !found.done && found.due && (found.startDate ?? found.due) > today) {
-    return { error: `"${found.title}" repeats; its next time is ${found.due} and can be ticked off on that day.` };
+    throw new Refused("state", `"${found.title}" repeats; its next time is ${found.due} and can be ticked off on that day.`);
   }
   return changeTodo(world, ref, "completed", (todo) => {
     const alreadyDone = todo.done;
@@ -357,12 +355,12 @@ export function completeTodo(world: World, ref: TodoRef, today = localDate(new D
   });
 }
 
-export function deleteTodo(world: World, ref: TodoRef): TodoResult<Todo> {
+export function deleteTodo(world: World, ref: TodoRef): Todo {
   return changeTodo(world, ref, "deleted", (todo) => todo);
 }
 
 /** The user keeps a suggestion: it is their todo from now on. */
-export function acceptTodo(world: World, ref: TodoRef): TodoResult<Todo> {
+export function acceptTodo(world: World, ref: TodoRef): Todo {
   return changeTodo(world, ref, "updated", (todo) => todo);
 }
 
@@ -430,10 +428,10 @@ export function setTodoSettings(world: World, patch: Partial<TodoSettings>): Tod
 
 /** Zirma's suggestion from one thing it read (a mail): a todo that waits, marked as a suggestion, for the user to
  * keep or drop. The same thing is suggested once: not again while its todo is there, and not after the user said no. */
-export function suggestTodo(world: World, input: { title: string; due?: string; area?: string; source: TodoSource }): TodoResult<Todo> {
+export function suggestTodo(world: World, input: { title: string; due?: string; area?: string; source: TodoSource }): Todo {
   return world.tx((db) => {
     const known = db.prepare("SELECT state FROM todo_sources WHERE ref = ?").get(input.source.ref);
-    if (known) return { error: known.state === "dismissed" ? "The user already said no to a todo from this; do not suggest it again." : "A todo from this was already suggested." };
+    if (known) throw new Refused("exists", known.state === "dismissed" ? "The user already said no to a todo from this; do not suggest it again." : "A todo from this was already suggested.");
     const source: TodoSource = { ...input.source, label: input.source.label.replace(/\s+/g, " ").trim().slice(0, 200) };
     return insertTodo(world, { title: input.title, ...(input.due ? { due: input.due } : {}), ...(input.area ? { area: input.area } : {}) }, "suggested", { source }).todo;
   });

@@ -9,7 +9,8 @@
  *
  * Nothing in this file knows a module by name.
  */
-import { getRun, isRunUnfinished, onEvents, submitRun, updateConversation } from "@zirma/core";
+import { onEvents, runState, submitRun, updateConversation } from "@zirma/core";
+import { runIs } from "@zirma/protocol";
 import type { BridgeHost, JobClock, JobRun, ModuleBridge } from "@zirma/module-kit";
 import type { Home } from "./home.ts";
 
@@ -23,8 +24,10 @@ function clockAt(world: Home["world"], now: number): JobClock {
   return {
     now,
     runState(runId) {
-      if (isRunUnfinished(world, runId)) return "unfinished";
-      try { return getRun(world, runId).run.state === "completed" ? "completed" : "failed"; } catch { return "gone"; }
+      const state = runState(world, runId);
+      if (state === null) return "gone";
+      if (runIs(state, "unfinished")) return "unfinished";
+      return state === "completed" ? "completed" : "failed";
     },
   };
 }

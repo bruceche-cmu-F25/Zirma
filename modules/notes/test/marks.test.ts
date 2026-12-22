@@ -7,13 +7,15 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, updateConversation, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, updateConversation, withCoreContext, type World } from "@zirma/core";
 import { runTools, type ModuleServices } from "@zirma/module-kit";
 import { pagePrints } from "../src/marks.ts";
 import { pageWrites } from "../src/writes.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 import { createNotesModule, indexOne, listHistory, recordEdit, savePage } from "../src/index.ts";
-import { flipHistory, movePage, pageDetail } from "../src/domain.ts";
+import { movePage } from "../src/domain.ts";
+import { pageDetail } from "../src/page-index.ts";
+import { flipHistory } from "../src/history.ts";
 
 async function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "zirma-marks-test-"));
@@ -27,7 +29,7 @@ async function setup(t: TestContext) {
   /** A turn of a conversation, running, as the home node leases it. */
   const running = (requestId: string, conversationId?: string) => {
     const run = submitRun(world, { requestId, goal: "x", profile: "assistant", conversationId, context: { view: "note.list", open: { id: "Kafka" } } }).run;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), run.id);
+    assert.equal(claimNextRun(world, "test")?.id, run.id, "the executor takes up this run");
     return run;
   };
   const as = <T>(run: string, act: () => T) => withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } }, act);

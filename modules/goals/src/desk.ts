@@ -9,10 +9,10 @@
  *
  * A component this version does not know how to read is still named, so Zirma can say it is there. */
 import { readdirSync, type Dirent } from "node:fs";
-import { actingTurn, type World } from "@zirma/module-kit";
+import { actingTurn, Refused, type World } from "@zirma/module-kit";
 import type { Library } from "@zirma/module-notes";
 import { kindNow, layoutBench, linksOf, parsePage, propOf, widgetOf, type Widget } from "@zirma/module-notes/markdown";
-import { findPage, GoalError, listGoals, pageIds } from "./domain.ts";
+import { findPage, listGoals, pageIds } from "./domain.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
 import type { GoalHands, GoalSummary } from "./types.ts";
 
@@ -117,7 +117,7 @@ function holdsOf(widget: Widget, folder: string, hands: () => GoalHands, saved: 
 export function deskOf(world: World, deps: { library: Library; todos?: GoalTodos; links?: GoalLinks }, ref?: string): GoalDesk {
   const here = atDesk(world);
   const goal = ref?.trim() ? findGoal(world, ref) : here?.goal;
-  if (!goal) throw new GoalError("bad_input", "Say which goal: the user is not asking from a goal's desk");
+  if (!goal) throw new Refused("invalid", "Say which goal: the user is not asking from a goal's desk");
   const cover = findPage(deps.library, goal.folder, "bench");
   const widgets = cover ? parsePage(cover.text).blocks.map((source) => widgetOf(source.block)) : [];
   const places = layoutBench(widgets).places;

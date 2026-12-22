@@ -21,12 +21,12 @@
  *
  * The note is Zirma's, in the user's folder: they can change it, and the next tidy starts from their version. */
 import {
-  ASSISTANT_ACTOR, actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, localStamp, partsOf, recordDomainEvent, Type,
+  ASSISTANT_ACTOR, actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, localStamp, partsOf, recordDomainEvent, Refused, Type,
   type CoreEvent, type JobClock, type JobRun, type ModuleTool, type World,
 } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
-import { findPage, goalDetail, GoalError, goalPageName, goalPages, listGoals, pageIds, type Lang } from "./domain.ts";
+import { findPage, goalDetail, goalPageName, goalPages, listGoals, pageIds, type Lang } from "./domain.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
 import type { GoalHands, GoalSummary } from "./types.ts";
 
@@ -336,7 +336,7 @@ export function tidyDue(world: World, clock: JobClock, deps: TidyDeps): JobRun |
       const run = dueOf(world, clock, deps, goal);
       if (run) return run;
     } catch (error) {
-      if (error instanceof GoalError && error.code === "not_found") continue;
+      if (error instanceof Refused && error.code === "missing") continue;
       world.tx(() => keep(world, { ...tidyBooks(world, goal.id), failed: utcIso(clock.now), asked: null }));
       throw new Error(`Tidying “${goal.name}”: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { GoalHands, GoalSummary } from "@zirma/module-goals/types";
 import { useClient } from "../../client.tsx";
-import { opResult, quietly, refusal } from "../../failure.ts";
+import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { CheckMark, checkSeen } from "../../shell/CheckMark.tsx";
@@ -46,9 +46,7 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
 
   const read = useCallback(async () => {
-    const found = await api.query<GoalHands & { error?: string; code?: string }>("goal.hands", { id: goal.id });
-    if (found.error) throw refusal(found);
-    setHands(found);
+    setHands(await api.query<GoalHands>("goal.hands", { id: goal.id }));
     setFailed(null);
   }, [api, goal.id]);
   // Read when the bench opens, and again whenever the todo list changes (here, on the Todos page, by Zirma).
@@ -66,18 +64,18 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
     const untick = () => setTicked((was) => { const next = new Set(was); next.delete(todo.id); return next; });
     // The check's answer plays out before the list is read again and the to-do leaves it.
     const seen = checkSeen();
-    try { opResult(await api.op("todo.complete", { id: todo.id })); } catch (error) { untick(); throw error; }
+    try { await api.op("todo.complete", { id: todo.id }); } catch (error) { untick(); throw error; }
     await seen;
     await again();
     untick();
     tell.say({
       text: t("bench.todos.done", { title: todo.title }),
-      undo: act(async () => { opResult(await api.op("todo.update", { id: todo.id, patch: { done: false } })); await again(); }),
+      undo: act(async () => { await api.op("todo.update", { id: todo.id, patch: { done: false } }); await again(); }),
     });
   });
   /** Who the user waits on for a to-do; no one once the answer came. */
   const wait = act(async (id: string, who: string) => {
-    opResult(await api.op("todo.update", { id, patch: { waitingOn: who } }));
+    await api.op("todo.update", { id, patch: { waitingOn: who } });
     await again();
   });
 
@@ -147,10 +145,10 @@ function TodoCard({ card, goal, onClose, onDone }: { card: Card; goal: GoalSumma
     try {
       if (card.kind === "add") {
         // The to-do is the todo list's; putting it on the goal is what makes it this bench's.
-        const made = opResult(await api.op("todo.add", { title: title.trim(), ...(who.trim() ? { waitingOn: who.trim() } : {}) })) as { id: string };
-        opResult(await api.op("goal.attach", { id: goal.id, part: `todo:${made.id}` }));
+        const made = (await api.op("todo.add", { title: title.trim(), ...(who.trim() ? { waitingOn: who.trim() } : {}) })).result as { id: string };
+        await api.op("goal.attach", { id: goal.id, part: `todo:${made.id}` });
       } else {
-        opResult(await api.op("todo.update", { id: card.todo.id, patch: { waitingOn: who.trim() } }));
+        await api.op("todo.update", { id: card.todo.id, patch: { waitingOn: who.trim() } });
       }
       onDone();
     } catch (error) {

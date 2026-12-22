@@ -1,0 +1,14 @@
+/* The event Zirma proposes for a todo typed in the line under the page (EventSlip.tsx): dashed, because it is not
+   in the calendar until tapped. It wraps as the row narrows; its buttons never shrink. */
+.todo-slip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: fit-content; max-width: 100%; margin-top: 5px; padding: 5px 6px 5px 10px; border: 1px dashed var(--line); border-radius: 10px; color: var(--copy); font-size: .75rem; line-height: 1.5; }
+.todo-slip-what { min-width: 0; overflow-wrap: anywhere; }
+.todo-slip-what svg { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; }
+.todo-slip-clash { margin-left: 6px; color: var(--muted); }
+/* Every step of a proposal that is more than one event, one to a line; its buttons go under them. */
+.todo-slip-all { flex: 1 1 100%; min-width: 0; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.todo-slip .keep-drop { flex: none; margin: 0; padding: 0; }
+/* A yes and a no, side by side: the slip's, and a suggested todo's. */
+.keep-drop { display: inline-flex; gap: 6px; }
+.keep-drop button { min-height: 26px; padding: 0 11px; border-radius: 999px; font-size: .75rem; white-space: nowrap; }
+.keep-drop .keep { background: var(--alf-solid); color: var(--on-alf); }
+.keep-drop .drop { color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }

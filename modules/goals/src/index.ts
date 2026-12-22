@@ -10,9 +10,9 @@
  * reads what is on it (desk.ts; workbench.md §16.6, D1).
  *
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
-import { actingTurn, defineModule, defineOp, defineQuery, defineTool, PartError, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
-import type { NotesPages } from "@zirma/module-notes";
-import { createGoal, ensurePage, goalDetail, GoalConflictError, GoalError, indexGoals, LibraryError, listGoals, MIGRATIONS, placeGoals, recentPages, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
+import { actingTurn, defineModule, defineOp, defineQuery, defineTool, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
+import { asRefused, type NotesPages } from "@zirma/module-notes";
+import { createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, placeGoals, recentPages, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
 import { atDesk, deskOf, formatDesk, type DeskWeb, type GoalBrowser, type GoalLinks, type WebLike } from "./desk.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
 import { setTemplates, TEMPLATE_NAME_CHARS, templates, TEMPLATES_MAX } from "./templates.ts";
@@ -22,7 +22,7 @@ import { GOAL_HUES, GOAL_STATES, siteOf, type GoalsSnapshot } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
-export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, recentPages, RECENT_MAX, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, starterBench, updateGoal, GoalConflictError, GoalError } from "./domain.ts";
+export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, recentPages, RECENT_MAX, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, starterBench, updateGoal } from "./domain.ts";
 export { sampleTemplates, setTemplates, templateOfBench, templates, withTemplate, TEMPLATE_NAME_CHARS, TEMPLATES_MAX } from "./templates.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
 export { atDesk, deskOf, formatDesk, DESK_PAGES, type DeskPiece, type DeskWeb, type GoalBrowser, type GoalDesk, type GoalLinks, type LinkLike, type WebLike } from "./desk.ts";
@@ -31,8 +31,6 @@ export { askTidy, composeNote, noteProblems, pickNext, tidyBooks, tidyDue, tidyI
 export interface GoalsOptions {
   /** The notes, where the goals' folders are: the library as it is now. */
   notes: NotesPages;
-  /** A goal's folder was renamed: the home node lets what points at its pages follow. */
-  onMoved?(world: World, from: string, to: string): void;
   /** The todo list as it stands, finished todos included, to say whose hands a goal's work is in (hands.ts).
    * Without it a goal has no todos on it. */
   todos?: GoalTodos;
@@ -49,17 +47,14 @@ export interface GoalsOptions {
 
 const GoalId = Type.String({ minLength: 1, maxLength: 64 });
 
-/** What a device learns when a rule refuses something. */
-function refused(error: unknown): { error: string; code: string } {
-  // A page changed under a write goes on as itself: a device is told it conflicts, a proposal doing it goes stale.
-  if (error instanceof GoalConflictError) throw error;
-  if (error instanceof GoalError || error instanceof LibraryError) return { error: error.message, code: error.code };
-  if (error instanceof PartError) return { error: error.message, code: "bad_input" };
-  throw error;
+/** What `run` answers; a no is thrown, as every module's is (`Refused`, docs/design/refusals.md §3.1). This module's own
+ * rules throw it already; the notes' library's and the core's parts' are put in its words here. */
+function refusing<T>(run: () => T): T {
+  try { return run(); } catch (error) { throw error instanceof PartError ? new Refused("invalid", error.message) : asRefused(error); }
 }
-/** The same, as a tool answers a model. */
+/** The same, as a tool answers a model: the no in words. */
 const said = (action: () => string): string => {
-  try { return action(); } catch (error) { return refused(error).error; }
+  try { return refusing(action); } catch (error) { if (error instanceof Refused) return error.message; throw error; }
 };
 const PartRef = Type.String({ minLength: 3, maxLength: 200, pattern: "^(todo|automation):.+$" });
 const oneOf = <T extends string>(values: readonly T[]) => Type.Union(values.map((value) => Type.Literal(value)));
@@ -104,9 +99,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           name: Type.Optional(Type.String({ maxLength: 120 })),
           template: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
         }),
-        run: (world, input) => {
-          try { return createGoal(world, options.notes, lang(world), input); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => createGoal(world, options.notes, lang(world), input)),
       }),
       defineOp({
         name: "goal.update",
@@ -123,27 +116,20 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           // The sites Zirma may read on this thing's desk (workbench.md §16.6), the whole list.
           reads: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 260 }), { maxItems: 60 })),
         }),
-        run: (world, input) => {
-          const { id: goal, ...patch } = input;
-          try { return updateGoal(world, options.notes, lang(world), goal, patch, (from, to) => options.onMoved?.(world, from, to)); } catch (error) { return refused(error); }
-        },
+        run: (world, { id: goal, ...patch }) => refusing(() => updateGoal(world, options.notes, lang(world), goal, patch)),
       }),
       defineOp({
         // "This step is done", or not after all: the user's word.
         name: "goal.step",
         input: Type.Object({ id: GoalId, step: Type.String({ minLength: 1, maxLength: 64 }), done: Type.Boolean() }),
-        run: (world, input) => {
-          try { return setStep(world, options.notes, input.id, input.step, input.done); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => setStep(world, options.notes, input.id, input.step, input.done)),
       }),
       defineOp({
         // The page to write the big picture or the route in, or the folder's cover (its workbench), made if the
         // goal's folder does not have it.
         name: "goal.page",
         input: Type.Object({ id: GoalId, which: Type.Union([Type.Literal("picture"), Type.Literal("route"), Type.Literal("bench")]) }),
-        run: (world, input) => {
-          try { return ensurePage(world, options.notes, lang(world), input.id, input.which); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => ensurePage(world, options.notes, lang(world), input.id, input.which)),
       }),
       defineOp({
         // An agreed draft of the big picture or the method, written into its page: the step of a draft Zirma made in
@@ -154,47 +140,35 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           id: GoalId, page: Type.Union([Type.Literal("picture"), Type.Literal("route")]), text: Type.String({ minLength: 1, maxLength: 60_000 }),
           base: Type.Union([Type.String({ maxLength: 200 }), Type.Null()]), mark: Type.Optional(Type.String({ maxLength: 64 })),
         }),
-        run: (world, input) => {
-          try { return writePage(world, options.notes, lang(world), input); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => writePage(world, options.notes, lang(world), input)),
       }),
       defineOp({
         // The goal's folder goes to the notes' trash; `goal.restore` with the entry it answers puts it back.
         name: "goal.remove",
         input: Type.Object({ id: GoalId }),
-        run: (world, input) => {
-          try { return removeGoal(world, options.notes, input.id); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => removeGoal(world, options.notes, input.id)),
       }),
       defineOp({
         name: "goal.restore",
         input: Type.Object({ entry: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => {
-          try { return restoreGoal(world, options.notes, input.entry); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => restoreGoal(world, options.notes, input.entry)),
       }),
       defineOp({
         // One of the user's things (a todo, an automation) is for this goal. A thing is on one goal at a time.
         name: "goal.attach",
         input: Type.Object({ id: GoalId, part: PartRef }),
-        run: (world, input) => {
-          try { return attachPart(world, options.todos, input.id, input.part); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => attachPart(world, options.todos, input.id, input.part)),
       }),
       defineOp({
         // "Tidy this goal's desk now": the note is written again within the minute (tidy.ts).
         name: "goal.tidy",
         input: Type.Object({ id: GoalId }),
-        run: (world, input) => {
-          try { return askTidy(world, input.id); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => askTidy(world, input.id)),
       }),
       defineOp({
         name: "goal.detach",
         input: Type.Object({ part: PartRef }),
-        run: (world, input) => {
-          try { return { part: input.part, was: detachPart(world, input.part) }; } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => ({ part: input.part, was: detachPart(world, input.part) })),
       }),
       defineOp({
         // The user's templates, whole: one changed, one removed, their order. Null goes back to the sample.
@@ -206,9 +180,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         // "Keep this bench as a template": how it is laid out, not what is on it. One of that name is replaced.
         name: "goal.template_save",
         input: Type.Object({ id: GoalId, name: Type.String({ minLength: 1, maxLength: TEMPLATE_NAME_CHARS * 3 }) }),
-        run: (world, input) => {
-          try { return saveTemplate(world, options.notes, lang(world), input.id, input.name); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => saveTemplate(world, options.notes, lang(world), input.id, input.name)),
       }),
       defineOp({
         // The folders in the order the user dragged them into.
@@ -221,17 +193,13 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
       defineQuery({
         name: "goal.detail",
         input: Type.Object({ id: GoalId }),
-        run: (world, input) => {
-          try { return goalDetail(world, notes(world).library, input.id); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => goalDetail(world, notes(world).library, input.id)),
       }),
       defineQuery({
         // A goal's work by whose hands it is in now: the user's, someone else's, Zirma's.
         name: "goal.hands",
         input: Type.Object({ id: GoalId }),
-        run: (world, input) => {
-          try { return handsOf(world, options.todos, input.id); } catch (error) { return refused(error); }
-        },
+        run: (world, input) => refusing(() => handsOf(world, options.todos, input.id)),
       }),
       defineQuery({
         // What each closed folder says on the shelf, from the note Zirma keeps in it; nothing for one without.
@@ -258,6 +226,9 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         // In a thing's main thread (docs/design/desk.md §4.1 4): what Zirma and the user settled, drafted for one of
         // the two pages. It waits in the conversation for the user's yes; nothing is written before.
         name: "goal_draft", label: "Draft a goal's page", level: "local",
+        // What was settled is settled with the user, in that conversation: with nobody there, a draft would be shown
+        // nowhere, and would take the place of one still waiting for them.
+        needsUser: true,
         description: "In a goal's main thread: propose a draft of its big picture (page \"picture\": what it is, why, what would count as good) or its method (page \"route\": the stages as level-2 headings, each with its steps as a list), as the whole page in Markdown. The draft waits in this conversation until the user agrees, which writes the page, or asks for a change; a newer draft of the same page takes the place of one still waiting. Never write these pages any other way.",
         parameters: Type.Object({
           page: Type.Union([Type.Literal("picture"), Type.Literal("route")], { description: "picture: the big picture; route: the method" }),
@@ -292,8 +263,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         parameters: Type.Object({ goal: Type.Optional(Type.String({ description: "The goal's id, or a distinctive part of its name. Left out: the goal whose desk the user is asking from" })) }),
         describe: (world, params) => said(() => deskOf(world, { library: notes(world).library, todos: options.todos }, params.goal).goal.name),
         execute: async (world, params) => {
-          let desk: ReturnType<typeof deskOf>;
-          try { desk = deskOf(world, { library: notes(world).library, todos: options.todos, links: options.links }, params.goal); } catch (error) { return refused(error).error; }
+          const desk = refusing(() => deskOf(world, { library: notes(world).library, todos: options.todos, links: options.links }, params.goal));
           // A web page belongs to the desk only when the question came from that desk.
           const web = desk.open ? (await deskWeb(world))?.web ?? null : null;
           return formatDesk(desk, web);

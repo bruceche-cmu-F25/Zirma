@@ -13,9 +13,8 @@ import type {
   RunError, SettingsError,
 } from "@zirma/core";
 import type { McpConnectorError, ModelSignInError, SkillError } from "@zirma/engine-pi";
-import type { OpInputError, RouteRefusal, ServiceError, UnknownOpError } from "@zirma/module-kit";
-import type { MailLabelError } from "@zirma/module-mail";
-import type { ErrorResponse } from "@zirma/protocol";
+import type { OpInputError, Refused as ModuleRefused, ServiceError, UnknownOpError } from "@zirma/module-kit";
+import type { ErrorResponse, RefusalCode, RefusalPrefix } from "@zirma/protocol";
 import type { UploadError } from "./files.ts";
 import type { GoogleError } from "./google.ts";
 import type { VoiceError } from "./model-process.ts";
@@ -133,7 +132,7 @@ export async function readJson<T = Record<string, unknown>>(req: IncomingMessage
 
 /** How a named refusal is said to a device. `by`: the status for some of its own codes, `otherwise` for the rest.
  * `code`: how its code is spelled on the wire (a prefix, `""` for as it is); left out, no code is sent. */
-interface Refusal<E = unknown> { by?: Partial<Record<CodeOf<E>, number>>; otherwise: number; code?: string }
+interface Refusal<E = unknown> { by?: Partial<Record<CodeOf<E>, number>>; otherwise: number; code?: "" | RefusalPrefix }
 type CodeOf<E> = E extends { readonly code?: infer C } ? Extract<C, string> : never;
 
 /** The classes of every refusal the home node's parts throw, under the name each throws by. */
@@ -142,7 +141,7 @@ interface Refused {
   DeviceError: DeviceError; ProjectError: ProjectError; FileError: FileError; RunError: RunError; NoticeStateError: NoticeStateError;
   ConversationError: ConversationError; UnknownOpError: UnknownOpError; OpInputError: OpInputError; PairingError: PairingError;
   RemoteError: RemoteError; PushError: PushError; UploadError: UploadError; WorkspaceError: WorkspaceError; ProcessError: ProcessError;
-  TerminalError: TerminalError; VoiceError: VoiceError; MailLabelError: MailLabelError; ServiceError: ServiceError; GoogleError: GoogleError;
+  TerminalError: TerminalError; VoiceError: VoiceError; ServiceError: ServiceError; GoogleError: GoogleError;
   SkillError: SkillError; ModelSignInError: ModelSignInError; McpConnectorError: McpConnectorError;
 }
 /** One entry per class, under its own `name`. A key that is not exactly its class's name (renamed on one side, or a
@@ -178,7 +177,6 @@ const REFUSALS: Refusals = {
   ProcessError: { by: { missing: 404, too_many: 409 }, otherwise: 400, code: "process_" },
   TerminalError: { by: { missing: 404, unavailable: 503, too_many: 409 }, otherwise: 400, code: "terminal_" },
   VoiceError: { by: { unavailable: 503, loading: 503, busy: 429 }, otherwise: 502, code: "voice_" },
-  MailLabelError: { by: { missing: 404, permission: 403 }, otherwise: 502, code: "mail_" },
   ServiceError: { by: { reconnect: 409 }, otherwise: 502, code: "google_" },
   GoogleError: { by: { unknown_account: 404, no_client: 409, busy: 429 }, otherwise: 502, code: "" },
   // The engine's (skills, model sign-in, connectors).
@@ -188,18 +186,28 @@ const REFUSALS: Refusals = {
 };
 
 /** Two refusals said their own way, by the names their classes throw under. */
-const ROUTE_REFUSAL: RouteRefusal["name"] = "RouteRefusal";
+const MODULE_REFUSED: ModuleRefused["name"] = "Refused";
 const PROPOSAL_STATE: ProposalStateError["name"] = "ProposalStateError";
+
+/** The status a module's refusal gets by its reason, unless it says its own (module-kit `Refused`). */
+const REFUSED_STATUS: Record<RefusalCode, number> = {
+  missing: 404, exists: 409, changed: 409, conflict: 409, state: 409, busy: 409, no_permission: 403, invalid: 400, reconnect: 409,
+};
 
 /** The status and body an error is answered with. */
 export function statusOf(error: unknown): { status: number; body: ErrorResponse } {
   if (error instanceof HttpError) return { status: error.status, body: { error: error.message, ...(error.code ? { code: error.code } : {}) } };
   const name = error instanceof Error ? error.name : "";
   const message = error instanceof Error ? error.message : "Request failed";
-  // What a module's own address refuses with (module-kit `RouteRefusal`): the status and code are its to say.
-  if (name === ROUTE_REFUSAL) {
-    const { status, code } = error as { status?: unknown; code?: unknown };
-    return { status: typeof status === "number" && status >= 400 && status < 600 ? status : 400, body: { error: message, ...(typeof code === "string" ? { code } : {}) } };
+  // A module's refusal, from an operation, a query or its own address (module-kit `Refused`): its reason, and what
+  // the page needs to say more.
+  if (name === MODULE_REFUSED) {
+    const { status, code, detail } = error as Partial<Pick<ModuleRefused, "status" | "code" | "detail">>;
+    const own = typeof status === "number" && status >= 400 && status < 600 ? status : undefined;
+    return {
+      status: own ?? (code && REFUSED_STATUS[code]) ?? 400,
+      body: { error: message, ...(code ? { code } : {}), ...(detail && typeof detail === "object" ? { detail } : {}) },
+    };
   }
   const refusal = (REFUSALS as Partial<Record<string, { by?: Partial<Record<string, number>>; otherwise: number; code?: string }>>)[name];
   if (refusal) {
@@ -215,7 +223,7 @@ export function statusOf(error: unknown): { status: number; body: ErrorResponse 
     const state = (error as { state?: string }).state;
     return { status: state === "missing" ? 404 : 409, body: { error: message, code: state ?? "state" } };
   }
-  // A module's own "it changed under you" (TodoConflictError), and a request id used for two different commands.
+  // A request id used for two different commands (core CommandConflictError), or anything else that changed under it.
   if (name.endsWith("ConflictError")) return { status: 409, body: { error: message, code: "conflict" } };
   // What core and the modules throw without a name is about what they were given.
   if (name === "Error") return { status: 400, body: { error: message } };

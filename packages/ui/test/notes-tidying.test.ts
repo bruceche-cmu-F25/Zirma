@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { TidyState } from "@zirma/module-notes/types";
 import type { CoreEvent, Run } from "@zirma/protocol";
 import type { Pasted } from "../src/pages/note/Tidy.tsx";
-import { askedOfNotes, followTidy, madeFromNotes, overtaken, renamedBy, writtenFromNotes } from "../src/pages/note/tidying.ts";
+import { askedOfNotes, followTidy, madeFromNotes, overtaken, renamedBy, topLine, writtenFromNotes } from "../src/pages/note/tidying.ts";
 
 const tidying = (id: string, page: string, state: TidyState["state"] = "running"): TidyState => ({ id, page, run: null, state });
 const pasted: Pasted = { chars: 120, link: false };
@@ -71,3 +71,45 @@ test("a question asked from a long-term thing's desk is asked of the notes: its 
   assert.deepEqual(writtenFromNotes([desk, folders, todos], receipts).map((one) => [one.page, one.entry, one.drafted]), [["目标/面试/计划", "h1", true]]);
 });
 
+/** Nothing known about page "A" yet: each test says one thing more. */
+const none: Parameters<typeof topLine>[1] = {
+  tidy: null, starting: null, renamed: undefined, offers: {}, note: null, put: null, toKeep: {}, bar: true, found: null, foundAside: null, madeFor: null,
+};
+
+test("the line at the top of a page says what the home node knows before what this window knows, one at a time", () => {
+  const put = { page: "A", entry: "h1" };
+  const everything = { ...none, offers: { A: pasted }, note: { page: "A", text: "联网关了" }, put, madeFor: { page: "A", pasted: true } };
+  for (const state of ["done", "held", "failed"] as const) assert.equal(topLine("A", { ...everything, tidy: tidying("t1", "A", state) })?.kind, state);
+  assert.equal(topLine("A", { ...everything, tidy: tidying("t1", "A") })?.kind, "running");
+  // Then this window's own lines, newest kind first.
+  assert.equal(topLine("A", everything)?.kind, "note");
+  assert.equal(topLine("A", { ...everything, note: null })?.kind, "put");
+  assert.equal(topLine("A", { ...everything, note: null, put: { ...put, drafted: true } })?.kind, "drafted");
+  assert.equal(topLine("A", { ...everything, note: null, put: null })?.kind, "made");
+  assert.equal(topLine("A", { ...everything, note: null, put: null, madeFor: null })?.kind, "offer");
+  // Another page's lines say nothing here.
+  assert.equal(topLine("B", everything), null);
+  assert.equal(topLine("A", none), null);
+});
+
+test("a tidying asked for here says it is running until the home node lists it, unless it renamed the page", () => {
+  const starting = { page: "A", id: null };
+  assert.deepEqual(topLine("A", { ...none, starting }), { kind: "running", merging: false, explaining: undefined });
+  assert.equal(topLine("A", { ...none, starting, renamed: tidying("t1", "B", "done") }), null);
+  // A file put in a page of the user's words merges into them; one on a page of its own is explained there, by name.
+  const file = { path: "Attachments/讲义.pdf", name: "讲义.pdf", kind: "pdf" as const, state: "read" as const, pages: 12 };
+  assert.deepEqual(topLine("A", { ...none, starting, offers: { A: { ...pasted, file, explain: true } } }), { kind: "running", merging: true, explaining: "讲义.pdf" });
+  const explaining = { ...tidying("t1", "A"), mode: "explain" as const, material: "Attachments/讲义.pdf" };
+  assert.deepEqual(topLine("A", { ...none, tidy: explaining }), { kind: "running", merging: true, explaining: "讲义.pdf" });
+});
+
+test("a material to keep is asked about only where there is a bar to ask in, and an offer Zirma found only once set aside", () => {
+  const material = { ref: "[[讲义]]", name: "讲义" };
+  assert.deepEqual(topLine("A", { ...none, toKeep: { A: material } }), { kind: "keep", material });
+  assert.equal(topLine("A", { ...none, toKeep: { A: material }, bar: false }), null);
+  const found = { id: "p1", things: [1, 2] };
+  assert.equal(topLine("A", { ...none, found }), null, "the card itself shows it");
+  assert.deepEqual(topLine("A", { ...none, found, foundAside: { id: "p1", decided: false } }), { kind: "found", id: "p1", n: 2 });
+  assert.equal(topLine("A", { ...none, found, foundAside: { id: "p1", decided: true } }), null);
+  assert.equal(topLine("A", { ...none, found, foundAside: { id: "p0", decided: false } }), null);
+});

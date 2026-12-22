@@ -213,7 +213,7 @@ test("asked for, a tidy is due at once; after one failed, the next waits", () =>
   op("goal.update", { id: ml, sentence: "Train a small model on my own, by June" });
   assert.equal(due(Date.now() + 10 * MINUTE), null, "something was recorded, but the last tidy failed a moment ago");
   assert.ok(due(Date.now() + 2 * HOUR), "after a while it is tried again");
-  assert.equal(op("goal.tidy", { id: "nope" }).code, "not_found");
+  assert.throws(() => op("goal.tidy", { id: "nope" }), { name: "Refused", code: "missing" });
 });
 
 test("a new day calls for a tidy only when something of the goal has a date or waits on someone", () => {

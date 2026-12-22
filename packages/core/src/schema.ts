@@ -3,14 +3,10 @@
  */
 import { PREFERENCE_MIGRATION_SQL } from "./preferences.ts";
 import { AREA_MIGRATION_SQL } from "./areas.ts";
-import { migrateResultDelivery } from "./result-delivery.ts";
+import { migrateResultDelivery } from "./locked-migrations.ts";
 import { dropCharacter } from "./settings.ts";
 import type { Migration } from "./world.ts";
-import { ACTORS, NOTICE_STATES, PROPOSAL_STATES, RUN_STATES, type RunState } from "@zirma/protocol";
-
-/** States a run can still move on from by itself, or after the user answers: not yet ended. `interrupted` is not one
- * of them (it waits for the user to start it again). Code outside the core asks `isRunUnfinished`, not the table. */
-export const UNFINISHED_RUN_STATES = ["queued", "running", "waiting_permission", "waiting_input", "cancelling"] as const satisfies readonly RunState[];
+import { ACTORS, NOTICE_STATES, PROPOSAL_STATES, RUN_STATES } from "@zirma/protocol";
 
 const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
 const object = (column: string) => `json_valid(${column}) AND json_type(${column}) = 'object'`;

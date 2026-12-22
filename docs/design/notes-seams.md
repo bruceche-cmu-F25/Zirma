@@ -1,6 +1,6 @@
 # 笔记的接缝：每条规矩只写在一处
 
-> 状态：v0.1（2026-12-19），**已批准**（2026-12-19，「As recommended」：第 9 节四条都按建议，其余各节的建议一并照做）。M1（#347）、W1（#359）、P1（#368）、A1（#379）、O1（#383）、M2（#389）已做，菜单那一步（C1）#354 做了（第 7 节）；C2 没开始。
+> 状态：v0.1（2026-12-19），**已批准**（2026-12-19，「As recommended」：第 9 节四条都按建议，其余各节的建议一并照做）。M1（#347）、W1（#359）、P1（#368）、A1（#379）、O1（#383）、M2（#389）已做，菜单那一步（C1）#354 做了（第 7 节）；C2 已做：`domain.ts`（#399）、`index.ts`（#405）、`NoteEditor.tsx`（#403）、`Notes.tsx`（#404）各拆了一个 PR。各步都做完了。
 > 起因：2026-12-19 的笔记审查。找出的八个 bug 已经在 #337 修了；其中第 3、4、7 条的根源是同一条规矩在几处各写了一份，写到后来互相对不上。这份文档讲怎么把这些规矩收到一处，让同类的 bug 不再出现。复核时又找到两处：链接页、「用在哪」、网页卡片三处各认各的「同一个网址」；句中给带中文引号或括号的词加粗，整页存不下。
 > 依据：代码 `modules/notes/src/{refs,cards,offer,tidy,layer,connect,domain,put,file-changes,library,follow,index}.ts`、`modules/notes/src/markdown/{model,parse,serialize,compose}.ts`、`modules/links/src/url.ts`、`packages/protocol/src/index.ts`（`chatOf` 一族）、`packages/server/src/recall.ts`、`packages/module-kit/src/index.ts`（`ModuleOp.batch`、`uniqueBy`、`applyStep`）、`packages/core/src/proposals.ts`（`acceptedSteps`、`refusedSteps`）、`packages/ui/src/pages/note/{order,Notes,NoteEditor,schema,blocks}.tsx?`、`packages/ui/src/shell/{useMenu,PagePicker}.ts?`、`packages/words/src/markdown.ts`；以 #337 合并后的样子为准。设计 [notes.md](notes.md) 4.4 第 1 条，[notes-links-chats.md](notes-links-chats.md) 第 6 节，[style.md](style.md) §8。
 > 标记：**【事实】** 读代码或跑脚本核实过；**【建议】** 本文的提案；**【已定】** 第 9 节。没有标记的段落是【建议】。
@@ -177,6 +177,12 @@ export function pageWrites(world: World, library: Library): PageWrites;
 
 **`Library` 只剩读和底层换文件。** `Library.save` 的结果从四种字段组合改成三种明说的结果：`written`、`refused`（读了以后、写之前就改了）、`displaced`（挤掉）。三种结果只在 `writes.ts` 里读。`Library` 交给其余代码时只给读的那一面（`read`、`list`、`files`…）。写的方法不在那个类型上，类型检查会拦住在写入器外面写文件。
 
+**提议写到一半时重启。** 对已存在的笔记正文，一次确认里的每次替换都会先在数据库旁的 `world.sqlite.note-writes/` 写一条记录，记下提议、笔记库、页面和新正文的指纹。旧文件暂存在笔记同目录下以 `.zirma-original` 结尾的隐藏文件里，直到最外层事务提交。编辑器的日常自动保存沿用原有流程。
+
+重新打开笔记库时按写入的逆序处理。数据库已记为 `executed` 的只清理临时文件。未提交的恢复原文并刷新索引。同一页被其他应用改过或删除时，保留外部操作，并把原始文件的位置写入主节点日志。这个机制覆盖 `note.edit` 和 `note.bring` 的正文替换，普通创建、改名和移入回收站仍按原有规则处理。
+
+恢复不能让笔记打不开。记录读不出，或数据库里没有它记的提议（换回了旧的数据库），就不动那一页：旧文件留在原处，记录改名为 `.json.kept`，以后启动不再处理，位置写入日志。换文件换到一半停下的，那一页一定没提交，不用查数据库，直接恢复原文。一时恢复不了的（比如文件夹暂时不能写），留到下次启动再试，同一页更早的写入也一起等。
+
 **谁改用它：**
 
 - `savePage`、`appendToPage`、整理写回、建页、删页、撤回里的建删移、Zirma 层的四处写和建删，都改成在事务里用 `pageWrites`。
@@ -250,9 +256,13 @@ export interface ModuleOp<P extends TSchema = TSchema> {
 **大文件。** 等上面几步合了，按新边界拆，每个文件一个 PR，不改行为：
 
 - `index.ts`：拆成工具（给模型的说明和答话）、op 和 query、后台任务三个文件。
+  - 拆的时候：工具和给模型的说明是 `tools.ts`，op 和 query 是 `ops.ts`，后台任务、看文件夹、同步是 `jobs.ts`；三者共用的打开哪个库（`open`、`ready`）、选项和 `refused` 放在 `context.ts`。`index.ts` 只把它们拼成模块，再加快照和路由。十几处 `try … catch → refused` 收成一个 `refusing`。
 - `domain.ts`：拆成索引和搜索、历史和撤回、待办三个文件。写文件的部分已经在 `writes.ts` 里。
+  - 拆的时候：索引是 `page-index.ts`（连同按页名找页、从索引里读页），搜索单独成 `search.ts`（它也搜材料的表），历史和撤回是 `history.ts`，待办是 `tasks.ts`；`domain.ts` 只留打开哪个库和改页。
 - `Notes.tsx`：整理那一行拆成自己的组件，替掉十几个分支的嵌套三元式。打开、移动、跟随（`openMoved`、`followed`）收成一个 hook。
+  - 拆的时候：页顶那一行该说哪一种，是 `tidying.ts` 里的 `topLine`，一条不带 React 的规则，有测试；`Notes.tsx` 照它的结果平铺着画（一个 `switch`），因为每一种的按钮用的都是页面自己的动作，单拆一个组件只会把二十来个回调原样传过去。打开、移动、跟随是 `usePageMoves.ts`。
 - `NoteEditor.tsx`：保存、斜杠菜单、几个选择器各拆成自己的 hook 或组件。props 按这几块分组传进来。
+  - 拆的时候：保存（站在哪一版、防抖、合进别处的改动、关页时托住没存的字）是 `usePageSave.ts`，斜杠菜单是 `useSlashMenu.ts`，从链接里选、从对话里选和三个选文件的入口是 `Pickers.tsx`；按键和边打边转的 Markdown 是 `editorKeys.ts`，列表项是 `itemView.ts`。props 分成 `save`、`links`、`menu`、`input`、`ask`、`zirma`、`opening` 几组。两个强制刷新的计数器合成一个。
 
 **顺手清掉审查里列的小毛病：**
 

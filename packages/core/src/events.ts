@@ -4,8 +4,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { coreContext } from "./context.ts";
 import { iso, newId } from "./ids.ts";
-import type { World } from "./world.ts";
+import { nowOf, type World } from "./world.ts";
 import type { Actor, CoreEvent } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 
 export interface EventInput {
   kind: string;
@@ -33,7 +34,7 @@ export function appendEvent(db: DatabaseSync, input: EventInput): CoreEvent {
   const context = coreContext();
   const event = {
     id: newId(),
-    at: iso(input.now ?? Date.now()),
+    at: iso(input.now ?? nowOf(db)),
     kind: input.kind,
     subject: input.subject ?? null,
     runId: input.runId !== undefined ? input.runId : context?.run?.id ?? null,
@@ -50,7 +51,7 @@ export function assertRunStillOwned(db: DatabaseSync, now: number): void {
   const run = coreContext()?.run;
   if (!run) return;
   const row = db.prepare("SELECT state, lease_owner, lease_until FROM core_runs WHERE id = ?").get(run.id);
-  if (!row || row.lease_owner !== run.owner || !["running", "cancelling"].includes(row.state as string)
+  if (!row || row.lease_owner !== run.owner || !runIs(row.state as string, "working")
     || Date.parse(row.lease_until as string) <= now) {
     throw new RunLeaseLostError();
   }
@@ -62,7 +63,7 @@ export function assertRunStillOwned(db: DatabaseSync, now: number): void {
  */
 export function recordDomainEvent(world: World, input: EventInput): CoreEvent {
   if (!world.inTx()) throw new Error("Domain events are recorded inside the domain's own transaction");
-  assertRunStillOwned(world.db, input.now ?? Date.now());
+  assertRunStillOwned(world.db, input.now ?? world.now());
   return appendEvent(world.db, input);
 }
 

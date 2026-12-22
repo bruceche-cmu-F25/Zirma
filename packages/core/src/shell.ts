@@ -51,7 +51,7 @@ export function listCommandGrants(world: World, conversationId: string): Command
 }
 
 /** The user allowed this command for the rest of the session. Only a plain command can be; granting twice is a no-op. */
-export function grantCommand(world: World, conversationId: string, command: string, by: string, now: number = Date.now()): CommandGrant[] {
+export function grantCommand(world: World, conversationId: string, command: string, by: string, now: number = world.now()): CommandGrant[] {
   if (!simpleCommand(command)) throw new ConversationError("invalid", "Only a plain command can be allowed for a session");
   const text = normalizeCommand(command);
   return world.tx((db) => {
@@ -66,7 +66,7 @@ export function grantCommand(world: World, conversationId: string, command: stri
 }
 
 /** The user took a session-wide yes back: that command asks again. */
-export function revokeCommand(world: World, conversationId: string, command: string, now: number = Date.now()): CommandGrant[] {
+export function revokeCommand(world: World, conversationId: string, command: string, now: number = world.now()): CommandGrant[] {
   const text = normalizeCommand(command);
   return world.tx((db) => {
     const { grants } = sessionPermissions(world, conversationId);
@@ -80,7 +80,7 @@ export function revokeCommand(world: World, conversationId: string, command: str
 
 /** A device lost its say over development sessions (revoked, or its `dev` scope turned off): what it allowed for a
  * session no longer holds. Only inside a world transaction. Returns how many grants were dropped. */
-export function dropGrantsBy(world: World, device: string, now: number = Date.now()): number {
+export function dropGrantsBy(world: World, device: string, now: number = world.now()): number {
   let dropped = 0;
   for (const row of world.db.prepare("SELECT id, commands FROM core_conversations WHERE commands != '[]'").all()) {
     const grants = JSON.parse(row.commands as string) as CommandGrant[];

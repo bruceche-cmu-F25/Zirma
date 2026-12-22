@@ -5,16 +5,16 @@
  */
 import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
-import { defineRoute, localDate, logFailure, recordDomainEvent, RouteRefusal, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
-import { createPage, savePage } from "./domain.ts";
-import { jotOnPage } from "./jot.ts";
+import { defineRoute, localDate, logFailure, recordDomainEvent, Refused, type RefusalCode, Type, userLocale, type JobRun, type ModuleRoute, type World } from "@zirma/module-kit";
+import { createPage, type SaveAnswer, savePage } from "./domain.ts";
+import { type JotAnswer, jotOnPage } from "./jot.ts";
 import type { Library } from "./library.ts";
+import { refusing } from "./context.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
-import type { TidyStart } from "./types.ts";
+import type { NoteCard, TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
-import { BATCH_MAX, nextBatchRun, startBatch } from "./batch.ts";
+import { BATCH_MAX, nextBatchRun, type StartBatch, startBatch } from "./batch.ts";
 import { askConnect, connectFailed, connectStarted, retryConnect, type ConnectAsk } from "./connect.ts";
-import type { NoteCard } from "./types.ts";
 import { mediaType } from "./media.ts";
 
 /** Pages larger than this are not saved through the editor. */
@@ -35,14 +35,6 @@ export interface NotesRoutesOptions {
   /** What a web address in a page is shown with (cards.ts `lookUpCard`): kept, or read now when the web is on. Null
    * for what is not a web address. */
   card(world: World, url: string, webOn: boolean): Promise<NoteCard | null>;
-}
-
-/** What the library refuses is the request's fault: said as it is, with its code. */
-function refusing<T>(work: () => T): T {
-  try { return work(); } catch (error) {
-    if ((error as Error).name === "LibraryError") throw new RouteRefusal(400, (error as Error).message, (error as { code?: string }).code);
-    throw error;
-  }
 }
 
 /** Devices learn of a change through an event (they read the state again when one comes). Autosave writes every
@@ -109,9 +101,32 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   return { ok: true, id: asked.id };
 }
 
+type NotDone<T> = Exclude<T, { ok: true }> extends { reason: infer Reason } ? Reason : never;
+/** The notes' own reasons for not doing what an address asked (their answers' `reason`). */
+type RouteNo = NotDone<SaveAnswer | JotAnswer | TidyStart | StartBatch | ConnectAsk> | "not_failed" | "web_off" | "unreadable" | "empty";
+/** Each of them, as the reason every module shares (refusals.md §3.1): the notes moved to another library, the page
+ * changed since, is Zirma's or is gone, there was nothing to work on or too much, the web is off, a file could not be
+ * read or is still being read, the conversation or the page above is not there, a save asked again had not failed. */
+const ROUTE_REFUSAL: Record<RouteNo, RefusalCode> = {
+  library: "state", changed: "changed", zirma: "no_permission", gone: "missing", empty: "invalid", bad_name: "invalid",
+  web_off: "state", unreadable: "invalid", unread: "busy", too_many: "invalid",
+  conversation: "missing", pages: "invalid", parent: "missing", title: "invalid", into: "invalid", not_failed: "state",
+};
+/** An address's no, thrown: by the shared reason, with the notes' own in `detail.reason` for the page that says them
+ * apart, and whatever else the answer carried (a save's `current`: the file as it is now, to merge with). */
+function no(reason: RouteNo, rest: Record<string, unknown> = {}): Refused {
+  return new Refused(ROUTE_REFUSAL[reason], `Not done: ${reason}`, { reason, ...rest });
+}
+/** What an address answers when it is done; why not is thrown (`no`). */
+function done<T extends { ok: boolean }>(answer: T): { status: 200; json: T } {
+  if (answer.ok) return { status: 200, json: answer };
+  const { ok: _ok, reason, ...rest } = answer as unknown as { ok: false; reason: RouteNo } & Record<string, unknown>;
+  throw no(reason, rest);
+}
+
 /** A save asked for: its run started now, as the notes' `connect` job. */
-function startConnect(world: World, asked: ConnectAsk | { ok: false; reason: string }, locale: "zh" | "en", startJob: (job: string, run: JobRun) => string) {
-  if (!asked.ok) return { status: 409, json: asked };
+function startConnect(world: World, asked: ConnectAsk | { ok: false; reason: "not_failed" }, locale: "zh" | "en", startJob: (job: string, run: JobRun) => string) {
+  if (!asked.ok) throw no(asked.reason);
   startJob("connect", {
     requestId: `note-connect:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `存成一页：${asked.title}` : `Saving as a page: ${asked.title}`,
     started: (run) => connectStarted(world, asked.id, run),
@@ -150,8 +165,8 @@ const TidyBody = Type.Object({
 
 export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
   return [
-    /** POST /api/notes/save {library, id, base, text}: 200 {fp}, or 409 with why (another library; the file is not
-     * the version the text was made from, with the file as it is now; a page of Zirma's). */
+    /** POST /api/notes/save {library, id, base, text}: 200 {fp}, or refused with why (another library; the file is
+     * not the version the text was made from, with the file as it is now in `detail.current`; a page of Zirma's). */
     defineRoute<{ library: string; id: string; base: string | null; text: string }>({
       method: "POST", path: "/api/notes/save", access: "device", body: { json: SaveBody, maxBytes: MAX_PAGE_BYTES },
       handle({ world, body, changed, log }) {
@@ -169,11 +184,11 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
           announce(world, body.id);
           if (before !== null) notes.saved(world, body.id, before, body.text);
         }
-        return { status: answer.ok ? 200 : 409, json: answer };
+        return done(answer);
       },
     }),
     /** POST /api/notes/jot {id, text}: a quick note of the user's, put at the end of the page under today's heading
-     * (jot.ts); the page is made if it is not there. 200 with the page, or 409 with why not. Like a save, not an
+     * (jot.ts); the page is made if it is not there. 200 with the page, or refused with why not. Like a save, not an
      * operation: the words are the user's notes, and stay out of the event log. */
     defineRoute<{ id: string; text: string }>({
       method: "POST", path: "/api/notes/jot", access: "device", body: { json: JotBody, maxBytes: 64 * 1024 },
@@ -181,11 +196,11 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const { library, id } = notes.library(world);
         const answer = refusing(() => jotOnPage(world, library, id, body));
         if (answer.ok) { changed(); announce(world, answer.id); }
-        return { status: answer.ok ? 200 : 409, json: answer };
+        return done(answer);
       },
     }),
     /** POST /api/notes/tidy {library, id, fp}: the user asked to have the page tidied into a note. 200 with the
-     * tidying's id, or 409 with why not (the page is not the version they were looking at, the web is off for a
+     * tidying's id, or refused with why not (the page is not the version they were looking at, the web is off for a
      * page that is only an address…). Like a save, not an operation: it starts a run, and what the run is told
      * names the page. */
     defineRoute<{ library: string; id: string; fp: string; material?: string; pasted?: string; again?: boolean }>({
@@ -193,25 +208,24 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
       async handle({ world, body, web, startJob, log }) {
         // The file is read before the press is answered, so the run has its words from the start.
         const material = body.material === undefined ? undefined : await notes.readFile(world, body.material).catch(logFailure("notes: read a file for tidying", log));
-        const answer = refusing(() => startTidy(world, notes.library(world), { ...body, material }, { webOn: web.on, startJob }));
-        return { status: answer.ok ? 200 : 409, json: answer };
+        return done(refusing(() => startTidy(world, notes.library(world), { ...body, material }, { webOn: web.on, startJob })));
       },
     }),
     /** POST /api/notes/connect/save {library, conversation, pages, title, parent, ask?, into?}: the user pressed save on
      * a conversation about some pages (notes-study.md 5.3): a permit for one new page, or with `into` for what it adds
-     * to that page (notes-agent.md §3.5), and the run that writes it, started now. 200 with the save's id, or 409 with
-     * why not. */
+     * to that page (notes-agent.md §3.5), and the run that writes it, started now. 200 with the save's id, or refused
+     * with why not. */
     defineRoute<{ library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask?: string; into?: string | null }>({
       method: "POST", path: "/api/notes/connect/save", access: "device", body: { json: ConnectBody },
       handle({ world, body, startJob }) {
         const { id } = notes.library(world);
-        if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
+        if (body.library !== id) throw no("library");
         const locale = userLocale(world);
         return startConnect(world, askConnect(world, { ...body, parent: body.parent || null }, locale), locale, startJob);
       },
     }),
     /** POST /api/notes/connect/retry {id}: a save that ended without a page, asked again as it was. 200 with the new
-     * save's id, or 409 with why not. */
+     * save's id, or refused with why not. */
     defineRoute<{ id: string }>({
       method: "POST", path: "/api/notes/connect/retry", access: "device", body: { json: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }) },
       handle({ world, body, startJob }) {
@@ -221,12 +235,12 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
     }),
     /** POST /api/notes/batch {library, parent, items}: the user pressed start on the list of files put on a page
      * (notes-study.md 4): one page each under `parent`, or merged into the page `into`. Every file is read first; the
-     * first one is started at once, the rest as each run ends. 200 with the batch's id, or 409 with why not. */
+     * first one is started at once, the rest as each run ends. 200 with the batch's id, or refused with why not. */
     defineRoute<{ library: string; parent: string; items: Array<{ path: string; title: string; into?: string | null }> }>({
       method: "POST", path: "/api/notes/batch", access: "device", body: { json: BatchBody },
       async handle({ world, body, startJob, log }) {
         const { library, id } = notes.library(world);
-        if (body.library !== id) return { status: 409, json: { ok: false, reason: "library" } };
+        if (body.library !== id) throw no("library");
         for (const item of body.items) await notes.readFile(world, item.path).catch(logFailure("notes: read a file for a batch", log));
         const answer = refusing(() => startBatch(world, library, body));
         if (answer.ok) {
@@ -234,21 +248,20 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
           const run = nextBatchRun(world, library, id, locale);
           if (run) startJob("tidy", run);
         }
-        return { status: answer.ok ? 200 : 409, json: answer };
+        return done(answer);
       },
     }),
     /** POST /api/notes/web {page, url}: a web page's words kept in the notes as a text file, beside the page that asks
      * about it (Zirma's square on a web card, notes-interaction.md §7.3; first notes-study.md 4.5).
-     * 200 with what was kept (as attach answers a file), 409 when the web is off or the page could not be read. */
+     * 200 with what was kept (as attach answers a file), refused when the web is off or the page could not be read. */
     defineRoute<{ page?: string | null; url: string }>({
       method: "POST", path: "/api/notes/web", access: "device", body: { json: WebBody },
       async handle({ world, body, web }) {
-        if (!web.on) return { status: 409, json: { ok: false, reason: "web_off" } };
+        if (!web.on) throw no("web_off");
         let url: URL;
-        try { url = new URL(body.url); } catch { return { status: 409, json: { ok: false, reason: "unreadable" } }; }
-        if (url.protocol !== "https:" && url.protocol !== "http:") return { status: 409, json: { ok: false, reason: "unreadable" } };
-        const kept = await notes.keepWeb(world, { url: url.href, page: body.page ?? null });
-        return { status: kept.ok ? 200 : 409, json: kept };
+        try { url = new URL(body.url); } catch { throw no("unreadable"); }
+        if (url.protocol !== "https:" && url.protocol !== "http:") throw no("unreadable");
+        return done(await notes.keepWeb(world, { url: url.href, page: body.page ?? null }));
       },
     }),
     /** POST /api/notes/card {url}: what a web address in a page is shown with (notes-interaction.md §3.2): its title,
@@ -258,7 +271,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
       method: "POST", path: "/api/notes/card", access: "device", body: { json: Type.Object({ url: Type.String({ minLength: 1, maxLength: 2000 }) }) },
       async handle({ world, body, web }) {
         const card = await notes.card(world, body.url, web.on);
-        if (!card) throw new RouteRefusal(400, "Not a web address", "not_web");
+        if (!card) throw new Refused("invalid", "Not a web address");
         return { status: 200, json: card };
       },
     }),
@@ -267,7 +280,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/attach", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
       async handle({ world, query, body: bytes, sniff, log }) {
-        if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
+        if (!bytes.length) throw new Refused("invalid", "The file is empty");
         const { library } = notes.library(world);
         const saved = refusing(() => library.saveAttachment(pageParam(query), (query.get("name") ?? "file").slice(0, 200), Buffer.from(bytes)));
         // A PDF or text file is read at once (notes-study.md 3.1): the page can say how many pages it has, and offer
@@ -284,11 +297,11 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
     defineRoute<Uint8Array>({
       method: "POST", path: "/api/notes/drop", access: "device", body: { bytes: { max: MAX_FILE_BYTES, tooBig: "A file can be 20 MB at most", code: "file_too_big" } },
       async handle({ world, query, body: bytes, log }) {
-        if (!bytes.length) throw new RouteRefusal(400, "The file is empty", "empty");
+        if (!bytes.length) throw new Refused("invalid", "The file is empty");
         const { library } = notes.library(world);
         const given = (query.get("name") ?? "file").slice(0, 200);
         const parent = query.get("parent") || null;
-        if (parent && !existsSync(library.folder(parent))) throw new RouteRefusal(404, `No folder ${parent}`, "not_found");
+        if (parent && !existsSync(library.folder(parent))) throw new Refused("missing", `No folder ${parent}`);
         // A page dropped is that page, not a file in a new one.
         if (/\.(md|markdown)$/i.test(given)) {
           const title = given.replace(/\.(md|markdown)$/i, "").trim() || given;
@@ -317,7 +330,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         const target = query.get("name") ?? query.get("path") ?? "";
         let found: string | null = null;
         try { found = target.length <= 1000 ? library.findFile(target, pageParam(query)) : null; } catch { found = null; }
-        if (!found || /\.md$/i.test(found)) throw new RouteRefusal(404, "No such file in the notes");
+        if (!found || /\.md$/i.test(found)) throw new Refused("missing", "No such file in the notes");
         const name = found.split(/[\\/]/).pop()!;
         // What it is, from its first bytes; a video or a recording, which a player must be told, from its name.
         // Sent as it is read, a part at a time when asked: a player seeks in a lecture, the page's PDF reader takes
@@ -345,7 +358,7 @@ export function notesRoutes(notes: NotesRoutesOptions): ModuleRoute[] {
         if (typeof body.id === "string" && body.id) {
           try { const file = library.file(body.id); if (existsSync(file)) target = file; } catch { /* the folder, then */ }
         }
-        if (process.platform !== "darwin") throw new RouteRefusal(501, "Only on a Mac");
+        if (process.platform !== "darwin") throw new Refused("state", "Only on a Mac", undefined, 501);
         execFile("/usr/bin/open", target === library.root ? [target] : ["-R", target], () => {});
         return { status: 200, json: {} };
       },

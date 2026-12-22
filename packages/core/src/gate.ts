@@ -107,7 +107,7 @@ export interface Situation {
   unattended: boolean;
   /** The user's home folder: where the sensitive places are, and the widest a folder grant may not reach. */
   home: string;
-  /** The system's temporary folders: free to read (engine-seam.md §3.1.2). */
+  /** The system's temporary folders: free to read, and to write in a session set to always allow (engine-seam.md §3.1.2). */
   scratch: readonly string[];
   /** Files outside the project this conversation's runs changed, with the user's yes: free to read back. */
   written: readonly string[];
@@ -115,8 +115,9 @@ export interface Situation {
   folders: readonly string[];
   /** The connectors' tools the user always allows, as `server/tool` (grants.ts `toolKey`). */
   tools: readonly string[];
-  /** Zirma's own data directories (resolved): always ask, even on Linux, custom `ZIRMA_DATA_DIR`, or legacy names. */
-  protectedDirs?: readonly string[];
+  /** Zirma's own data directories (resolved): always ask, even on Linux, custom `ZIRMA_DATA_DIR`, or legacy names.
+   * The executor always gives them (stage.ts zirmaDataDirs). */
+  protectedDirs: readonly string[];
 }
 
 /** Places whose files always ask, however much else is allowed (engine-seam.md §3.1.2): keys, keychains, cookies,
@@ -132,7 +133,7 @@ const SENSITIVE_PLACES = [
 const SENSITIVE_FILE = /^(?:\.env(?:\..+)?|\.netrc|\.npmrc|\.pypirc|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:pem|key|p12|pfx))$/i;
 
 /** A place whose files always ask: no temporary folder, receipt or folder grant lets them through. */
-export function sensitivePath(path: string, home: string, protectedDirs: readonly string[] = []): boolean {
+export function sensitivePath(path: string, home: string, protectedDirs: readonly string[]): boolean {
   if (SENSITIVE_FILE.test(basename(path))) return true;
   if (protectedDirs.some((dir) => path === dir || insideOf(dir, path))) return true;
   return SENSITIVE_PLACES.some((place) => {
@@ -147,6 +148,14 @@ function folderGrantFor(call: { how: "read" | "search" | "find" | "list"; path: 
   const folder = call.how === "read" ? dirname(call.path) : call.path;
   if (dirname(folder) === folder || folder === home || insideOf(folder, home)) return undefined;
   return folder;
+}
+
+/** In a session set to always allow, commands already read anywhere, so looking outside the project asks no more than
+ * they do (engine-seam.md §3.1.2). A search or a find goes through everything below its folder: one that would pass
+ * through a sensitive place (the home folder, say) still asks. */
+function looksFreely(call: { how: "read" | "search" | "find" | "list"; path: string }, home: string, protectedDirs: readonly string[]): boolean {
+  if (call.how === "read" || call.how === "list") return true;
+  return ![...SENSITIVE_PLACES.map((place) => join(home, place)), ...protectedDirs].some((dir) => insideOf(call.path, dir));
 }
 
 export type CallDecision =
@@ -175,13 +184,18 @@ export function decideCall(call: ExternalCall, situation: Situation): CallDecisi
       if (situation.scratch.some((dir) => insideOf(dir, path))) return FREE;
       if (call.how === "read" && situation.written.includes(path)) return FREE;
       if (situation.folders.some((dir) => path === dir || insideOf(dir, path))) return FREE;
+      if (project?.mode === "edits" && looksFreely(call, situation.home, situation.protectedDirs)) return FREE;
       return ask(false, folderGrantFor(call, situation.home));
     }
     case "change": {
       if (!project) return refuse(GATE_TELL.noChanges);
       if (project.mode === "plan") return refuse(GATE_TELL.denied);
       const inProject = insideOf(project.root, call.path);
-      if (inProject && project.mode === "edits") return FREE;
+      if (project.mode === "edits") {
+        if (inProject) return FREE;
+        // The system's temporary folders: a script or a screenshot made along the way.
+        if (!sensitivePath(call.path, situation.home, situation.protectedDirs) && situation.scratch.some((dir) => insideOf(dir, call.path))) return FREE;
+      }
       return ask(inProject);
     }
     case "command": {

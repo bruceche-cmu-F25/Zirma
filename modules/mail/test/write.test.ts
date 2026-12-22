@@ -126,7 +126,7 @@ test("a reply, accepted: sent once in its thread, threaded for every mail progra
 });
 
 test("when Gmail's answer is unclear the email is not sent again: the user is asked to check", async () => {
-  for (const [answer, state] of [[{ status: 503 }, "unknown"], [new ServiceError("unavailable", "connection reset"), "unknown"], [{ status: 400, body: { error: { message: "Invalid To header" } } }, "failed"]] as const) {
+  for (const [answer, state] of [[{ status: 503 }, "unknown"], [new ServiceError("unavailable", "connection reset"), "unknown"], [{ status: 400, body: { error: { message: "Invalid To header" } } }, "failed"], [{ status: 429 }, "failed"]] as const) {
     const w = world();
     const { google, sent } = fakeGmail({ answers: [answer] });
     await syncMail(w, { google });
@@ -175,7 +175,8 @@ test("the mail page hears what was sent from here: Zirma's draft once accepted, 
   assert.equal(sent.length, 2, "a retried click does not send twice");
   assert.equal(bodyOf(decode(sent[1].body.raw)), "One more thing: who signs first?");
   assert.deepEqual(page().map((mail) => mail[3]), ["done", "done"]);
-  assert.match(String((invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-2", input: { ...own, to: ["Leo <leo@studio.example>"] } }).result as { error?: string }).error), /plain email addresses/);
+  assert.throws(() => invokeOp(w, [mailModule], { op: "mail.send", requestId: "own-2", input: { ...own, to: ["Leo <leo@studio.example>"] } }), { name: "Refused", code: "invalid", message: /plain email addresses/ });
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM core_commands WHERE request_id = 'own-2'").get()!.n, 0, "a refused send is not recorded as done");
 });
 
 test("the mail page's sent mail: the last 30 of the last 14 days, oldest first", () => {

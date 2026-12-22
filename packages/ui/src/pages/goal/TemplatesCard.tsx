@@ -3,15 +3,15 @@
  * back, and the first ones brought back. A template is made from a bench (「存成模板」, under its ···). A card over
  * the blurred page, opened from the card that makes a new thing. */
 import { useState, type FormEvent } from "react";
-import type { GoalOp, GoalTemplate, GoalTemplates } from "@zirma/module-goals/types";
+import type { GoalTemplate, GoalTemplates } from "@zirma/module-goals/types";
 import { parsePage, widgetOf } from "@zirma/module-notes/markdown";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { widgetKind } from "../note/widgets/kinds.ts";
+import { useGoalOp } from "./goalOp.ts";
 
 /** What a template lays out, in a line: its components by name, then how many pages it starts with. */
 export function shapeOf(template: GoalTemplate): string {
@@ -23,7 +23,7 @@ export function shapeOf(template: GoalTemplate): string {
 /** The templates set to another list (null: the first ones again), said at the foot with the way back to what they
  * were. */
 export function useSetTemplates(templates: GoalTemplates | undefined): (next: readonly GoalTemplate[] | null, said: string) => Promise<void> {
-  const op = useOpAnswer<GoalOp, { error?: string }>();
+  const op = useGoalOp();
   const tell = useTell();
   const act = useAct();
   return act(async (next: readonly GoalTemplate[] | null, said: string) => {

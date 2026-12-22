@@ -4,10 +4,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LevelOrder, PageOrder } from "@zirma/module-notes/types";
 import { deviceId } from "../../api.ts";
-import { quietly, refusal } from "../../failure.ts";
+import { quietly } from "../../failure.ts";
 import { EVERY_LEVEL, KEPT_KEY, KEPT_ONE_KEY, keptOrders, keptRows, orderOf, ordersOf, withOrder, type OrdersHere, type PageOrders } from "./order.ts";
 
-type Answer = { error?: string; code?: string };
 
 /** What this browser kept before the notes kept orders, or null when it kept nothing (or cannot be read). */
 function inBrowser(): PageOrders | null {
@@ -17,9 +16,9 @@ function inBrowser(): PageOrders | null {
   } catch { return null; /* no storage here (a private window): nothing was kept in it */ }
 }
 
-/** `send` writes one level's order (op `note.sort`) and answers as the op does; `failed` tells the user an order that
- * could not be kept, and the order shown goes back. */
-export function useLevelOrders(rows: readonly LevelOrder[] | undefined, send: (row: LevelOrder) => Promise<Answer>, failed: (error: unknown) => void): OrdersHere {
+/** `send` writes one level's order (op `note.sort`), and throws when it is not kept; `failed` tells the user an order
+ * that could not be kept, and the order shown goes back. */
+export function useLevelOrders(rows: readonly LevelOrder[] | undefined, send: (row: LevelOrder) => Promise<unknown>, failed: (error: unknown) => void): OrdersHere {
   // A new snapshot comes with every save; this device's orders change only when one of them does.
   const keptKey = JSON.stringify(ordersOf(rows, deviceId));
   const kept = useMemo(() => JSON.parse(keptKey) as PageOrders, [keptKey]);
@@ -61,7 +60,7 @@ export function useLevelOrders(rows: readonly LevelOrder[] | undefined, send: (r
       });
       latest.current.failed(error);
     };
-    latest.current.send({ device: deviceId, level, order }).then((answer) => { if (answer.error) back(refusal(answer)); }, back);
+    latest.current.send({ device: deviceId, level, order }).catch(back);
   }, []);
   return useMemo(() => ({ orders, set }), [orders, set]);
 }

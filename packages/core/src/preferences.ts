@@ -58,7 +58,7 @@ export function addPreference(world: World, input: { text: unknown; by?: Prefere
     if (same) return same;
     const count = world.db.prepare("SELECT count(*) AS n, coalesce(max(position), -1) AS last FROM core_preferences").get() as { n: number; last: number };
     if (count.n >= MAX_PREFERENCES) throw new PreferenceError("full", `There are already ${MAX_PREFERENCES} preferences; remove one first`);
-    const now = iso(Date.now());
+    const now = iso(world.now());
     const id = newId();
     world.db.prepare("INSERT INTO core_preferences (id, text, by, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, text, by, count.last + 1, now, now);
     recordDomainEvent(world, { kind: "preference.added", subject: `preference:${id}`, payload: { text, by } });
@@ -78,7 +78,7 @@ export function updatePreference(world: World, id: string, text: unknown): Prefe
   return world.tx(() => {
     const before = existing(world, id);
     if (before.text === next) return before;
-    world.db.prepare("UPDATE core_preferences SET text = ?, by = 'user', updated_at = ? WHERE id = ?").run(next, iso(Date.now()), id);
+    world.db.prepare("UPDATE core_preferences SET text = ?, by = 'user', updated_at = ? WHERE id = ?").run(next, iso(world.now()), id);
     recordDomainEvent(world, { kind: "preference.updated", subject: `preference:${id}`, payload: { text: next, was: before.text } });
     return existing(world, id);
   });

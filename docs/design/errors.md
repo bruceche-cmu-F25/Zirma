@@ -97,7 +97,7 @@ setError(t("mail.tooManyRecipients"));     // 自己的话照样给字符串
 ```
 
 - 我们自己已经翻好的失败（日历的「那个日程已经不在了」、一条提议的结果）用 `Explained` 抛出，原样说。
-- 操作回的 `{ error, code }` 先过 `refusal(answer)`，再交给上面这些。
+- 模块的拒绝只有一种样子（[refusals.md](refusals.md)）：模块抛 `Refused`，主节点回 4xx 的 `ErrorResponse { error, code, detail? }`，界面拿到的是 `ApiError`。code 表在 `protocol` 的 `REFUSAL_CODES`，`failure.ts` 的 `WHY` 每个都有中英文的话。要用自己的话说某个拒绝的页面，用 `refusedCode(error)` 取它的 code。一条提议因为某一步被拒绝而没做成，说的是「未能执行这条提议」加上原因。
 
 ### 4.2 一个出口：窗口底下的一条提示【建议】
 

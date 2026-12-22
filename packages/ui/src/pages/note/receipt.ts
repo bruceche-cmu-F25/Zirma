@@ -4,7 +4,8 @@
  * (docs/design/errors.md): a lookup that failed is not "nothing written", and an undo the home node would not do is
  * handed back with why. */
 import type { Proposal } from "@zirma/protocol";
-import { refusal } from "../../failure.ts";
+import { ApiError } from "../../api.ts";
+import { failureKind } from "../../failure.ts";
 
 /** What a yes to a proposal left in the pages' history, by the marks its steps carry (docs/design/notes-suggestions.md
  * S1; the home node's `note.applied`). Read: `applied` of the steps that ran wrote something, into `entries`, oldest
@@ -17,8 +18,8 @@ export type Receipt =
 
 /** The history entries proposal steps went into, by their marks (query `note.applied`). */
 export type AppliedQuery = (marks: readonly string[]) => Promise<Record<string, string | null>>;
-/** One history entry taken back (op `note.undo`), as the home node answers: done, why not, or a refusal. */
-export type UndoEntry = (entry: string) => Promise<{ ok?: boolean; reason?: string; error?: string; code?: string }>;
+/** One history entry taken back (op `note.undo`): settles when it is, throws when it is not (refused, with why). */
+export type UndoEntry = (entry: string) => Promise<unknown>;
 
 /** The marks of the steps of a proposal that ran: those the user did not leave out. */
 export function marksOf(proposal: Pick<Proposal, "steps">): string[] {
@@ -41,9 +42,9 @@ export async function receiptOf(marks: readonly string[], applied: AppliedQuery)
   }
 }
 
-/** How taking a yes back went: `undone` entries taken back; `kept` the ones the home node would not, each with why
- * (`changed`: the page was changed there since; `gone`; `exists`; `not_undoable`); `error` when it could not be asked
- * (the lookup, or an entry's undo: not reached, refused, broken), which stops it with the rest not taken back. */
+/** How taking a yes back went: `undone` entries taken back; `kept` the ones the home node refused, each with why (the
+ * refusal's reason: `changed`, the page was changed there since; `missing`; `exists`; `state`); `error` when it could
+ * not be asked (the lookup, or an entry's undo not reached or broken), which stops it with the rest not taken back. */
 export interface TakenBack { undone: number; kept: Array<{ entry: string; reason: string }>; error?: unknown }
 
 /** Takes back what a yes wrote, last first. Every entry is tried: one the page has moved on from does not stop the
@@ -55,12 +56,11 @@ export async function takeBack(receipt: Receipt, ask: { applied: AppliedQuery; u
   const back: TakenBack = { undone: 0, kept: [] };
   for (const entry of [...read.entries].reverse()) {
     try {
-      const answer = await ask.undo(entry);
-      if (typeof answer.error === "string") return { ...back, error: refusal(answer) };
-      if (answer.ok === false) back.kept.push({ entry, reason: answer.reason ?? "changed" });
-      else back.undone += 1;
+      await ask.undo(entry);
+      back.undone += 1;
     } catch (error) {
-      return { ...back, error };
+      if (!(error instanceof ApiError && failureKind(error) === "refused")) return { ...back, error };
+      back.kept.push({ entry, reason: error.code ?? "changed" });
     }
   }
   return back;

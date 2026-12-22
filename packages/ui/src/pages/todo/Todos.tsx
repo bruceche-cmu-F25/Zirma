@@ -15,15 +15,15 @@ import { todoChange } from "../../shell/say.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import "./todos.css";
 import "./todos-phone.css";
-import { opResult } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useNow } from "../../shell/useNow.ts";
 import { stored, store } from "../../stored.ts";
-import { md, weekdayName } from "./days.ts";
+import { md, weekdayName } from "../../shell/days.ts";
 import { localDate, localTime } from "../../time.ts";
 import { areaChips, daysOffIn, quickDays, type Item } from "./model.ts";
 import { Check, type TodayHeading, type ViewProps } from "./parts.tsx";
-import { SaidProvider, useSaidLine } from "./useSaid.ts";
+import { SaidProvider, useSaidLine } from "../../shell/useSaid.ts";
+import { DoorButton } from "../../shell/Door.tsx";
 import { Board } from "./Board.tsx";
 import { ByDay } from "./ByDay.tsx";
 import { Sources } from "./Sources.tsx";
@@ -67,9 +67,9 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
       send: async (words) => {
         const change = todoChange(words, today, todo);
         if (!change) { await line.ask(t("say.goal.todo", { title: todo.title, text: words }), { id: `todo:${todo.id}`, title: todo.title.slice(0, 200) }); return; }
-        opResult("done" in change
-          ? await api.op("todo.complete", { id: todo.id })
-          : await api.op("todo.update", { id: todo.id, patch: { ...change.patch, startDate: "" } }));
+        await ("done" in change
+          ? api.op("todo.complete", { id: todo.id })
+          : api.op("todo.update", { id: todo.id, patch: { ...change.patch, startDate: "" } }));
       },
     });
   };
@@ -132,6 +132,8 @@ export function Todos({ snapshot, fresh, areas, automations, calendar, talk = NO
           ))}
         </div>
         <Sources mode={snapshot.settings?.fromCalendar ?? "allday"} words={snapshot.settings?.offWords ?? [...SAMPLE_OFF_WORDS]} skip={snapshot.settings?.skipCalendars ?? []} calendars={calendar?.sources ?? []} picking={automations?.find((automation) => automation.template === "mail_todos")} />
+        {/* The page's door, at the end of its row: a todo is said in the line under the page (one-line.md 7.3). */}
+        <DoorButton line={line} label={t("door.todo")} hint={t("door.todo.hint")} />
       </div>
 
       {error && <p className="problem small" role="alert">{error}</p>}

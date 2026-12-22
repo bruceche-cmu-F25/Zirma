@@ -3,7 +3,9 @@
  * so a module built on the notes (goals keeps a goal as a folder of pages) never repeats the notes' own steps.
  * `createNotesModule` answers it; the home node hands the notes module to whoever needs it (cli.ts). */
 import { ASSISTANT_ACTOR, type AssistantActor, type World } from "@zirma/module-kit";
-import { createPage, flipHistory, listHistory, listPages, movePage, savePage, trashPage, type SaveAnswer } from "./domain.ts";
+import { createPage, movePage, savePage, trashPage, type SaveAnswer } from "./domain.ts";
+import { listPages } from "./page-index.ts";
+import { flipHistory, listHistory } from "./history.ts";
 import type { Library } from "./library.ts";
 import type { HistoryEntry, NotePage } from "./types.ts";
 
@@ -27,8 +29,9 @@ export interface NotesPages {
   move(world: World, input: { id: string; title?: string; parent?: string | null }): { id: string };
   /** Moves a page and the pages under it to the trash. Answers the history entry that puts it back. */
   trash(world: World, id: string): { entry: string | null };
-  /** Puts back what a history entry took away. */
-  restore(world: World, entry: string): { ok: boolean };
+  /** Puts back what a history entry took away. Refused (thrown, refusals.md §3.1) when it can no longer be: the page
+   * changed there since, is gone, or another has its name. */
+  restore(world: World, entry: string): { ok: true };
 }
 
 /** The door over a way to find each world's library (the notes module's own). */
@@ -57,7 +60,7 @@ export function notesPages(libraryOf: (world: World) => { library: Library; id: 
       return { entry: listHistory(world, id).find((one) => one.kind === "delete" && !one.undone)?.id ?? null };
     },
     restore(world, entry) {
-      return { ok: flipHistory(world, libraryOf(world).library, entry).ok };
+      return flipHistory(world, libraryOf(world).library, entry);
     },
   };
 }

@@ -25,7 +25,7 @@ export interface Seed {
   /** Local times "YYYY-MM-DD HH:MM", or `date` for whole days. */
   events?: Array<{ title: string; start?: string; end?: string; date?: string; mine?: boolean; attendees?: number; invite?: boolean; location?: string }>;
   /** Conversations held before this one, each a list of [what the user said, what was answered], `daysAgo` days back.
-   * `session`: a development session in a project, which recall must never find (docs/design/memory.md 4.2). */
+   * `session`: a development session, in a project of its own (docs/design/memory.md 4.2). */
   chats?: Array<{ daysAgo: number; turns: Array<[string, string]>; session?: boolean }>;
   /** Pages of the notes, by path ("手冲/V60 参数"), as Markdown. With any, the node has the notes module. */
   notes?: Array<{ page: string; text: string }>;
@@ -92,6 +92,8 @@ export interface Scenario {
   /** The words were put down as a todo for today as they stand, and said to Zirma with that todo named, as the Todos
    * page does on Enter (docs/design/one-line.md 2.2). The todo counts among those added, if it is still there after. */
   landed?: boolean;
+  /** Said in a development session (always allow) of an empty project, not in an everyday conversation. */
+  session?: boolean;
   /** What to answer if Zirma asks; otherwise its first option, or "你看着办". */
   answer?: string;
   /** The page it is said from, and what is open on it. A list: one for each thing said, in turn (a click's first
@@ -231,6 +233,12 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     if (pages.length || files.length) await home.syncModule("note");
     const before = new Map(listTodos(world, { includeDone: true, includeArchived: true }).map((todo) => [todo.id, todo]));
     let conversationId: string | undefined;
+    if (scenario.session) {
+      const path = join(dataDir, "project");
+      mkdirSync(path, { recursive: true });
+      const projectId = trustProject(world, addProject(world, { path }).id).id;
+      conversationId = startSession(world, { projectId, title: [scenario.say].flat()[0]!.slice(0, 80), mode: "edits" }).id;
+    }
     const replies: string[] = [];
     const said = Date.now();
     for (const [turn, goal] of [scenario.say].flat().entries()) {
@@ -239,7 +247,7 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
         const { todo } = withCoreContext({ actor: "user" }, () => addTodo(world, { title: goal, said: goal, due: local(new Date().toISOString()).slice(0, 10) }));
         context = { ...(context ?? { view: "todo.list" }), selection: { id: `todo:${todo.id}`, title: goal.slice(0, 200), action: "landed" } };
       }
-      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: "assistant", conversationId, ...(context ? { context } : {}) }));
+      const { run } = withCoreContext({ actor: "user" }, () => submitRun(world, { requestId: `${scenario.id}-${turn}`, goal, profile: scenario.session ? "developer" : "assistant", conversationId, ...(context ? { context } : {}) }));
       conversationId = run.conversationId;
       home.kick();
       const deadline = Date.now() + (options.timeoutMs ?? 180_000);

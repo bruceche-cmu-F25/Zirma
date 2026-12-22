@@ -14,9 +14,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { coreContext, withCoreContext, withDefaultActor } from "./context.ts";
 import { latestEventSeq, recordDomainEvent, toEvent } from "./events.ts";
 import { iso, newId } from "./ids.ts";
-import { createNotice } from "./notices.ts";
+import { createNotice, settleNotices } from "./notices.ts";
 import type { World } from "./world.ts";
 import type { CoreEvent, Proposal, ProposalState, ProposalStep } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 
 export const PROPOSAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -46,13 +47,11 @@ function load(db: DatabaseSync, id: string): Proposal {
   };
 }
 
-const ENDED_RUN = ["completed", "failed", "cancelled", "interrupted"];
-
 /** The run writing a new version of this open proposal, while it is still going. */
 function revisingOf(db: DatabaseSync, id: string): Proposal["revising"] {
   const row = db.prepare(`SELECT p.revising_run_id AS runId, p.revising_request AS request, r.state AS runState FROM core_proposals p
     JOIN core_runs r ON r.id = p.revising_run_id WHERE p.id = ? AND p.state = 'open'`).get(id);
-  if (!row || ENDED_RUN.includes(row.runState as string)) return undefined;
+  if (!row || runIs(row.runState as string, "stopped")) return undefined;
   return { runId: row.runId as string, request: (row.request as string | null) ?? "" };
 }
 
@@ -69,12 +68,10 @@ function setState(db: DatabaseSync, id: string, state: ProposalState, now: numbe
 }
 
 /** Once it is decided, the proposal's notice has said its piece, and so has the result of the run that proposed it
- * (that result was "I proposed this"). */
+ * (that result was "I proposed this"). Settled like any notice, so a welcome that counted that result counts again. */
 function closeNotices(db: DatabaseSync, id: string, now: number): void {
-  db.prepare(`UPDATE core_notices SET state = 'acknowledged', claimed_by = NULL, claim_until = NULL, updated_at = ?
-    WHERE state NOT IN ('acknowledged', 'expired') AND (
-      (kind = 'proposal' AND json_extract(payload, '$.proposalId') = ?)
-      OR (kind = 'run_result' AND json_extract(payload, '$.runId') = (SELECT run_id FROM core_proposals WHERE id = ?)))`).run(iso(now), id, id);
+  const made = db.prepare("SELECT run_id FROM core_proposals WHERE id = ?").get(id);
+  settleNotices(db, { proposal: { id, runId: (made?.run_id as string | null | undefined) ?? null } }, { now });
 }
 
 function event(world: World, proposal: Proposal, kind: string, payload: Record<string, unknown>, now: number): CoreEvent {
@@ -90,7 +87,7 @@ function expire(world: World, db: DatabaseSync, proposal: Proposal, now: number)
 
 /** For the home node's clock: open proposals nobody decided in time expire by themselves, so they and their notices
  * do not wait forever. Returns how many did. */
-export function expireProposals(world: World, now: number = Date.now()): number {
+export function expireProposals(world: World, now: number = world.now()): number {
   return withDefaultActor("system", () => world.tx((db) => {
     const rows = db.prepare("SELECT id FROM core_proposals WHERE state = 'open' AND expires_at <= ? ORDER BY created_at, rowid").all(iso(now));
     for (const row of rows) expire(world, db, load(db, row.id as string), now);
@@ -101,7 +98,7 @@ export function expireProposals(world: World, now: number = Date.now()): number 
 /** Takes back open proposals the module that made them no longer stands by (a task of its own that is gone), before
  * the user decided: those whose key starts with `keyPrefix` and whose every step is one of `ops`. They run nothing and
  * leave where they waited, as if their time had run out; not a no from the user. Returns how many. */
-export function withdrawProposals(world: World, keyPrefix: string, ops: readonly string[], now: number = Date.now()): number {
+export function withdrawProposals(world: World, keyPrefix: string, ops: readonly string[], now: number = world.now()): number {
   return withDefaultActor("system", () => world.tx((db) => {
     const rows = db.prepare("SELECT id FROM core_proposals WHERE state = 'open' AND key LIKE ? ESCAPE '\\' ORDER BY created_at, rowid")
       .all(`${keyPrefix.replace(/[\\%_]/g, "\\$&")}%`);
@@ -127,7 +124,7 @@ const TTL_MIN_MS = 24 * 60 * 60 * 1000, TTL_MAX_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** Where an earlier proposal of the same change (the same `key`) stands: still waiting, said no to, or carried out.
  * Null when there was none, or it ended otherwise (expired, failed, stale, replaced): then it may be made again. */
-export function sameProposal(world: World, key: string, now: number = Date.now()): "open" | "declined" | "executed" | null {
+export function sameProposal(world: World, key: string, now: number = world.now()): "open" | "declined" | "executed" | null {
   const row = world.db.prepare(`SELECT state FROM core_proposals WHERE key = ? AND (state IN ('declined', 'executed') OR (state = 'open' AND expires_at > ?))
     ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(key, iso(now));
   return (row?.state as "open" | "declined" | "executed" | undefined) ?? null;
@@ -152,7 +149,7 @@ export function openProposal(world: World, input: {
    * where its module shows it (a note's page). */
   notice?: boolean;
 }): Proposal & { replaced?: string[] } {
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   const ttl = input.ttlMs === undefined ? PROPOSAL_TTL_MS : Math.min(TTL_MAX_MS, Math.max(TTL_MIN_MS, input.ttlMs));
   if (input.key !== undefined && (!input.key || input.key.length > 300)) throw new Error("key must be 1–300 characters");
   const title = input.title.trim(), summary = input.summary.trim();
@@ -209,7 +206,7 @@ export function proposalsOf(world: World, conversationId: string): ProposalInTal
 }
 
 /** Open, unexpired proposals, oldest first, each marked stale if what it touches has changed since. */
-export function listOpenProposals(world: World, now: number = Date.now()): Proposal[] {
+export function listOpenProposals(world: World, now: number = world.now()): Proposal[] {
   const rows = world.db.prepare("SELECT id FROM core_proposals WHERE state = 'open' AND expires_at > ? ORDER BY created_at, rowid").all(iso(now));
   return rows.map((row) => {
     const proposal = load(world.db, row.id as string);
@@ -226,7 +223,7 @@ export function listOpenProposals(world: World, now: number = Date.now()): Propo
  * failed (or stale, when the failure is a conflict with newer data). Returns the proposal as it ends up.
  */
 export function acceptProposal(world: World, id: string, apply: (step: ProposalStep) => void, options: { now?: number; drop?: readonly number[]; expectedUpdatedAt?: string } = {}): Proposal {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   const drop = new Set(options.drop ?? []);
   if (drop.size && coreContext()?.run) throw new Error("Only the user leaves steps out of a proposal");
   return world.tx((db) => {
@@ -260,9 +257,14 @@ export function acceptProposal(world: World, id: string, apply: (step: ProposalS
         for (const step of proposalSteps) apply(step);
       }));
     } catch (error) {
-      const conflict = error instanceof Error && error.name.endsWith("ConflictError");
       const message = error instanceof Error ? error.message : String(error);
-      setState(db, id, conflict ? "stale" : "failed", now, { decided: true, outcome: { error: message.slice(0, 500) } });
+      // A step a module refused (module-kit `Refused`) keeps its shared reason, for the page to say why.
+      const refusedWith = error instanceof Error && error.name === "Refused" ? (error as Error & { code?: unknown }).code : undefined;
+      const code = typeof refusedWith === "string" ? refusedWith : undefined;
+      // Something a step touches changed under it (a `…ConflictError`, or a refusal for that reason): stale, as if
+      // seen before anything ran.
+      const conflict = error instanceof Error && (error.name.endsWith("ConflictError") || code === "changed" || code === "conflict");
+      setState(db, id, conflict ? "stale" : "failed", now, { decided: true, outcome: { error: message.slice(0, 500), ...(code ? { code } : {}) } });
       event(world, proposal, conflict ? "proposal.stale" : "proposal.failed", { error: message.slice(0, 200) }, now);
       closeNotices(db, id, now);
       return load(db, id);
@@ -281,7 +283,7 @@ export function acceptProposal(world: World, id: string, apply: (step: ProposalS
 }
 
 /** The user's no. */
-export function declineProposal(world: World, id: string, now: number = Date.now()): Proposal {
+export function declineProposal(world: World, id: string, now: number = world.now()): Proposal {
   return world.tx((db) => {
     const proposal = load(db, id);
     if (proposal.state !== "open") throw new ProposalStateError(proposal.state);
@@ -298,7 +300,7 @@ const nextVersion = (proposal: Proposal, now: number) => iso(Math.max(now, Date.
 /** The user changes one step by hand while it waits: the same operation, with what they set (a proposed event's time).
  * The caller makes the step whole again (input and preview agree); `summary` says so where Zirma's words no longer
  * hold. Never a run's to do: a run that wants another proposal proposes again. */
-export function amendProposal(world: World, id: string, index: number, step: ProposalStep, summary?: string, now: number = Date.now()): Proposal {
+export function amendProposal(world: World, id: string, index: number, step: ProposalStep, summary?: string, now: number = world.now()): Proposal {
   if (coreContext()?.run) throw new Error("Only the user changes a proposal that waits for them");
   return world.tx((db) => {
     const proposal = load(db, id);
@@ -317,7 +319,7 @@ export function amendProposal(world: World, id: string, index: number, step: Pro
 /** The user wants it changed, and `runId` is the run the caller opened to write the new version. This one stays open,
  * marked as being revised, so it does not vanish from the inbox while the new version is written; that run's proposal
  * supersedes it (openProposal). */
-export function markRevising(world: World, id: string, request: string, runId: string, now: number = Date.now()): Proposal {
+export function markRevising(world: World, id: string, request: string, runId: string, now: number = world.now()): Proposal {
   return world.tx((db) => {
     const proposal = load(db, id);
     if (proposal.state !== "open") throw new ProposalStateError(proposal.state);
@@ -329,7 +331,7 @@ export function markRevising(world: World, id: string, request: string, runId: s
 }
 
 /** The user wants it changed and nothing will write the new version: this one is superseded now. */
-export function supersedeProposal(world: World, id: string, request: string, now: number = Date.now()): Proposal {
+export function supersedeProposal(world: World, id: string, request: string, now: number = world.now()): Proposal {
   return world.tx((db) => {
     const proposal = load(db, id);
     if (proposal.state !== "open") throw new ProposalStateError(proposal.state);

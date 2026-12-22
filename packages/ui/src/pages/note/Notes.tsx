@@ -2,31 +2,31 @@
  * the user's pages as a tree, and the pages the assistant keeps. On the right, one page: its icon, its title (the
  * file name), its words written as they look, the pages under it and the pages that mention it. Every page has a
  * history, and a change in it can be taken back. A file changed elsewhere is never written over: the page asks. */
-import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { ExecutedProposal } from "../../proposalResult.ts";
-import { chatOf, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
+import { ASSISTANT_ACTOR, chatOf, runIs, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { chatReader, pickChats, type NoteChats } from "./chats.ts";
-import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
+import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { jumpToTalks } from "../../shell/pageTalks.ts";
 import { TalksMenu } from "../../shell/TalksMenu.tsx";
 import type { PageHeadSlots } from "../../shell/page.ts";
 import { useTurnPointed } from "../../shell/turnHover.ts";
-import { useNotesAddresses } from "./addresses.ts";
-import { askedOfNotes, useMadeFromNotes, useTidying, useWrittenFromNotes } from "./tidying.ts";
+import { notesReason, useNotesAddresses } from "./addresses.ts";
+import { askedOfNotes, topLine, useMadeFromNotes, useTidying, useWrittenFromNotes, type PutFor, type TopLine } from "./tidying.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { holdCard } from "../../shell/inUse.ts";
-import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx";
+import { NoteEditor, type EditorHandle } from "./NoteEditor.tsx";
+import type { SaveState } from "./usePageSave.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
 import { NORMAL_TEXT_WIDTH, TextWidthBar, useTextWidth } from "./TextWidth.tsx";
-import { fileName, TidyLine, worthTidying, type Pasted } from "./Tidy.tsx";
+import { TidyLine, worthTidying, type Pasted } from "./Tidy.tsx";
 import { SlideCard, StudyBar, useStudy } from "./Study.tsx";
 import { BatchCard, BatchLine, useBatch } from "./Batch.tsx";
 import { fileTarget, guessTitle } from "./study.ts";
@@ -45,10 +45,9 @@ import type { PageLine } from "../../shell/about.ts";
 import type { PutReply } from "../../shell/putIn.ts";
 import { useAnswer } from "./answer.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { failureKind, opResult, quietly, refusal } from "../../failure.ts";
+import { failureKind, quietly, refusedCode } from "../../failure.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { isEditable } from "../../editable.ts";
-import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory } from "./History.tsx";
 import { NotesSide, type SideDesk, type TreeDrag } from "./NoteTree.tsx";
 import { besideOf, byTime, dropPlan, linkTarget, pageAbove, pagesAbove, proposalOf, proposedEdits, proposedMoves, proposedOffer, proposedPages, putWhy, undoWhy, type OfferThing } from "./notesModel.ts";
@@ -65,12 +64,13 @@ import { videoOf } from "@zirma/module-notes/media";
 import "../../shell/side-tree.css";
 import "./notes.css";
 import { useKeptPlace, type PlaceKeeper } from "./useKeptPlace.ts";
+import { usePageMoves } from "./usePageMoves.ts";
 
 /** A run that is still going. */
-const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
 /** What a notes op answers with, when it answers: what was made or moved, whether a step back worked and why not. */
-type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null; added?: number };
+/** What a notes op answers when it is done (a refusal is thrown: refusals.md §3.3). */
+type OpAnswer = { id?: string; entry?: string | null; added?: number; stale?: true };
 
 const RECENT_BATCH = 80;
 /** At most this many files dropped on Recent become pages at once (a folder of hundreds is not meant to be). */
@@ -192,8 +192,16 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const api = useClient();
   const notes = useNotesAddresses();
   const tell = useTell();
-  const op = useOpAnswer<NoteOp, OpAnswer>();
+  /** A notes op, answered with what it did (`{}` when it says nothing). A refusal is thrown (refusals.md 3.3). */
+  const op = (name: NoteOp, input: unknown) => api.op(name, input).then(({ result }) => (result ?? {}) as OpAnswer);
   const act = useAct();
+  /** A move or rename refused because another page has the name is said as that; any other failure goes on, for
+   * `act` to say. */
+  const nameTaken = (error: unknown): null => {
+    if (!(error instanceof ApiError && error.code === "exists")) throw error;
+    tell.say({ text: t("notes.renameExists") });
+    return null;
+  };
   const pages = useMemo(() => snapshot?.pages ?? [], [snapshot?.pages]);
   const root = scope?.root ?? null;
   const asSheet = part?.role === "sheet" ? part : null, deskSide = part?.role === "side" ? part : null;
@@ -220,10 +228,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // A page that was open stays open when it vanishes from the library (deleted or renamed elsewhere): its words may
   // not be saved yet, and the page says what happened instead of dropping them.
   const [detail, setDetail] = useState<PageDetail | null>(null);
-  // Pages this window has just made, renamed or moved, opened before the page list from the home node has them: for a
-  // few seconds they count as there, so the page opens at once instead of Recent (or the "gone" banner) flashing first.
-  const known = useRef(part?.shared.known ?? new Map<string, number>());
-  const isKnown = (id: string) => Date.now() - (known.current.get(id) ?? 0) < 5000;
+  const { isKnown, followed, openNew, openMoved } = usePageMoves({ go, part });
   const at = item && (pages.some((page) => page.id === item) || !snapshot || detail?.id === item || isKnown(item)) ? item : null;
   // Tidying (docs/design/notes-zirma.md 2.2): the one being done or just done on the open page, and one that was on
   // this page a moment ago and now names another: the page was given its name, and the window follows it there.
@@ -307,8 +312,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const { news: keptNews, dismiss: dismissKept } = useKeptNews(snapshot, at);
   const undoKept = act(async (kept: { page: string; entry: string }) => {
     dismissKept();
-    const answer = await op("note.undo", { entry: kept.entry });
-    if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
+    const why = await op("note.undo", { entry: kept.entry }).then(() => null, refusedCode);
+    if (why !== null) tell.say({ text: t(undoWhy(why)) });
     else if (at === kept.page) await quietly(reload(kept.page), "refresh");
   });
 
@@ -412,14 +417,14 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // cursor was, else under the part the question named, else at the end; it is Zirma's, marked, and can be taken back.
   const putNow = useRef<(reply: PutReply) => Promise<boolean>>(async () => false);
   /** The answer last put into a page from here: its line at the top of that page (notes-agent.md §3.4). */
-  const [putFor, setPutFor] = useState<{ page: string; entry: string; added?: number; text?: string; drafted?: boolean } | null>(null);
+  const [putFor, setPutFor] = useState<PutFor | null>(null);
   // What Zirma wrote into a page asked in words from the bar or the panel: the same line, at the top of that page;
   // 「起草了这一页」 when it had no words before.
   useWrittenFromNotes(runs, receipts, (written) => setPutFor({ page: written.page, entry: written.entry, drafted: written.drafted }));
   const undoPut = act(async (put: { page: string; entry: string }) => {
     if (!await saved()) return;
-    const back = await op("note.undo", { entry: put.entry });
-    if (back.ok === false) tell.say({ text: t(undoWhy(back.reason)) });
+    const why = await op("note.undo", { entry: put.entry }).then(() => null, refusedCode);
+    if (why !== null) tell.say({ text: t(undoWhy(why)) });
     setPutFor(null);
     await quietly(reload(put.page), "refresh");
     history.refresh();
@@ -430,8 +435,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     try {
       if (!await saved()) return false;
       const after = editor.current?.cursorBlock() ?? null;
-      const answer = await op("note.put", { id, text: reply.text, after, near: reply.question, from: { conversation: reply.conversation, run: reply.run } });
-      if (answer.ok === false) { tell.say({ text: t(putWhy(answer.reason)) }); return false; }
+      const answer = await op("note.put", { id, text: reply.text, after, near: reply.question, from: { conversation: reply.conversation, run: reply.run } })
+        .catch((error: unknown) => ({ refused: refusedCode(error) }));
+      if ("refused" in answer) { tell.say({ text: t(putWhy(answer.refused)) }); return false; }
       if (!answer.entry) { tell.say({ text: t("notes.put.same") }); return false; }
       await quietly(reload(id), "refresh");
       history.refresh();
@@ -459,25 +465,6 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     history.seek(mark.entry);
   };
 
-  /** A page renamed or moved from here: on a desk, what is out follows it (onDesk.ts `movedTo`), whether this is its
-   * side or a sheet in its middle. The order of the pages under it follows in the notes (follow.ts). */
-  const followed = (from: string, to: string) => {
-    if (from === to) return;
-    deskSide?.sheets.moved(from, to);
-    asSheet?.moved(from, to);
-  };
-  /** Opens a page this window has just made or moved, which the page list may not have yet. */
-  const openNew = (id: string) => {
-    known.current.set(id, Date.now());
-    go("note.list", id);
-  };
-  /** Opens the page `from` became (moved or renamed, by this window, a yes to a proposal or a tidying): what follows a
-   * page follows it first (`followed`). */
-  const openMoved = (from: string, to: string) => {
-    followed(from, to);
-    openNew(to);
-  };
-
   const openPage = async (id: string | null, words?: string | { heading: string }) => {
     if (!await saved()) return;
     setFlash(id && words ? { page: id, words } : null);
@@ -501,12 +488,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     // Inside a thing's folder, a page made "at the top" is made in the folder.
     const parent = under ?? root;
     const made = await op("note.create", { parent, title: name ?? t("notes.untitled") });
-    if (!made.id) { tell.failed(refusal(made)); return; }
+    if (!made.id) return;
     if (text === undefined) madeHere.current.add(made.id);
     else {
       const found = await api.query<PageDetail>("note.page", { id: made.id });
-      const copy = await notes.save({ library: found.library, id: made.id, base: found.fp, text });
-      if (!copy.ok || editor.current?.id !== at || editor.current.markdown() !== text) return;
+      await notes.save({ library: found.library, id: made.id, base: found.fp, text });
+      if (editor.current?.id !== at || editor.current.markdown() !== text) return;
       editor.current.copied();
     }
     if (parent) setOpen((was) => new Set(was).add(parent));
@@ -552,7 +539,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       try {
         const video = link.video && !!videoOf(link.url);
         const page = await op("note.create", { parent: null, title: link.title, body: `${video ? `![](${link.url})` : link.url}\n` });
-        if (!page.id) { failure ??= refusal(page); continue; }
+        if (!page.id) continue;
         made.push(page.id);
         if (!video) { const id = page.id; setToKeep((was) => ({ ...was, [id]: { ref: link.url, name: link.site || link.title } })); }
       } catch (error) { failure ??= error; }
@@ -574,7 +561,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
 
   const pasteNew = act(async (text: string) => {
     const made = await op("note.create", { parent: null, title: t("notes.untitled") });
-    if (!made.id) { tell.failed(refusal(made)); return; }
+    if (!made.id) return;
     touched.current.add(made.id);
     pending.current = { page: made.id, text };
     openNew(made.id);
@@ -595,7 +582,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!fp) return;
     setStarting({ page: id, id: null });
     tidying.setNote(null);
-    let answer: TidyStart;
+    let answer: { id: string };
     try {
       answer = await notes.tidy({
         library: detail.library, id, fp,
@@ -603,19 +590,17 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       });
     } catch (error) {
       setStarting(null);
-      tell.failed(error);
+      // Refused: said by the notes' own reason where this page has words for it.
+      const why = failureKind(error) === "refused" ? notesReason(error) : undefined;
+      if (why === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
+      else if (why === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
+      else if (why === "changed") tell.say({ text: t("notes.tidy.changed") });
+      else tell.failed(error);
       return;
     }
-    if (answer.ok) {
-      // Known by its id from here on: finished quickly, it may come back already under the page's new name.
-      tidying.follow({ id: answer.id, page: id });
-      setStarting({ page: id, id: answer.id });
-      return;
-    }
-    setStarting(null);
-    if (answer.reason === "web_off") { offer(id, null); tidying.setNote({ page: id, text: t("notes.tidy.webOff") }); }
-    else if (answer.reason === "unreadable" && offered?.file) { offer(id, null); tidying.setNote({ page: id, text: t("notes.study.unreadable", { name: offered.file.name }) }); }
-    else tell.say({ text: t(answer.reason === "changed" ? "notes.tidy.changed" : "notes.failed") });
+    // Known by its id from here on: finished quickly, it may come back already under the page's new name.
+    tidying.follow({ id: answer.id, page: id });
+    setStarting({ page: id, id: answer.id });
   });
 
   /** A file put in a page of the user's words, explained on a page of its own under it instead of merged in: a batch
@@ -623,12 +608,13 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const explainNew = act(async () => {
     const file = at ? offers[at]?.file : undefined;
     if (!detail || !file || starting) return;
-    const go = async () => {
-      const answer = await notes.batch({ library: detail.library, parent: detail.id, items: [{ path: file.path, title: guessTitle(file.name) }] });
-      if (answer.ok) { offer(detail.id, null); return; }
-      tell.say({ text: answer.reason === "too_many" ? t("notes.batch.tooMany", { n: 40 }) : t("notes.failed") });
-    };
-    await go();
+    const started = await notes.batch({ library: detail.library, parent: detail.id, items: [{ path: file.path, title: guessTitle(file.name) }] })
+      .then(() => true, (error: unknown) => {
+        if (notesReason(error) !== "too_many") throw error;
+        tell.say({ text: t("notes.batch.tooMany", { n: 40 }) });
+        return false;
+      });
+    if (started) offer(detail.id, null);
   });
 
   // A card reads its conversation from the list as it is now, so it follows a rename; one not listed (archived, or
@@ -667,12 +653,12 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!line) return;
     if (chatOf(material.ref)) { line.say(t("notes.square.sayChat", { words, title: material.name, address: material.ref })); return; }
     if (!/^https?:\/\//i.test(material.ref)) { line.say(t("notes.square.say", { words, what: material.ref })); return; }
-    void notes.keepWeb({ url: material.ref, page: at }).then((kept) => {
-      if (kept.ok) line.say(t("notes.square.sayWeb", { words, what: `[[${kept.name}]]`, url: material.ref }));
-      else if (kept.reason === "web_off") tell.say({ text: t("notes.square.webOff") });
+    void notes.keepWeb({ url: material.ref, page: at }).then((kept) => line.say(t("notes.square.sayWeb", { words, what: `[[${kept.name}]]`, url: material.ref })), (error: unknown) => {
+      if (notesReason(error) === "web_off") tell.say({ text: t("notes.square.webOff") });
       // Nothing to keep (a page of pictures, a site that will not be read this way): Zirma tries the address itself.
-      else line.say(t("notes.square.say", { words, what: material.ref }));
-    }, (error: unknown) => tell.failed(error));
+      else if (failureKind(error) === "refused") line.say(t("notes.square.say", { words, what: material.ref }));
+      else tell.failed(error);
+    });
   };
 
   /** Stop: the permit goes first, so nothing can be written from this moment; then the run is told to end. */
@@ -682,18 +668,22 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   });
 
   const showOriginal = async (entry: string) => {
-    let found: { text?: string; error?: string };
-    try { found = await api.query<{ text?: string; error?: string }>("note.original", { entry }); } catch (error) { tell.failed(error, { retry: () => void showOriginal(entry) }); return; }
-    if (found.text !== undefined) setSheet({ path: t("notes.tidy.original"), text: found.text });
-    else tell.say({ text: t("notes.tidy.noOriginal") });
+    let found: { text: string };
+    try { found = await api.query<{ text: string }>("note.original", { entry }); } catch (error) {
+      // Refused: the page as it was is no longer kept.
+      if (error instanceof ApiError && failureKind(error) === "refused") tell.say({ text: t("notes.tidy.noOriginal") });
+      else tell.failed(error, { retry: () => void showOriginal(entry) });
+      return;
+    }
+    setSheet({ path: t("notes.tidy.original"), text: found.text });
   };
 
   /** Takes a tidying back, or puts in one that was held: the page may have another name afterwards. */
   const settleTidy = act(async (name: "note.tidy_undo" | "note.tidy_apply", state: TidyState) => {
     if (!detail) return;
     if (!await saved()) return;
-    const answer = await op(name, { id: state.id });
-    if (answer.ok === false || !answer.id) { tell.say({ text: t(undoWhy(answer.reason)) }); return; }
+    const answer = await op(name, { id: state.id }).catch((error: unknown) => ({ refused: refusedCode(error) }));
+    if ("refused" in answer || !answer.id) { tell.say({ text: t(undoWhy("refused" in answer ? answer.refused : undefined)) }); return; }
     // Taken back, the page is what was pasted again, and can be tidied again.
     const was = tidying.pasted(detail.id);
     if (name === "note.tidy_undo" && was) offer(answer.id, was);
@@ -709,8 +699,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     const id = detail.id;
     const entries = await api.query<HistoryEntry[]>("note.history", { id });
     const entry = entries.find((one) => one.kind === "create" && one.actor === ASSISTANT_ACTOR && !one.undone);
-    const answer = entry ? await op("note.undo", { entry: entry.id }) : { ok: false, reason: "changed" };
-    if (answer.ok === false) { tell.say({ text: t(undoWhy(answer.reason)) }); return; }
+    const why = entry ? await op("note.undo", { entry: entry.id }).then(() => null, refusedCode) : "changed";
+    if (why !== null) { tell.say({ text: t(undoWhy(why)) }); return; }
     setMadeFor(null);
     go("note.list");
     tell.say({ text: t(pastedWords.giveBack() ? "notes.tidy.unmadeBack" : "notes.tidy.unmade") });
@@ -722,8 +712,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!next || next === detail.title) { setTitle(detail.title); return; }
     if (!await saved()) { setTitle(detail.title); return; }
     // A rename that did not get through leaves the title as it is.
-    const moved = await op("note.move", { id: detail.id, title: next }).catch((error: unknown) => { setTitle(detail.title); throw error; });
-    if (!moved.id) { setTitle(detail.title); (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+    const moved = await op("note.move", { id: detail.id, title: next }).catch((error: unknown) => { setTitle(detail.title); throw error; })
+      .catch(nameTaken);
+    if (!moved?.id) return;
     // A file name cannot hold some characters: say so when the title had any, instead of changing it quietly.
     const became = moved.id.split("/").pop()!;
     if (became !== next) { setTitle(became); tell.say({ text: t("notes.titleCleaned", { title: became }) }); }
@@ -743,8 +734,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     setMenu(null);
     if (!await saved()) return;
     const id = detail.id, name = detail.title;
-    const done = await op("note.delete", { id });
-    if (done.error) { tell.failed(refusal(done)); return; }
+    await op("note.delete", { id });
     go("note.list");
     tell.say({
       text: t("notes.deleted", { title: name }),
@@ -760,14 +750,14 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const flip = act(async (entry: HistoryEntry) => {
     if (!detail) return;
     if (!await saved()) return;
-    const answer = await op("note.undo", { entry: entry.id, redo: entry.undone });
-    if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
-    if (entry.kind === "rename" && answer.ok) {
+    const why = await op("note.undo", { entry: entry.id, redo: entry.undone }).then(() => null, refusedCode);
+    if (why !== null) tell.say({ text: t(undoWhy(why)) });
+    if (entry.kind === "rename" && why === null) {
       const to = (entry.undone ? entry.extra.to : entry.extra.from) ?? detail.id;
       openMoved(detail.id, to);
       return;
     }
-    if (entry.kind === "create" && answer.ok && !entry.undone) { go("note.list"); return; }
+    if (entry.kind === "create" && why === null && !entry.undone) { go("note.list"); return; }
     await quietly(reload(detail.id), "refresh");
     history.refresh();
   });
@@ -777,8 +767,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!detail) return;
     setMenu(null);
     if (!await saved()) return;
-    const moved = await op("note.move", { id: detail.id, parent });
-    if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+    const moved = await op("note.move", { id: detail.id, parent }).catch(nameTaken);
+    if (!moved?.id) return;
     tell.say({ text: parent ? t("notes.moved", { to: parent.split("/").pop()! }) : t("notes.movedTop") });
     if (parent) setOpen((was) => new Set(was).add(parent));
     openMoved(detail.id, moved.id);
@@ -791,16 +781,16 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     setMenu(null);
     if (!await saved()) return;
     const from = detail.id;
-    const moved = await op("note.move", { id: from, parent: to.folder });
-    if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+    const moved = await op("note.move", { id: from, parent: to.folder }).catch(nameTaken);
+    if (!moved?.id) return;
     const now = moved.id;
     tell.say({
       text: t("notes.thing.put", { name: to.name }),
       undo: act(async () => {
         const entries = await api.query<HistoryEntry[]>("note.history", { id: now });
         const entry = entries.find((one) => one.kind === "rename" && !one.undone);
-        const back = entry ? await op("note.undo", { entry: entry.id }) : { ok: false, reason: "changed" };
-        if (back.ok === false) { tell.say({ text: t(undoWhy(back.reason)) }); return; }
+        const why = entry ? await op("note.undo", { entry: entry.id }).then(() => null, refusedCode) : "changed";
+        if (why !== null) { tell.say({ text: t(undoWhy(why)) }); return; }
         go("note.list", from);
       }),
     });
@@ -820,7 +810,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // them is being worked on.
   const answer = useAnswer({ line, detail, editor, runs, proposals });
   const askingHere = !!detail && (answer.open
-    || (runs ?? []).some((run) => GOING.has(run.state) && askedOfNotes(run) && run.context?.selection?.id === detail.id));
+    || (runs ?? []).some((run) => runIs(run.state, "going") && askedOfNotes(run) && run.context?.selection?.id === detail.id));
 
   // A change to this page proposed in a conversation is drawn where its words are, as the suggestions are; a yes or no
   // here is the proposal's own.
@@ -917,10 +907,11 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       if (detail) await quietly(reload(detail.id), "refresh");
       return;
     }
-    const answer = await op("note.suggestion", { id: suggestion.id, accept });
-    if (answer.ok === false) tell.say({ text: t("notes.sug.stale") });
+    const answer = await op("note.suggestion", { id: suggestion.id, accept }).catch((error: unknown) => ({ refused: refusedCode(error) }));
+    // Refused (gone, or the page changed), or no longer fitting the page and put away: said the same.
+    if ("refused" in answer || answer.stale) tell.say({ text: t("notes.sug.stale") });
     else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); }) } : {}) });
-    if (answer.ok && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) {
+    if (!("refused" in answer) && !answer.stale && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) {
       if (detail) openMoved(detail.id, answer.id);
       else openNew(answer.id);
       return;
@@ -930,8 +921,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
 
   const rejectLine = act(async (index: number, words: string) => {
     if (!detail) return;
-    const answer = await op("note.reject", { id: detail.id, index, words });
-    if (answer.ok === false) tell.say({ text: t("notes.undo.changed") });
+    const answer = await op("note.reject", { id: detail.id, index, words }).catch((error: unknown) => ({ refused: refusedCode(error) }));
+    if ("refused" in answer) tell.say({ text: t("notes.undo.changed") });
     else tell.say({ text: t("notes.kept.removed"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); await quietly(reload(detail.id), "refresh"); }) } : {}) });
     await quietly(reload(detail.id), "refresh");
   });
@@ -940,7 +931,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!detail) return;
     setMenu(null);
     const answer = await op("note.adopt", { id: detail.id });
-    if (!answer.id) { tell.failed(refusal(answer)); return; }
+    if (!answer.id) return;
     tell.say({ text: t("notes.kept.adopted", { title: detail.title }), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); openNew(detail.id); }) } : {}) });
     openNew(answer.id);
   });
@@ -948,7 +939,6 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const giveBack = act(async () => {
     if (!detail) return;
     const answer = await op("note.return", { id: detail.id });
-    if (answer.ok === false) { tell.failed(refusal(answer)); return; }
     tell.say({ text: t("notes.kept.returned") });
     if (answer.id) await quietly(reload(detail.id), "refresh"); else go("note.list");
   });
@@ -972,10 +962,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       if (opened && !await saved()) return;
       // On a desk the page may be open in a sheet: its words are saved first, and the sheet follows it.
       if (deskSide && !await deskSide.sheets.flush()) return;
-      const moved = await op("note.move", { id, parent: plan.parent });
-      if (!moved.id) { (moved.code === "exists" ? tell.say({ text: t("notes.renameExists") }) : tell.failed(refusal(moved))); return; }
+      const moved = await op("note.move", { id, parent: plan.parent }).catch(nameTaken);
+      if (!moved?.id) return;
       now = moved.id;
-      if (deskSide) known.current.set(now, Date.now());
       followed(id, now);
       tell.say({ text: plan.parent ? t("notes.moved", { to: plan.parent.split("/").pop()! }) : t("notes.movedTop") });
       if (opened) openNew(now + at!.slice(id.length));
@@ -985,8 +974,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     // Put before or after another: the user's own order for the pages there, so the tree shows them in that order.
     ordersHere.set(plan.parent, "place");
     setPlaced({ parent: plan.parent, ids });
-    const answer = await op("note.order", { parent: plan.parent, ids });
-    if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); }
+    await op("note.order", { parent: plan.parent, ids }).catch((error: unknown) => { setPlaced(null); throw error; });
   });
   const drag: TreeDrag = {
     held, over,
@@ -1010,27 +998,32 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // said at its top (a paste offered for tidying, a tidying under way).
   const startsHere = !!detail && blank === detail.id && detail.id === at && !detail.zirma && !!line && !offers[detail.id] && !starting && tidy?.state !== "running";
 
-  // The one line about tidying at the top of the open page. What the home node knows comes first; then what this
-  // window knows (a page the assistant just made, something just pasted).
-  const tidyLine = !detail || detail.id !== at ? null
-    : tidy?.state === "running" || (starting?.page === at && !renamed) ? <TidyLine kind="running" merging={!!(tidy?.material || tidy?.pasted || offers[at]?.file || offers[at]?.added !== undefined)}
-        explaining={tidy?.mode === "explain" && tidy.material ? fileName(tidy.material) : !tidy && offers[at]?.explain ? offers[at]?.file?.name : undefined} onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void act(async (id: string) => { await op("note.tidy_close", { id }); setStarting(null); })(starting.id); }} />
-    : tidy?.state === "done" ? <TidyLine kind="done" state={tidy} onOriginal={() => { if (tidy.entry) void showOriginal(tidy.entry); }} onUndo={() => void settleTidy("note.tidy_undo", tidy)} onClose={() => void act(op)("note.tidy_close", { id: tidy.id })} />
-    : tidy?.state === "held" ? <TidyLine kind="held" altered={tidy.altered} sourceProblem={tidy.sourceProblem || tidy.mode === "explain"} onDecline={() => void act(op)("note.tidy_close", { id: tidy.id })} onApply={() => void settleTidy("note.tidy_apply", tidy)}
-        onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: tidy.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />
-    : tidy?.state === "failed" ? <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => void act(op)("note.tidy_close", { id: tidy.id })} />
-    : tidying.note?.page === at ? <TidyLine kind="note" text={tidying.note.text} onClose={() => tidying.setNote(null)} />
-    : putFor?.page === at && putFor.drafted ? <TidyLine kind="drafted" onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
-    : putFor?.page === at ? <TidyLine kind="put" added={putFor.added} busy={!!starting}
-        onMerge={putFor.text === undefined ? undefined : () => { const words = putFor.text!; setPutFor(null); void tidyNow({ chars: [...words].length, link: false, added: words }); }}
+  // The one line at the top of the open page (tidying.ts `topLine` says which), with what each kind can do.
+  const closeTidy = (id: string) => void act(op)("note.tidy_close", { id });
+  const drawTop = (at: string, shown: TopLine): ReactNode => {
+    switch (shown.kind) {
+      case "running": return <TidyLine kind="running" merging={shown.merging} explaining={shown.explaining}
+        onStop={() => { if (tidy) void stopTidy(tidy); else if (starting?.id) void act(async (id: string) => { await op("note.tidy_close", { id }); setStarting(null); })(starting.id); }} />;
+      case "done": { const done = shown.tidy; return <TidyLine kind="done" state={done} onOriginal={() => { if (done.entry) void showOriginal(done.entry); }} onUndo={() => void settleTidy("note.tidy_undo", done)} onClose={() => closeTidy(done.id)} />; }
+      case "held": { const held = shown.tidy; return <TidyLine kind="held" altered={held.altered} sourceProblem={held.sourceProblem || held.mode === "explain"} onDecline={() => closeTidy(held.id)} onApply={() => void settleTidy("note.tidy_apply", held)}
+        onLook={() => { const look = () => void api.query<{ text?: string }>("note.held", { id: held.id }).then((found) => { if (found.text !== undefined) setSheet({ path: t("notes.tidy.heldTitle"), text: found.text }); }).catch((error: unknown) => tell.failed(error, { retry: look })); look(); }} />; }
+      case "failed": { const failed = shown.tidy; return <TidyLine kind="failed" onAgain={() => void tidyNow()} onClose={() => closeTidy(failed.id)} />; }
+      case "note": return <TidyLine kind="note" text={shown.text} onClose={() => tidying.setNote(null)} />;
+      case "drafted": { const put = shown.put; return <TidyLine kind="drafted" onUndo={() => void undoPut(put)} onClose={() => setPutFor(null)} />; }
+      case "put": { const put = shown.put, words = put.text; return <TidyLine kind="put" added={put.added} busy={!!starting}
+        onMerge={words === undefined ? undefined : () => { setPutFor(null); void tidyNow({ chars: [...words].length, link: false, added: words }); }}
         onRetidy={() => { setPutFor(null); void tidyNow({ chars: 0, link: false }); }}
-        onUndo={() => void undoPut(putFor)} onClose={() => setPutFor(null)} />
-    : toKeep[at] && line ? <TidyLine kind="keep" act={starters[0] ?? t("notes.drop.keep")} onKeep={() => sayAbout(starters[0] ?? t("notes.drop.keep"), toKeep[at]!)}
-        onClose={() => setToKeep(({ [at]: _done, ...rest }) => rest)} />
-    : found && foundAside?.id === found.id && !foundAside.decided ? <TidyLine kind="found" n={found.things.length} onLook={() => setFoundAside(null)} onNone={() => void noOffer(found.id)} />
-    : madeFor?.page === at ? <TidyLine kind="made" pasted={madeFor.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />
-    : offers[at] ? <TidyLine kind="offer" pasted={offers[at]} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onExplainNew={() => void explainNew()} />
-    : null;
+        onUndo={() => void undoPut(put)} onClose={() => setPutFor(null)} />; }
+      case "keep": { const material = shown.material, keep = starters[0] ?? t("notes.drop.keep"); return <TidyLine kind="keep" act={keep} onKeep={() => sayAbout(keep, material)}
+        onClose={() => setToKeep(({ [at]: _done, ...rest }) => rest)} />; }
+      case "found": { const id = shown.id; return <TidyLine kind="found" n={shown.n} onLook={() => setFoundAside(null)} onNone={() => void noOffer(id)} />; }
+      case "made": return <TidyLine kind="made" pasted={shown.pasted} onUndo={() => void unmake()} onClose={() => setMadeFor(null)} />;
+      case "offer": return <TidyLine kind="offer" pasted={shown.pasted} first={!snapshot?.tidied} busy={!!starting} onTidy={() => void tidyNow()} onSkip={() => offer(at, null)} onExplainNew={() => void explainNew()} />;
+    }
+  };
+  const here = detail && detail.id === at ? detail.id : null;
+  const atTop = here ? topLine(here, { tidy, starting, renamed, offers, note: tidying.note, put: putFor, toKeep, bar: !!line, found, foundAside, madeFor }) : null;
+  const tidyLine = here && atTop ? drawTop(here, atTop) : null;
   // A batch of files put on this page (notes-study.md 4): its line, above the tidying's.
   const batchHere = at ? (snapshot?.batches ?? []).findLast((one) => one.page === at) : undefined;
   // A batch put at the top level has its line on Recent.
@@ -1041,8 +1034,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       onGo={() => void act(op)("note.batch_go", { id: state.id })}
       onUndo={() => void act(async () => {
         const answer = await op("note.batch_undo", { id: state.id }) as UndoBatchAnswer;
-        if (answer.ok) tell.say({ text: t("notes.batch.undone", { n: answer.pages }) });
-        else if ("conflicts" in answer) tell.say({ text: t("notes.batch.undoPartial", { n: answer.conflicts.length }) });
+        tell.say({ text: answer.conflicts.length ? t("notes.batch.undoPartial", { n: answer.conflicts.length }) : t("notes.batch.undone", { n: answer.pages }) });
       })()}
       onClose={() => void act(op)("note.batch_close", { id: state.id })}
       onRetry={(index) => void act(op)("note.batch_retry", { id: state.id, index })}
@@ -1200,11 +1192,14 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
               {!detail.zirma && tidyLine}
               {!detail.zirma && [...(detail.suggestions ?? []).filter((one) => one.kind === "move"), ...proposedMoves(proposals ?? [], detail)].map((one) => (
                 <div key={one.id} className="nt-sug nt-sug-card nt-sug-move" role="group" aria-label={t("notes.sug.label")}>
+                  <Icon name="zirma" />
                   <p className="nt-sug-fact">{one.under ? t("notes.sug.move", { to: one.under.split("/").pop()! }) : t("notes.sug.moveTop")}</p>
-                  <p className="nt-sug-why">{one.reason}</p>
-                  <div className="nt-sug-acts">
-                    <button type="button" className="nt-btn" onClick={() => void decide(one, false)}>{t("notes.sug.no")}</button>
-                    <button type="button" className="nt-btn nt-pri" onClick={() => void decide(one, true)}>{t("notes.sug.yes")}</button>
+                  <div className="nt-tidy-line">
+                    <p className="nt-sug-why">{one.reason}</p>
+                    <div className="nt-tidy-acts">
+                      <button type="button" className="nt-btn" onClick={() => void decide(one, false)}>{t("notes.sug.no")}</button>
+                      <button type="button" className="nt-btn nt-pri" onClick={() => void decide(one, true)}>{t("notes.sug.yes")}</button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1215,44 +1210,50 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
               {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
               <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}
                 style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
-              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
-                flash={flash?.page === detail.id ? flash.words : asSheet?.flash?.page === detail.id ? asSheet.flash.words : null}
-                pages={linkable} savedLinks={savedLinks} chats={chats} onFindRelated={findRelated}
-                suggestions={detail.zirma ? undefined : edits}
-                onDecide={(one, accept) => void decide(one, accept)}
+              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor}
+                save={{ onState: setSave, onMerged: () => tell.say({ text: t("notes.merged") }) }}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
-                onMerged={() => tell.say({ text: t("notes.merged") })}
-                paste={pending.current?.page === detail.id ? pending.current.text : null}
-                onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
-                onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
-                onSquare={detail.zirma || !line ? undefined : (square, material) => setSquareAt({ at: square, material })}
-                onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all }))}
-                marks={detail.zirma ? undefined : detail.marks} lit={pointed} onMark={onMark}
-                onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
-                onSubpage={async () => {
-                  const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
-                  if (!made) return null;
-                  if (!made.id) { tell.failed(refusal(made)); return null; }
-                  setOpen((was) => new Set(was).add(detail.id));
-                  return made.id;
+                onBlank={(empty) => setBlank(empty ? detail.id : null)}
+                onError={(message) => tell.say({ text: message })}
+                opening={{ focus, flash: flash?.page === detail.id ? flash.words : asSheet?.flash?.page === detail.id ? asSheet.flash.words : null }}
+                menu={{
+                  pages: linkable, savedLinks, chats, onFindRelated: findRelated,
+                  onSubpage: async () => {
+                    const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
+                    if (!made?.id) return null;
+                    setOpen((was) => new Set(was).add(detail.id));
+                    return made.id;
+                  },
                 }}
-                exists={exists} focus={focus} onError={(message) => tell.say({ text: message })}
+                input={{
+                  paste: pending.current?.page === detail.id ? pending.current.text : null,
+                  onPasted: (text) => { pending.current = null; offer(detail.id, worthTidying(text)); },
+                  onAdded: study.onAdded, onFiled: study.onFiled,
+                  onBatch: detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all })),
+                }}
+                ask={{ asked: askingHere, answer: answer.host, onLetGo: answer.close, ...(line ? { onAsk: answer.ask, onAskPage: () => line.focus() } : {}) }}
+                zirma={{ lit: pointed, onMark, ...(detail.zirma ? {} : { marks: detail.marks, suggestions: edits, onDecide: (one: Suggestion, accept: boolean) => void decide(one, accept) }) }}
                 tasks={{
                   listed,
                   put: (ref, words) => {
                     void api.op("todo.add", { title: words.slice(0, 500), source: { kind: "note", ref, label: detail.title } })
-                      .then(opResult).then(() => tell.say({ text: t("notes.putInTodo") }), (error: unknown) => tell.failed(error));
+                      .then(() => tell.say({ text: t("notes.putInTodo") }), (error: unknown) => tell.failed(error));
                   },
                 }}
-                onLink={(target) => {
-                  const to = linkTarget(target, pages, detail);
-                  // A heading after the `#`: `[[#小标题]]` is this page's own, scrolled to; `[[页#小标题]]` opens there.
-                  if (to.kind === "here") { if (!editor.current?.reveal(to.heading)) tell.say({ text: t("notes.noHeading", { heading: to.heading }) }); }
-                  // On a desk what a page links to opens beside it: the page being written stays where it is.
-                  else if (to.kind === "open" && asSheet) asSheet.beside(to.id, to.heading ? { heading: to.heading } : undefined);
-                  else if (to.kind === "open") void openPage(to.id, to.heading ? { heading: to.heading } : undefined);
-                  else if (to.kind === "choose") setChoose({ name: to.name, pages: to.pages });
-                  else if (to.kind === "make") void newPage(null, undefined, to.name);
+                links={{
+                  exists,
+                  onSource: (target) => void study.onSource(target),
+                  onSquare: detail.zirma || !line ? undefined : (square, material) => setSquareAt({ at: square, material }),
+                  onLink: (target) => {
+                    const to = linkTarget(target, pages, detail);
+                    // A heading after the `#`: `[[#小标题]]` is this page's own, scrolled to; `[[页#小标题]]` opens there.
+                    if (to.kind === "here") { if (!editor.current?.reveal(to.heading)) tell.say({ text: t("notes.noHeading", { heading: to.heading }) }); }
+                    // On a desk what a page links to opens beside it: the page being written stays where it is.
+                    else if (to.kind === "open" && asSheet) asSheet.beside(to.id, to.heading ? { heading: to.heading } : undefined);
+                    else if (to.kind === "open") void openPage(to.id, to.heading ? { heading: to.heading } : undefined);
+                    else if (to.kind === "choose") setChoose({ name: to.name, pages: to.pages });
+                    else if (to.kind === "make") void newPage(null, undefined, to.name);
+                  },
                 }} />
               </div>
               {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} />}

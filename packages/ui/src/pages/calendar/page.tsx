@@ -1,6 +1,7 @@
 /** The calendar in the workspace: how its view is named, summed up in a line, and drawn. */
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
 import { t } from "../../i18n/index.ts";
+import { snapshotOf } from "../../modules.ts";
 import { modulePage } from "../../shell/page.ts";
 import { Calendar } from "./Calendar.tsx";
 
@@ -39,6 +40,6 @@ export const calendarPages = [
     // Only with a calendar to write in: before one is connected, the page's own words say to connect one.
     hint: (snapshot) => calendarCounts(snapshot).sources.length ? ["line.cal.job", "line.cal.rest"] : undefined,
     suggestions: (snapshot) => calendarCounts(snapshot).sources.length ? ["sug.cal.dinner", "sug.cal.coffee", "sug.cal.freeDay"] : [],
-    render: ({ snapshot, line, state }) => <Calendar snapshot={snapshot} line={line} proposals={state.proposals} />,
+    render: ({ snapshot, line, state }) => <Calendar snapshot={snapshot} line={line} proposals={state.proposals} runs={state.runs} receipts={state.receipts} todos={snapshotOf(state, "todo")} />,
   }),
 ];

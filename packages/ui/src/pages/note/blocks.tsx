@@ -368,6 +368,10 @@ interface Place { left: number; top: number }
 /** The height the row of colours needs above the bar: its own and the gap. */
 const PALETTE_ROOM = 44;
 
+/** The line under the colour button's A while the words have no colour of their own: in one colour it read as
+ * underline. */
+const LINE_COLORS: readonly TextColor[] = ["red", "orange", "green", "blue"];
+
 export function Overlays({ view, host, tick, slash, context, address }: {
   view: EditorView | null; host: HTMLElement | null; tick: number;
   slash: { at: MenuAt; index: number; setIndex(n: number): void; close(): void } | null;
@@ -549,7 +553,10 @@ export function Overlays({ view, host, tick, slash, context, address }: {
                   </div>
                 )}
                 <button type="button" className="nt-bar-color" aria-expanded={paletteOpen} aria-haspopup="true" onClick={() => setPalette(paletteOpen ? null : { from: sel.from, to: sel.to })} title={t("notes.bar.color")} aria-label={t("notes.bar.color")}>
-                  <span className="nt-aa" data-color={color ?? undefined} data-k={color ? COLOR_HUE[color] : undefined}>A</span>
+                  <span className="nt-aa" data-color={color ?? undefined} data-k={color ? COLOR_HUE[color] : undefined}>
+                    A<span className="nt-aa-line" aria-hidden="true">{(color ? [color] : LINE_COLORS).map((one) => <i key={one} data-k={COLOR_HUE[one]} />)}</span>
+                  </span>
+                  <span className="nt-bar-word">{t("notes.bar.color")}</span>
                 </button>
                 <button type="button" aria-pressed={active("strong")} onClick={() => mark("strong")} title={t("notes.help.bold")}><b>B</b></button>
                 <button type="button" aria-pressed={active("em")} onClick={() => mark("em")} title={t("notes.help.italic")}><i>I</i></button>

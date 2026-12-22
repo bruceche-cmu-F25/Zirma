@@ -4,7 +4,7 @@
  * idempotent, so it is tried once: anything other than a clear answer from Gmail leaves it `unknown`, and the user is
  * asked to look in Sent.
  */
-import { enqueueOutbound, localeOf, userLocale, type Locale, type Outbound, type World, defineOp, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
+import { deliveryState, enqueueOutbound, localeOf, Refused, userLocale, type Locale, type Outbound, type World, defineOp, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { getMail } from "./index.ts";
 import type { SendInput } from "./types.ts";
 
@@ -72,7 +72,7 @@ export const mailOps = [
     }),
     run(world, input) {
       const problem = check(input as SendInput);
-      if (problem) return { error: problem };
+      if (problem) throw new Refused("invalid", problem);
       const say = SAY[userLocale(world)];
       const outbound = enqueueOutbound(world, { module: "mail", action: "send", payload: input, preview: say.preview(input as SendInput), detail: say.detail(input as SendInput), idempotent: false });
       return { queued: outbound.id };
@@ -82,21 +82,26 @@ export const mailOps = [
 
 const NO_SEND = "The user has not let Zirma send from this account. Tell them they can turn on “Gmail: send for you” in Settings; meanwhile you can show the draft in the conversation.";
 
-/** The account an email goes from, or what is wrong (docs/design/mail-accounts.md §4.2). A reply goes from the
+/** The account an email goes from, or refused with what is wrong (docs/design/mail-accounts.md §4.2). A reply goes from the
  * account the message came to: its thread is that account's. A new one goes from the account the run names, or else
  * from the first that can send, the one the Mail page's own new email starts from (a default the user picks is not
  * built yet). The proposal says who it is from, and so does the text a revision starts from. */
-function sendingAccount(world: World, from: string | undefined, original: { account: string } | null): { account: string } | { error: string } {
+function sendingAccount(world: World, from: string | undefined, original: { account: string } | null): { account: string } {
   const accounts = world.db.prepare("SELECT account FROM mail_sources WHERE can_send = 1 ORDER BY account").all().map((row) => row.account as string);
   const named = from?.trim() ? checkAddress(from) ?? from.trim() : null;
   if (original) {
-    if (named && named !== original.account) return { error: `A reply goes from the account the message came to, ${original.account}: leave out from.` };
-    return accounts.includes(original.account) ? { account: original.account } : { error: NO_SEND };
+    if (named && named !== original.account) throw new Refused("invalid", `A reply goes from the account the message came to, ${original.account}: leave out from.`);
+    if (!accounts.includes(original.account)) throw new Refused("no_permission", NO_SEND);
+    return { account: original.account };
   }
-  if (!named) return accounts.length ? { account: accounts[0] } : { error: NO_SEND };
+  if (!named) {
+    if (!accounts.length) throw new Refused("no_permission", NO_SEND);
+    return { account: accounts[0] };
+  }
   if (accounts.includes(named)) return { account: named };
   const known = world.db.prepare("SELECT 1 FROM mail_sources WHERE account = ?").get(named);
-  return { error: known || !accounts.length ? NO_SEND : `${named} is not an account Zirma can send from. It can send from: ${accounts.join(", ")}.` };
+  if (known || !accounts.length) throw new Refused("no_permission", NO_SEND);
+  throw new Refused("invalid", `${named} is not an account Zirma can send from. It can send from: ${accounts.join(", ")}.`);
 }
 
 export const mailWriteTools = [
@@ -122,16 +127,14 @@ export const mailWriteTools = [
     execute: () => "Sending email is never done directly: put this call in `propose`, and it is sent when the user accepts.",
     pin(world, params) {
       const original = params.reply_to ? getMail(world, params.reply_to) : null;
-      if (params.reply_to && !original) return { error: `No message ${params.reply_to} in the inbox mirror. Use mail_list.` };
-      const sending = sendingAccount(world, params.from, original);
-      if ("error" in sending) return sending;
-      const { account } = sending;
+      if (params.reply_to && !original) throw new Refused("missing", `No message ${params.reply_to} in the inbox mirror. Use mail_list.`);
+      const { account } = sendingAccount(world, params.from, original);
       const to = (params.to?.length ? params.to : original ? [original.fromEmail] : []).map((address) => checkAddress(address) ?? address);
       const cc = (params.cc ?? []).map((address) => checkAddress(address) ?? address);
       const subject = params.subject?.trim() || (original ? (/^re:/i.test(original.subject) ? original.subject : `Re: ${original.subject}`) : "");
       const input: SendInput = { account, to, cc, subject, body: params.body.trim(), ...(original ? { replyTo: { id: original.id, threadId: original.threadId } } : {}) };
       const problem = check(input);
-      if (problem) return { error: problem };
+      if (problem) throw new Refused("invalid", problem);
       const say = SAY[userLocale(world)];
       return { op: "mail.send", input, preview: say.preview(input), detail: say.detail(input) };
     },
@@ -152,8 +155,8 @@ async function sendOne(session: GoogleSession, outbound: Outbound, signal?: Abor
   if (answer.status < 300) return { state: "done", result: { id: answer.body.id, threadId: answer.body.threadId } };
   const message = (answer.body.error as { message?: unknown } | undefined)?.message;
   const why = `Gmail answered ${answer.status}${typeof message === "string" ? `: ${message.slice(0, 200)}` : ""}`;
-  // A refusal (4xx) means it was not sent. Anything else may or may not have gone out.
-  return answer.status < 500 ? { state: "failed", error: why } : { state: "unclear", error: why };
+  // A refusal, or Gmail asking to wait (4xx), means it was not sent. Anything else may or may not have gone out.
+  return { state: deliveryState(answer.status, outbound.idempotent), error: why };
 }
 
 /** Sends one accepted email (the module's `deliver`). An email is not safe to send again, so the queue marks an

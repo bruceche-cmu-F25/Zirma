@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptProposal, CORE_MIGRATIONS, openProposal, openWorld, type ProposalStep, type World } from "@zirma/core";
-import { applyStep, defineModule, defineOp, Type } from "../src/index.ts";
+import { applyStep, defineModule, defineOp, Refused, Type } from "../src/index.ts";
 
 const toy = defineModule({
   id: "toy",
@@ -30,9 +30,10 @@ const toy = defineModule({
   tools: [],
 });
 
-function write(world: World, what: string, fails: boolean): unknown {
+function write(world: World, what: string, fails: boolean) {
   world.db.prepare("INSERT INTO toy_log (what) VALUES (?)").run(what);
-  return fails ? { error: `cannot: ${what}` } : { ok: true };
+  if (fails) throw new Refused("state", `cannot: ${what}`);
+  return { ok: true as const };
 }
 
 function setup() {
@@ -62,7 +63,8 @@ test("a group that fails takes the whole yes back, the steps before it too", () 
   const { log, yes } = setup();
   const result = yes([put("top", "ball"), say("hi"), put("low", "broken"), put("low", "kite")]);
   assert.equal(result.state, "failed");
-  assert.equal(result.outcome?.error, "cannot: low: broken + kite");
+  // Why it was refused is kept with the yes, for the page to say (docs/design/refusals.md R5).
+  assert.deepEqual(result.outcome, { error: "cannot: low: broken + kite", code: "state" });
   assert.deepEqual(log(), []);
 });
 

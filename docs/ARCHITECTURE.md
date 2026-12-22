@@ -191,6 +191,8 @@ queued → running ⇄ waiting_permission / waiting_input
 重启后：running 的任务变为 interrupted，等用户决定是否继续
 ```
 
+九个状态各属于一个阶段：排队、在做（running、cancelling）、在等你（waiting_*）、中断、结束（completed、failed、cancelled）。几个常问的说法由阶段拼成：在进行、没结束、被握着、要你处理、停了。阶段和这些分组只写在 `protocol` 里（`RUN_PHASE`、`RUN_GROUPS`、`runIs`），核心的查询用 `inPhase` 把它们写成 SQL。别处只问它们，不自己列状态，有测试守着（`docs/design/core-state-rules.md` §3.1）。
+
 规则：
 
 - **不阻塞对话**：提交任务立刻返回，用户可以继续说话。新任务不取消旧任务。
@@ -212,6 +214,7 @@ queued → running ⇄ waiting_permission / waiting_input
 | 对外不可逆 | 发邮件、付款、永久删除 | 每次明确确认，授权只绑定这一次操作 |
 
 - 权限检查在**领域操作里**，不在引擎里。所以换任何引擎，世界都能自己把关。
+- 只有用户能定的事（问用户、改他的自动任务、范围、偏好、忘掉关于他的事），工具在定义处标 `needsUser`。没人在的运行（自动任务、模块的后台任务）由 executor 拿掉这些工具，不看名字（`offeredTools`，`docs/design/unattended-rules.md`）。自动任务能用哪些工具，由 `server/test/profiles.test.ts` 的一张表钉住。
 - **【已实现】提议**（2026-11-18）：任务可以把改动准备好，不马上做，留给用户在通知页决定，可以放好几天。
   - 接受时只执行预览过的那几步，只执行一次。
   - 期间它碰到的东西变了，就过期不执行。
@@ -225,6 +228,8 @@ queued → running ⇄ waiting_permission / waiting_input
 这是 Zirma 和同类项目差别最大的一层。**没有任何东西直接"说出来"**：任务结果、提醒、权限请求、欢迎，都先变成一条通知，再由这一层决定怎么送达。
 
 通知的状态：`pending → claimed → presented → acknowledged`，或者 `expired`。
+
+一条通知离开「还开着」（pending、claimed、presented）只有四条路，都在 `packages/core/src/notices.ts`：用户关掉（`acknowledgeNotice`）、说的事定了（`settleNotices`，记为 acknowledged）、说的事不再成立（`retireNotices`，记为 expired）、到期。只有它和算「欢迎回来」汇总的 `away.ts` 读写通知表；一条收件箱里的结果不管从哪条路关掉，覆盖它的欢迎汇总都在同一个事务里重算。规矩写在 `notices.ts` 开头（[core-state-rules.md](design/core-state-rules.md) 3.2 节）。
 
 - **以呈现为送达**：客户端回报"开始播放"或"已显示"才算送达，模型生成了不算。
 - **不重播**：开始播放后被打断，不再重播。多个客户端不会重复呈现同一条。
@@ -303,7 +308,7 @@ interface EnginePort {
 //   before(call)          引擎自带的工具调用前报上来，由核心决定放行、发问还是拒绝
 //   after(step, result)   调用完报结果
 // 失败时抛 EngineError(code, message)，code 是运行记下的原因
-// （engine_unavailable、engine_crashed、rate_limited、fast_unavailable、timeout）；别的错误都记成 engine_failed。
+// （engine_unavailable、sign_in_expired、engine_crashed、rate_limited、fast_unavailable、timeout）；别的错误都记成 engine_failed。
 ```
 
 - **交给引擎的内容**：目标、对话的线索键、能力档、记忆上下文；会话里还没有的早期对话，只在第一次给一份。

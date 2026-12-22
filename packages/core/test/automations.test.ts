@@ -210,6 +210,15 @@ test("with no model to run with, another try cannot help: told at once, with the
   assert.deepEqual(tick(w, at(19, 8, 30)), []);
 });
 
+test("a model whose sign-in ended is told at once too: only signing in again helps", () => {
+  const w = world();
+  createAutomation(w, { name: "Brief", goal: "Brief me", schedule: { at: "07:30", days: EVERY_DAY } }, at(19, 6));
+  tick(w, at(19, 7, 30));
+  fail(w, at(19, 7, 31), "sign_in_expired");
+  assert.equal(results(w)[0]?.payload.error, "sign_in_expired");
+  assert.deepEqual(tick(w, at(19, 8, 30)), []);
+});
+
 test("a firing the model's provider turned away for now (rate limited) is tried again, and not told yet", () => {
   const w = world();
   createAutomation(w, { name: "Brief", goal: "Brief me", schedule: { at: "07:30", days: EVERY_DAY } }, at(19, 6));

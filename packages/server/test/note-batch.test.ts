@@ -135,7 +135,7 @@ test("stop keeps what is done and lets the rest wait; go on takes them up; takin
     assert.ok(readFileSync(join(root, "机器学习", "第 3 讲 线性回归.md"), "utf8").includes("p.2"));
 
     const undone = undoBatch(home.world, library, id);
-    assert.deepEqual(undone, { ok: true, pages: 3 });
+    assert.deepEqual(undone, { ok: true, pages: 3, conflicts: [] });
     assert.deepEqual(readdirSync(join(root, "机器学习")), ["第 3 讲 线性回归.md"]);
     assert.equal(readFileSync(join(root, "机器学习", "第 3 讲 线性回归.md"), "utf8"), "- 最小二乘：误差平方和最小\n");
     assert.ok(existsSync(join(root, "Attachments", "第01讲 绪论.pdf")), "the files stay");
@@ -160,14 +160,14 @@ test("batch undo keeps edited and independently created pages, reports conflicts
     mkdirSync(nested);
     writeFileSync(join(nested, "我的笔记.md"), "后来写的。\n");
     const partial = undoBatch(home.world, library, id);
-    assert.deepEqual(partial, { ok: false, pages: 1, conflicts: ["第 1 讲 绪论", "第 3 讲 线性回归", "第 7 讲 神经网络"] });
+    assert.deepEqual(partial, { ok: true, pages: 1, conflicts: ["第 1 讲 绪论", "第 3 讲 线性回归", "第 7 讲 神经网络"] });
     assert.match(readFileSync(merge, "utf8"), /我补充过的要点/);
     assert.match(readFileSync(edited, "utf8"), /我的补充/);
     assert.ok(existsSync(join(nested, "我的笔记.md")));
     assert.equal(batchStates(home.world)[0]?.state, "done", "the batch still offers undo");
     writeFileSync(merge, merged);
     writeFileSync(edited, original);
-    assert.deepEqual(undoBatch(home.world, library, id), { ok: false, pages: 1, conflicts: ["第 7 讲 神经网络"] });
+    assert.deepEqual(undoBatch(home.world, library, id), { ok: true, pages: 1, conflicts: ["第 7 讲 神经网络"] });
     assert.match(readFileSync(merge, "utf8"), /^- 最小二乘：误差平方和最小\n$/);
     assert.ok(existsSync(join(nested, "我的笔记.md")));
   } finally { close(); }
@@ -205,7 +205,7 @@ test("the queue says how each file stands; a failed one is tried again on its ow
     // Tried again: on the page made for it the first time, not a second one.
     const page = state.items[0].page!;
     assert.ok(retryItem(home.world, id, 0).ok);
-    assert.equal(retryItem(home.world, id, 1).ok, false, "only a failed file");
+    assert.throws(() => retryItem(home.world, id, 1), { name: "Refused", code: "state" }, "only a failed file");
     await settle(() => batchStates(home.world)[0]?.items[0].status === "done");
     assert.equal(batchStates(home.world)[0].items[0].page, page);
     assert.equal(listPages(home.world).filter((one) => one.title.startsWith("第 1 讲 绪论")).length, 1);

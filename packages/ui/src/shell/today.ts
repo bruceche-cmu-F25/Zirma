@@ -18,6 +18,7 @@ import type { Clip } from "@zirma/module-links/types";
 import type { MailMessage } from "@zirma/module-mail/types";
 import type { Todo } from "@zirma/module-todo/types";
 import type { Run, StateResponse } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 import { automationTitle, whenText } from "./automationText.ts";
 import { addDays, localDate, localTime, pad2 } from "../time.ts";
 import { t } from "@zirma/words/dict";
@@ -103,7 +104,6 @@ export interface TodayModel {
   advice?: { text: string; name: string; k: string; automationId: string; inbox?: string };
 }
 
-const GOING = new Set(["queued", "running", "cancelling"]);
 const TOP = 3, MAIL_ROWS = 4, DONE_ROWS = 6, STUDY_ROWS = 2, OVERDUE_ROWS = 3;
 /** Whole days from one date to a later one. */
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -185,7 +185,7 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
 
   // One row a conversation: its newest run that is still going.
   const seen = new Set<string>();
-  const doing = state.runs.filter((run) => GOING.has(run.state) && !seen.has(run.conversationId) && !!seen.add(run.conversationId)).map((run) => {
+  const doing = state.runs.filter((run) => runIs(run.state, "going") && !seen.has(run.conversationId) && !!seen.add(run.conversationId)).map((run) => {
     const conversation = state.conversations.find((candidate) => candidate.id === run.conversationId);
     const automation = state.automations?.find((candidate) => candidate.id === run.automationId);
     const title = (automation ? automationTitle(automation) : conversation?.title) || run.goal.slice(0, 80);
@@ -302,12 +302,21 @@ const hourText = (minute: number) => `${pad2(Math.floor(minute / 60))}:${pad2(mi
 const named = (title: string) => title.trim().toLowerCase();
 
 export function todayLine(model: TodayModel): TodayLine {
+  /** A todo and an event of the same name at the same hour (an event said in the line under a page has its todo): the
+   * event still to come is drawn as that todo, one row, with the event's way in. */
+  const eventOf = (day: Pick<TodayDay, "rows">, todo: Todo, at: string) =>
+    day.rows.find((other) => other.kind === "event" && !other.past && other.at === at && named(other.event.title) === named(todo.title));
   const rowsOf = (day: Pick<TodayDay, "date" | "allDay" | "rows" | "loose">) => ({
     allDay: day.allDay.map((event): LineRow => ({ key: `${day.date}:e:${event.account}:${event.id}`, kind: "event", event, past: false, now: false,
       ...(event.endDate > day.date ? { through: event.endDate } : {}) })),
-    timed: day.rows.map((row): LineRow => row.kind === "event"
-      ? { key: `${day.date}:e:${row.event.account}:${row.event.id}`, kind: "event", event: row.event, at: row.at, until: row.until, past: row.past, now: row.now }
-      : { key: `${day.date}:t:${row.todo.id}`, kind: "todo", todo: row.todo, k: row.k, at: row.at, late: row.past }),
+    timed: day.rows.flatMap((row): LineRow[] => {
+      if (row.kind === "event") {
+        const asTodo = day.rows.some((other) => other.kind === "todo" && eventOf(day, other.todo, other.at) === row);
+        return asTodo ? [] : [{ key: `${day.date}:e:${row.event.account}:${row.event.id}`, kind: "event", event: row.event, at: row.at, until: row.until, past: row.past, now: row.now }];
+      }
+      const block = eventOf(day, row.todo, row.at);
+      return [{ key: `${day.date}:t:${row.todo.id}`, kind: "todo", todo: row.todo, k: row.k, at: row.at, late: row.past && !block, ...(block?.kind === "event" ? { block: block.event } : {}) }];
+    }),
     loose: day.loose.map(({ todo, k }): LineRow => ({ key: `${day.date}:t:${todo.id}`, kind: "todo", todo, k, late: false })),
   });
   const over = (row: LineRow) => row.kind === "event" && row.past;
@@ -329,7 +338,7 @@ export function todayLine(model: TodayModel): TodayLine {
   // The rest get an hour suggested while the day has room: the first free half hours from now on.
   const minuteOfRow = (row: LineRow) => (row.kind === "event" || row.kind === "todo") && row.at ? toMinute(row.at) : -1;
   const busy: Array<[number, number]> = coming.flatMap((row): Array<[number, number]> => (row.kind === "event" && row.at ? [[toMinute(row.at), row.until && row.until > row.at ? toMinute(row.until) : 24 * 60]] : []));
-  for (const row of today.timed) if (row.kind === "todo" && row.at) busy.push([toMinute(row.at), toMinute(row.at) + SLOT]);
+  for (const row of today.timed) if (row.kind === "todo" && row.at) busy.push([toMinute(row.at), row.block?.end ? toMinute(localTime(row.block.end)) || 24 * 60 : toMinute(row.at) + SLOT]);
   let from = Math.max(GUESS_FROM, Math.ceil((minuteOf(model.now) + 10) / SLOT) * SLOT), guesses = 0;
   const placed = loose.map((row): LineRow => {
     if (model.turned || row.kind !== "todo" || row.at || guesses >= GUESSES) return row;

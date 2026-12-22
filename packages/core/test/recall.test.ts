@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  addProject, claimNextRun, CORE_MIGRATIONS, finishRun, openWorld, readChat, recallTerms, searchChats, startSession, submitRun,
-  trustProject, updateConversation, type World,
+  addProject, claimNextRun, CORE_MIGRATIONS, finishRun, firstTurn, openRequest, openWorld, readChat, recallTerms, recentSessions, removeProject, searchChats,
+  startSession, submitRun, trustProject, updateConversation, type World,
 } from "../src/index.ts";
 
 const PROFILES = ["assistant", "automation"];
@@ -150,17 +150,82 @@ test("a conversation is read around a turn, and on from it in either direction, 
   assert.equal(readChat(world, { turn: "nope", profiles: PROFILES }), null);
 });
 
-test("a turn of a development session or of a module's background work cannot be read", (t) => {
-  const { world, say } = open(t);
+/** A trusted project of this name, in a folder of its own. */
+function projectNamed(t: TestContext, world: World, name: string): string {
   const dir = mkdtempSync(join(tmpdir(), "zirma-recall-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const project = addProject(world, { path: dir });
-  trustProject(world, project.id);
-  const session = startSession(world, { projectId: project.id, title: "fix the build" });
+  return trustProject(world, addProject(world, { path: dir, name }).id).id;
+}
+
+test("a turn of a development session or of a module's background work cannot be read by a caller that did not ask for sessions", (t) => {
+  const { world, say } = open(t);
+  const session = startSession(world, { projectId: projectNamed(t, world, "Shop"), title: "fix the build" });
   const coded = say("fix the build", "Fixed.", { in: session.id, profile: "assistant" });
   const job = say("Compile", "Compiled.", { profile: "notes-compile" });
   assert.equal(readChat(world, { turn: coded.turn, profiles: PROFILES }), null);
   assert.equal(readChat(world, { turn: job.turn, profiles: PROFILES }), null);
+  assert.equal(firstTurn(world, session.id, { profiles: PROFILES }), null);
+});
+
+test("a caller that asks for development sessions finds and reads them, with their project; neither kind of profile reaches into the other", (t) => {
+  const { world, say } = open(t);
+  const session = startSession(world, { projectId: projectNamed(t, world, "Shop"), title: "compare the rivals" });
+  const everyday = say("对手是谁", "你没说过。");
+  const first = say("调查对手", "最像的是甲。", { in: session.id, profile: "developer" });
+  const second = say("还有呢", "对手还有乙。", { in: session.id, profile: "developer" });
+  const job = say("对手", "整理好了。", { profile: "notes-compile" });
+  const SESSIONS = { profiles: [], sessions: ["developer"] };
+
+  assert.deepEqual(searchChats(world, { query: "对手", profiles: PROFILES }).hits.map((hit) => [hit.turn, hit.project]), [[everyday.turn, null]]);
+  assert.deepEqual(searchChats(world, { query: "对手", ...SESSIONS }).hits.map((hit) => [hit.turn, hit.project]), [[second.turn, "Shop"], [first.turn, "Shop"]]);
+  assert.deepEqual(searchChats(world, { query: "对手", profiles: ["developer"], sessions: ["assistant"] }).hits, [], "a profile counts only on its own side");
+
+  assert.equal(firstTurn(world, session.id, SESSIONS), first.turn);
+  const part = readChat(world, { turn: second.turn, ...SESSIONS })!;
+  assert.deepEqual([part.project, part.turns.map((turn) => turn.reply)], ["Shop", ["最像的是甲。", "对手还有乙。"]]);
+  assert.equal(readChat(world, { turn: everyday.turn, ...SESSIONS }), null);
+  assert.equal(readChat(world, { turn: job.turn, profiles: PROFILES, sessions: ["developer"] }), null);
+});
+
+test("the development sessions are listed by where they stand: the latest asked first, one not begun left out, by project when named", (t) => {
+  const { world, say } = open(t);
+  const shop = projectNamed(t, world, "Shop"), site = projectNamed(t, world, "my_site");
+  const done = startSession(world, { projectId: shop, title: "rivals" });
+  const failed = startSession(world, { projectId: site, title: "header" });
+  startSession(world, { projectId: site, title: "never asked anything" });
+  say("牙医", "好。");
+  say("调查对手", "先列一张表。", { in: done.id, profile: "developer" });
+  const last = say("写结论", `结论：${"很像。".repeat(200)}`, { in: done.id, profile: "developer" });
+  const broke = say("改页头", null, { in: failed.id, profile: "developer" });
+  const list = (project?: string) => recentSessions(world, { sessions: ["developer"], project });
+
+  assert.deepEqual(list().map((one) => [one.title, one.project, one.turn, one.state]), [["header", "my_site", broke.turn, "failed"], ["rivals", "Shop", last.turn, "completed"]]);
+  assert.equal(list()[0].reply, null);
+  assert.deepEqual([list()[1].said, list()[1].reply!.length, list()[1].question], ["写结论", 301, null]);
+  assert.deepEqual(list("shop").map((one) => one.title), ["rivals"], "case does not matter");
+  assert.deepEqual(list("y_s").map((one) => one.title), ["header"]);
+  assert.deepEqual(list("p_s"), [], "an underscore is only itself");
+  assert.deepEqual(recentSessions(world, { sessions: [] }), []);
+
+  // Archived, or its project taken off the list: it was still said.
+  updateConversation(world, done.id, { archived: true });
+  removeProject(world, shop);
+  assert.deepEqual(list("Shop").map((one) => [one.title, one.archived]), [["rivals", true]]);
+});
+
+test("a session stands at the turn being worked on, not at one queued behind it, and says what it waits for the user to answer", (t) => {
+  const world = openWorld(":memory:", CORE_MIGRATIONS);
+  t.after(() => world.close());
+  const session = startSession(world, { projectId: projectNamed(t, world, "Shop"), title: "deploy" });
+  const ask = (requestId: string) => submitRun(world, { requestId, goal: requestId, profile: "developer", conversationId: session.id }).run.id;
+  const stand = () => recentSessions(world, { sessions: ["developer"] }).map((one) => [one.turn, one.state, one.question])[0];
+  const first = ask("first");
+  assert.deepEqual(stand(), [first, "queued", null]);
+  claimNextRun(world, "home");
+  ask("second");
+  assert.deepEqual(stand(), [first, "running", null]);
+  openRequest(world, first, "home", { kind: "input", question: "Deploy to\nwhich region?", options: ["east", "west"] });
+  assert.deepEqual(stand(), [first, "waiting_input", "Deploy to which region?"]);
 });
 
 test("an answer longer than one turn's share is cut, and said to be", (t) => {

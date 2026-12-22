@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { amendProposal, ATTENTION, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, recordDomainEvent, splitAnswer, withCoreContext, type EnginePort } from "@zirma/core";
+import { amendProposal, ATTENTION, getProposal, openProposal, createNotice, enqueueOutbound, listEvents, listOutbound, offeredTools, recordDomainEvent, splitAnswer, withCoreContext, type EnginePort } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
 import { defineModule } from "@zirma/module-kit";
 import { todoModule, type TodoSnapshot } from "@zirma/module-todo";
@@ -476,7 +476,7 @@ test("Zirma can list, make and change automations when asked; an automation's ow
 
     const unattended = all[AUTOMATION_PROFILE];
     assert.equal(unattended.unattended, true);
-    assert.deepEqual(unattended.tools.map((candidate) => candidate.name).filter((name) => name.startsWith("automation_") || name === "ask_user"), ["automation_list"]);
+    assert.deepEqual(offeredTools(unattended).map((candidate) => candidate.name).filter((name) => name.startsWith("automation_") || name === "ask_user"), ["automation_list"]);
   } finally {
     home.close();
   }
@@ -1008,7 +1008,7 @@ test("a mail favorite changes the mirror at once and reaches Gmail through the o
     assert.deepEqual(flags(first), [1, 0]);
     const refused = await favorite(second, false);
     assert.equal(refused.status, 403, "a read-only account cannot remove a Gmail star");
-    assert.equal(((await refused.json()) as { code: string }).code, "mail_permission");
+    assert.equal(((await refused.json()) as { code: string }).code, "no_permission");
     assert.deepEqual(flags(second), [0, 1]);
     await settle();
     assert.equal(calls.length, 0);

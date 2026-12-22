@@ -30,7 +30,25 @@ export interface World {
    * For what a transaction changes outside the database (a file written as part of it): it goes back when the rest
    * does. The last registered is called first, after the rollback; once the outermost commits, none are. */
   onRollback(undo: () => void): void;
+  /** What time it is, in milliseconds since the epoch: the only "now" in the core (docs/design/core-state-rules.md
+   * §3.3). The real clock unless the world was opened with another, as a test does to let time pass. Timers still
+   * run on real time: this says what time it is, not when code runs. */
+  now(): number;
   close(): void;
+}
+
+export interface WorldOptions {
+  /** The world's clock; `Date.now` when left out. */
+  clock?: () => number;
+}
+
+/** Each open database's world clock, for the few functions that are handed only the database (`appendEvent`,
+ * `createNotice`). A database opened elsewhere tells the real time. */
+const clocks = new WeakMap<DatabaseSync, () => number>();
+
+/** What time it is for the world this database belongs to (World.now). */
+export function nowOf(db: DatabaseSync): number {
+  return (clocks.get(db) ?? Date.now)();
 }
 
 const MIGRATION_ID = /^[a-z][a-z0-9_-]*:\d+$/;
@@ -65,10 +83,12 @@ function keepStatements(db: DatabaseSync): void {
   };
 }
 
-export function openWorld(path: string, migrations: readonly Migration[]): World {
+export function openWorld(path: string, migrations: readonly Migration[], options: WorldOptions = {}): World {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   keepStatements(db);
+  const clock = options.clock ?? Date.now;
+  clocks.set(db, clock);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
   let depth = 0;
   let savepoints = 0;
@@ -136,6 +156,7 @@ export function openWorld(path: string, migrations: readonly Migration[]): World
       if (!undoing.length) throw new Error("onRollback is for inside a transaction");
       undoing[undoing.length - 1].push(action);
     },
+    now: () => clock(),
     close() {
       listeners.clear();
       db.close();

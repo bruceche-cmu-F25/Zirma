@@ -11,13 +11,15 @@
  * - A save in progress or just done has its line there too, with the page to open. */
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { ConnectState, NotePage } from "@zirma/module-notes/types";
-import { t } from "../../i18n/index.ts";
+import { failureKind } from "../../failure.ts";
+import { t, type Key } from "../../i18n/index.ts";
 import type { PageLine, Scope } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { useTell, type Tell } from "../../shell/Tell.tsx";
-import type { NotesAddresses } from "./addresses.ts";
+import { notesReason, type NotesAddresses } from "./addresses.ts";
+import { Slip } from "./Slip.tsx";
 import { count } from "./Tidy.tsx";
 
 /** The most pages one conversation is about (core SCOPE_PAGES). */
@@ -30,12 +32,25 @@ export interface Active { scope: Scope; name: string; parent: string | null; con
 /** 「记进笔记」 (notes-study.md 5.3): a conversation saved as a new page of the user's, the run that writes it started;
  * `done` hears which. A refusal is said in the bottom line; a failure there too, with a way to ask again. Saved from
  * the notes' own list, and from a conversation on a goal's desk (TalkSheet.tsx). */
+/** Why a save was refused, in the notes' words for it (the notes moved, the conversation has no answer yet…). */
+const REFUSED: Partial<Record<string, Key>> = {
+  library: "notes.connect.refused.library", conversation: "notes.connect.refused.conversation", pages: "notes.connect.refused.pages",
+  parent: "notes.connect.refused.parent", not_failed: "notes.connect.refused.not_failed", title: "notes.connect.refused.title", into: "notes.connect.refused.into",
+};
+/** A save refused for one of those reasons is said in its words (and answers null); anything else is thrown on, to
+ * be said with a way to ask again. */
+const refusedSave = (tell: Tell) => (error: unknown): null => {
+  const words = failureKind(error) === "refused" ? REFUSED[notesReason(error) ?? ""] : undefined;
+  if (!words) throw error;
+  tell.say({ text: t(words) });
+  return null;
+};
+
 export async function saveTalk(notes: NotesAddresses, tell: Tell, body: { library: string; conversation: string; pages: string[]; title: string; parent: string | null; ask: string; into?: string }, done: (id: string) => void): Promise<void> {
   const { ask, into, ...rest } = body;
   const go = async () => {
-    const answer = await notes.connectSave({ ...rest, ...(ask.trim() ? { ask: ask.trim() } : {}), ...(into ? { into } : {}) });
-    if (!answer.ok) { tell.say({ text: t(`notes.connect.refused.${answer.reason}`) }); return; }
-    done(answer.id);
+    const answer = await notes.connectSave({ ...rest, ...(ask.trim() ? { ask: ask.trim() } : {}), ...(into ? { into } : {}) }).catch(refusedSave(tell));
+    if (answer) done(answer.id);
   };
   await go().catch((error: unknown) => tell.failed(error, { retry: () => void go() }));
 }
@@ -141,9 +156,8 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
   /** The save that failed, asked again as it was; its line follows the new one. */
   const retry = useCallback(async (id: string) => {
     const go = async () => {
-      const answer = await notes.connectRetry(id);
-      if (!answer.ok) { tell.say({ text: t(`notes.connect.refused.${answer.reason}`) }); return; }
-      setMine(answer.id);
+      const answer = await notes.connectRetry(id).catch(refusedSave(tell));
+      if (answer) setMine(answer.id);
     };
     await go().catch((error: unknown) => tell.failed(error, { retry: () => void go() }));
   }, [notes, tell]);
@@ -176,18 +190,15 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
 
   /** The line for the save this window started: being made, made (with the page), or not made. */
   const status: ReactNode = state ? (
-    <div className="nt-tidy" role="group" aria-label={t("notes.connect.save")} data-kind={`connect-${state.state}`}>
-      <Icon name="zirma" />
-      <p className="nt-tidy-said">{state.state === "running"
-        ? <span className="nt-tidy-busy" role="status">{t(state.into ? "notes.connect.putting" : "notes.connect.saving", { title: state.title })}</span>
+    <Slip kind={`connect-${state.state}`} label={t("notes.connect.save")} busy={state.state === "running"}
+      said={state.state === "running" ? t(state.into ? "notes.connect.putting" : "notes.connect.saving", { title: state.title })
         : state.state === "done" ? `${t(state.into ? "notes.connect.put" : "notes.connect.saved", { title: state.title })}${state.dropped ? ` · ${t("notes.connect.dropped", { n: count(state.dropped) })}` : ""}`
-        : t(state.into ? "notes.connect.putFailed" : "notes.connect.failed")}</p>
-      <div className="nt-tidy-acts">
+        : t(state.into ? "notes.connect.putFailed" : "notes.connect.failed")}
+      acts={<>
         {state.state === "done" && state.page && state.page !== at && <button type="button" className="nt-btn nt-pri" onClick={() => onOpen(state.page!)}>{t("notes.connect.open")}</button>}
         {state.state === "failed" && <button type="button" className="nt-btn nt-pri" onClick={() => void retry(state.id)}>{t("notes.batch.retry")}</button>}
         {state.state !== "running" && <button type="button" className="nt-ib" onClick={() => setMine(null)} aria-label={t("common.close")}><Icon name="close" /></button>}
-      </div>
-    </div>
+      </>} />
   ) : null;
 
   const card: ReactNode = saving && active ? <SaveCard pages={pages} active={active} into={saving === "into" ? into : null} onClose={() => setSaving(false)} onSave={save} /> : null;

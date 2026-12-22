@@ -9,9 +9,11 @@
  * writes nothing. The model cannot make a permit: the home node does, when the user asks.
  *
  * How to shape a page is the notes' writing guide (guide.ts). */
-import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, Refused, runState, type Migration, type World } from "@zirma/module-kit";
 import { webAddress } from "@zirma/protocol";
-import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
+import { movePage } from "./domain.ts";
+import { indexOne } from "./page-index.ts";
+import { flipHistory, recordEdit } from "./history.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
@@ -238,7 +240,7 @@ function cleanBody(text: string, title: string | null): string {
 
 /** Puts a tidied body into the page it is for, as Zirma's change, and gives the page its name if it had none.
  * `read` is the page as it is now; the caller has decided it may be written. */
-function putTidied(world: World, library: Library, permit: Permit, read: { text: string; fp: string }, body: string, title: string | null, onMoved?: (from: string, to: string) => void):
+function putTidied(world: World, library: Library, permit: Permit, read: { text: string; fp: string }, body: string, title: string | null):
   { ok: true; page: string; changed: boolean } | { ok: false } {
   let text = bodyOf(read.text).front + body;
   if (permit.url) text = setProperty(text, "source", permit.url);
@@ -260,7 +262,6 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
       const free = library.freeName(parentOf(page), wanted);
       const moved = movePage(world, library, { id: page, title: titleOf(free), actor: ASSISTANT_ACTOR });
       if (moved.id !== page) {
-        onMoved?.(page, moved.id);
         page = moved.id;
         renamed = (world.db.prepare("SELECT id FROM note_history WHERE page = ? AND kind = 'rename' ORDER BY at DESC, rowid DESC LIMIT 1").get(page)?.id as string | undefined) ?? null;
       }
@@ -275,7 +276,7 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
 }
 
 /** `note_tidy`, as the run that holds a permit calls it. Answers what the model reads. */
-export function tidyWrite(world: World, library: Library, libraryId: string, run: string | null, input: { text: string; title?: string }, onMoved?: (from: string, to: string) => void): string {
+export function tidyWrite(world: World, library: Library, libraryId: string, run: string | null, input: { text: string; title?: string }): string {
   const row = run ? world.db.prepare("SELECT * FROM note_tidy WHERE run = ? AND state = 'running'").get(run) : undefined;
   if (!row) return "You have no permit to write a page here: the user stopped this, or the page was already written. Nothing was written; do not try another way.";
   const permit = toPermit(row);
@@ -331,46 +332,47 @@ export function tidyWrite(world: World, library: Library, libraryId: string, run
       return `Not written: ${loose.length} lines still have no source. It waits for the user to look at it. You are done; do not write it again.`;
     }
   }
-  const put = putTidied(world, library, permit, read, body, title, onMoved);
+  const put = putTidied(world, library, permit, read, body, title);
   if (!put.ok) return changed();
   if (!put.changed) return `The page already reads like that; nothing changed. It is [[${put.page}]].`;
   return `Written. The page is [[${put.page}]]${put.page !== permit.page ? " (its new name)" : ""}.`;
 }
 
-export type TidyAnswer = { ok: true; id: string } | { ok: false; reason: "gone" | "changed" | "not_undoable" | "exists" };
+export type TidyAnswer = { ok: true; id: string };
+
+/** Nothing of this tidying is left to say yes to or take back. */
+const tidyGone = () => new Refused("missing", "That tidying is no longer open");
 
 /** The user's yes to a result that was held back because they had changed the page: it replaces the page as it is
  * now. What was there is in the page's history. */
-export function applyHeld(world: World, library: Library, id: string, onMoved?: (from: string, to: string) => void): TidyAnswer {
+export function applyHeld(world: World, library: Library, id: string): TidyAnswer {
   const permit = permitById(world, id);
-  if (!permit || permit.state !== "held" || permit.body === null) return { ok: false, reason: "gone" };
+  if (!permit || permit.state !== "held" || permit.body === null) throw tidyGone();
   const read = library.read(permit.page);
-  if (!read) return { ok: false, reason: "gone" };
-  const put = putTidied(world, library, permit, read, permit.body, permit.title, onMoved);
-  return put.ok ? { ok: true, id: put.page } : { ok: false, reason: "changed" };
+  if (!read) throw new Refused("missing", "The page is gone");
+  const put = putTidied(world, library, permit, read, permit.body, permit.title);
+  if (!put.ok) throw new Refused("changed", "The page changed in the very instant; nothing was written");
+  return { ok: true, id: put.page };
 }
 
-/** Takes a tidying back: the words first, then the name it was given. The permit is then closed. */
-export function undoTidy(world: World, library: Library, id: string, onMoved?: (from: string, to: string) => void, options: { includeClosed?: boolean } = {}): TidyAnswer {
+/** Takes a tidying back: the words first, then the name it was given. The permit is then closed. Refused as a whole
+ * when either cannot be taken back (flipHistory): then nothing is. */
+export function undoTidy(world: World, library: Library, id: string, options: { includeClosed?: boolean } = {}): TidyAnswer {
   const permit = permitById(world, id);
-  if (!permit || (permit.state !== "done" && !(options.includeClosed && permit.state === "closed" && (permit.entry || permit.renamed)))) return { ok: false, reason: "gone" };
-  if (permit.entry) {
-    const words = flipHistory(world, library, permit.entry);
-    if (!words.ok) return words;
-  }
-  let page = permit.page;
-  if (permit.renamed) {
-    const entry = world.db.prepare("SELECT extra FROM note_history WHERE id = ?").get(permit.renamed);
-    const name = flipHistory(world, library, permit.renamed);
-    if (!name.ok) return name;
-    const { from, to } = entry ? JSON.parse(entry.extra as string) as { from: string; to: string } : { from: page, to: page };
-    if (from !== to) { onMoved?.(to, from); page = from; }
-  }
-  world.tx((db) => {
+  if (!permit || (permit.state !== "done" && !(options.includeClosed && permit.state === "closed" && (permit.entry || permit.renamed)))) throw tidyGone();
+  return world.tx((db) => {
+    if (permit.entry) flipHistory(world, library, permit.entry);
+    let page = permit.page;
+    if (permit.renamed) {
+      const entry = db.prepare("SELECT extra FROM note_history WHERE id = ?").get(permit.renamed);
+      flipHistory(world, library, permit.renamed);
+      const { from, to } = entry ? JSON.parse(entry.extra as string) as { from: string; to: string } : { from: page, to: page };
+      if (from !== to) page = from;
+    }
     db.prepare("UPDATE note_tidy SET state = 'closed', page = ? WHERE id = ?").run(page, id);
     recordDomainEvent(world, { kind: "note.tidy_closed", subject: `note:${page}`, payload: { page } });
+    return { ok: true, id: page };
   });
-  return { ok: true, id: page };
 }
 
 /** The user is done with what a permit shows (the line at the top of the page): it is closed. A result held back

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, listEvents, openWorld, withCoreContext, type World } from "@zirma/core";
-import { invokeOp, runTools } from "@zirma/module-kit";
+import { invokeOp, Refused, runTools } from "@zirma/module-kit";
+/** A refusal (module-kit `Refused`) in these words. */
+const refused = (words: string) => (error: unknown) => error instanceof Refused && error.message === words;
+
 import { webAddress } from "@zirma/protocol";
 import {
   classify, createLinksModule, findUrl, getIcon, iconsToFetch, linksModule, listClips, listPlaces, listTopics, nameFromUrl, normalizeUrl, PageFetchError, pendingClips,
@@ -67,8 +70,8 @@ test("a saved address is a clip: told what it is from the address, saved once, f
   assert.deepEqual([filled.clip.note, filled.clip.topicId, filled.clip.id], ["read on the train", cooking.id, bare.clip.id]);
   assert.equal(ok(saveClip(w, { url: "https://example.com/essay", note: "another reason" })).clip.note, "read on the train");
 
-  assert.deepEqual(saveClip(w, { url: "ftp://example.com/x" }), { error: "Only http and https addresses can be saved" });
-  assert.deepEqual(saveClip(w, { url: "https://example.com/y", topic: "New", area: "nowhere" }), { error: "area must be one of: work, life, learn, travel, health, money, people" });
+  assert.throws(() => saveClip(w, { url: "ftp://example.com/x" }), refused("Only http and https addresses can be saved"));
+  assert.throws(() => saveClip(w, { url: "https://example.com/y", topic: "New", area: "nowhere" }), refused("area must be one of: work, life, learn, travel, health, money, people"));
   assert.equal(listClips(w).length, 2, "a refused save leaves nothing behind");
 
   // Filing, marking and unfiling.
@@ -79,7 +82,7 @@ test("a saved address is a clip: told what it is from the address, saved once, f
   // Names are unique among a node's children: Essays has no area, so it only clashes once it is in Cooking's.
   const essays = listTopics(w).find((topic) => topic.name === "Essays")!;
   invokeOp(w, [linksModule], { op: "link.topic", requestId: "t1b", input: { id: essays.id, area: "life" } });
-  assert.deepEqual(invokeOp(w, [linksModule], { op: "link.topic", requestId: "t2", input: { id: cooking.id, name: "essays" } }).result, { error: 'There is already a category named "essays" there.' });
+  assert.throws(() => invokeOp(w, [linksModule], { op: "link.topic", requestId: "t2", input: { id: cooking.id, name: "essays" } }), refused('There is already a category named "essays" there.'));
   invokeOp(w, [linksModule], { op: "link.topic", requestId: "t3", input: { id: cooking.id, remove: true } });
   assert.equal(listClips(w).find((clip) => clip.id === first.clip.id)!.topicId, undefined, "removing a topic unfiles what was in it");
   ok(removeLink(w, first.clip.id));
@@ -279,4 +282,17 @@ test("a cover is kept at the size it is drawn, and covers stored at full size ar
   const again = module.file!(w, `cover_${clip.id}`)!;
   await module.sync!.run(w, {}, signal);
   assert.deepEqual(module.file!(w, `cover_${clip.id}`), again);
+});
+
+test("a link op that says no throws its reason, keeps nothing, and is not recorded as done (refusals.md R2)", () => {
+  const w = world();
+  const refusedWith = (code: string) => (error: unknown) => error instanceof Refused && error.code === code;
+  const op = (name: string, requestId: string, input: unknown) => () => invokeOp(w, [linksModule], { op: name, requestId, input });
+  assert.throws(op("link.save", "r-1", { url: "ftp://example.com/x" }), refusedWith("invalid"));
+  assert.throws(op("link.update", "r-2", { id: "nope", patch: { title: "x" } }), refusedWith("missing"));
+  assert.throws(op("link.remove", "r-3", { id: "nope" }), refusedWith("missing"));
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM core_commands WHERE request_id LIKE 'r-%'").get()!.n, 0, "none recorded");
+  // The model still reads the same words as before.
+  const update = runTools(w, [linksModule]).find((tool) => tool.name === "link_update")!;
+  assert.equal(update.execute({ id: "nope", note: "x" }, new AbortController().signal), 'No saved link with id "nope".');
 });

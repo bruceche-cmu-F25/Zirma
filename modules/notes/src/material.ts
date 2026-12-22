@@ -9,7 +9,7 @@
  * The library's pass (index.ts `sync`) reads what is new or changed, newest first, for a while each time; a file put in
  * a page is noticed by the folder's watcher a moment later. */
 import type { Migration, World } from "@zirma/module-kit";
-import { bestLine, searchText, type TextTable } from "./domain.ts";
+import { bestLine, searchText, type TextTable } from "./search.ts";
 import type { Library } from "./library.ts";
 import { pageRef } from "./markdown/index.ts";
 import { parseCsv, profile, rowsText, rowsWanted, sampleRows } from "./csv.ts";
@@ -268,7 +268,7 @@ export interface MaterialHit { path: string; kind: NoteFile["kind"]; page: numbe
 /** The words read out of the files, page by page (note_file_text). */
 const FILE_TEXT: TextTable = { name: "note_file_text", columns: ["body"], weights: [0, 0, 0, 1], body: "body" };
 
-/** Words searched for in the files' text, as pages are searched (domain.ts `searchText`): the best first, at most
+/** Words searched for in the files' text, as pages are searched (search.ts `searchText`): the best first, at most
  * three pages of one file; within `files` when given. */
 export function searchMaterials(world: World, libraryId: string, query: string, options: { limit?: number; files?: ReadonlySet<string>; some?: boolean } = {}): MaterialHit[] {
   const limit = options.limit ?? 10;

@@ -10,7 +10,6 @@ import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { OldRules, Starters } from "./StartSettings.tsx";
 import { useTell } from "../../shell/Tell.tsx";
-import { refusal } from "../../failure.ts";
 import { useProblem } from "../../shell/Problem.tsx";
 import { desktop } from "../../desktop.ts";
 
@@ -27,19 +26,13 @@ export function NotesFolder({ state, local }: { state: StateResponse; local: boo
   const setCompile = async (input: { enabled?: boolean; time?: string; now?: boolean }) => {
     setSaid(null);
     const answer = await api.op("note.compile", input).catch((reason: unknown) => { setError(reason); return null; });
-    if (!answer) return;
-    const result = answer.result as { error?: string; code?: string } | null;
-    if (result?.error) setError(refusal(result));
-    else if (input.now) setSaid(t("notes.compile.started"));
+    if (answer && input.now) setSaid(t("notes.compile.started"));
   };
   const root = notes.library.root;
   const change = async (next: string) => {
     setError(null);
     const response = await api.op("note.library", { root: next }).catch((reason: unknown) => { setError(reason); return null; });
-    if (!response) return;
-    const answer = response.result as { error?: string; code?: string } | null;
-    if (answer?.error) setError(refusal(answer));
-    else setTyping(null);
+    if (response) setTyping(null);
   };
   const choose = async () => {
     const picked = await desktop?.pickFolder?.();

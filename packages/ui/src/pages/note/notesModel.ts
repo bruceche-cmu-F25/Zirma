@@ -116,13 +116,15 @@ export function historyLine(entry: HistoryEntry): string {
   }
 }
 
-const UNDO_WHY: Record<string, Words> = { changed: "notes.undo.changed", gone: "notes.undo.gone", exists: "notes.undo.exists", not_undoable: "notes.undo.changed" };
-/** Why a step could not be taken back (or done again): the page changed since, is gone, or another has its name. */
-export const undoWhy = (reason?: string): Words => UNDO_WHY[reason ?? "changed"] ?? "notes.undo.changed";
+const UNDO_WHY: Partial<Record<string, Words>> = { changed: "notes.undo.changed", missing: "notes.undo.gone", exists: "notes.undo.exists", state: "notes.undo.changed" };
+/** Why a step could not be taken back (or done again), by the refusal's reason: the page changed since (or the step
+ * is not one that can be), is gone, or another has its name. */
+export const undoWhy = (code?: string): Words => UNDO_WHY[code ?? "changed"] ?? "notes.undo.changed";
 
-const PUT_WHY: Record<string, Words> = { own_words: "notes.put.own", repeated: "notes.put.repeated", changed: "notes.put.changed", not_found: "notes.put.gone", empty: "notes.put.empty" };
-/** Why an answer did not go into the page (「放进这一页」, notes-agent.md §3.4). */
-export const putWhy = (reason?: string): Words => PUT_WHY[reason ?? "changed"] ?? "notes.put.changed";
+const PUT_WHY: Partial<Record<string, Words>> = { conflict: "notes.put.own", exists: "notes.put.repeated", changed: "notes.put.changed", missing: "notes.put.gone", invalid: "notes.put.empty" };
+/** Why an answer did not go into the page (「放进这一页」, notes-agent.md §3.4), by the refusal's reason: it would drop
+ * the user's own words, say a thing twice, the page changed or is gone, or there were no words. */
+export const putWhy = (code?: string): Words => PUT_WHY[code ?? "changed"] ?? "notes.put.changed";
 
 /** A proposal drawn as a suggestion: its id after this. */
 const PROPOSAL = "proposal:";

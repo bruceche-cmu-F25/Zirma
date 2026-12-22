@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { generateUnifiedPatch } from "@earendil-works/pi-coding-agent";
 import { insideOf as inside, realPath as real } from "@zirma/core";
-import { piPath } from "./paths.ts";
+import { piOpenPath, piWritePath } from "./paths.ts";
 
 export const CHANGERS: Readonly<Record<string, string>> = { edit: "Edit file", write: "Write file" };
 
@@ -49,7 +49,9 @@ function edited(content: string, edits: unknown): string | null {
 }
 
 export function change(name: string, input: Record<string, unknown>, places: { root: string | null; cwd: string }): Change {
-  const path = real(piPath(String(input.path ?? ""), places.root ?? places.cwd));
+  // A write makes the path as written; an edit changes a file that is there, maybe under another spelling of it.
+  const where = name === "write" ? piWritePath : piOpenPath;
+  const path = real(where(String(input.path ?? ""), places.root ?? places.cwd));
   const inProject = places.root !== null && inside(places.root, path);
   const shown = inProject ? relative(places.root!, path) : path;
   const created = !existsSync(path);

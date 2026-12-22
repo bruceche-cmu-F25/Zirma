@@ -2,8 +2,8 @@
  * `goal_goals` is an index of them that can be dropped and built again; `goal_steps` is the record of which steps
  * the user said are done, and when (a fact, kept by the step's block id so renaming a step loses nothing). */
 import { readdirSync } from "node:fs";
-import { conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
-import { type Library, LibraryError, type NotesPages, safeName } from "@zirma/module-notes";
+import { conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
+import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { BENCH_NAMES, benchText, newWidget, parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
 import { setTemplates, templateOfBench, templates, TEMPLATES_MIGRATIONS, withTemplate } from "./templates.ts";
@@ -98,19 +98,6 @@ function hueOf(id: string): GoalHue {
   let sum = 0;
   for (const char of id) sum = (sum * 31 + char.codePointAt(0)!) % 9973;
   return GOAL_HUES[sum % GOAL_HUES.length];
-}
-
-export class GoalError extends Error {
-  override name = "GoalError";
-  readonly code: "not_found" | "changed" | "bad_input";
-  constructor(code: GoalError["code"], message: string) { super(message); this.code = code; }
-}
-
-/** A page changed under what was to be written in it: a proposal doing it is stale, not failed (the core's
- * `acceptProposal` goes by the name), and a request is told it conflicts. */
-export class GoalConflictError extends GoalError {
-  override name = "GoalConflictError";
-  constructor(message: string) { super("changed", message); }
 }
 
 /** What a goal's page of a kind is called when Zirma makes it, in a language. */
@@ -295,7 +282,7 @@ export function placeGoals(world: World, ids: readonly string[]): { ok: true } {
 
 function rowOf(world: World, id: string): Record<string, unknown> {
   const row = world.db.prepare("SELECT * FROM goal_goals WHERE id = ?").get(id);
-  if (!row) throw new GoalError("not_found", "No such goal");
+  if (!row) throw new Refused("missing", "No such goal");
   return row;
 }
 
@@ -315,7 +302,7 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   const row = rowOf(world, id);
   const pages: GoalPages = { ...pagesOf(row), bench: findPage(library, row.folder as string, "bench")?.id ?? null };
   const goal = library.read(pages.goal);
-  if (!goal) throw new GoalError("not_found", "The goal's file is gone");
+  if (!goal) throw new Refused("missing", "The goal's file is gone");
   const file = readGoal(goal.text);
   const picture = pages.picture ? library.read(pages.picture) : null, route = pages.route ? library.read(pages.route) : null;
   const thread = threadOf(world, library, id);
@@ -372,9 +359,9 @@ export function createGoal(world: World, notes: NotesPages, lang: Lang, input: {
   const { library } = notes.library(world);
   const sentence = (input.sentence ?? "").trim().replace(/\s*\n\s*/g, " ");
   const named = safeName(input.name?.trim() ?? "");
-  if (!sentence && !named) throw new GoalError("bad_input", "A goal needs a name or its sentence");
+  if (!sentence && !named) throw new Refused("invalid", "A goal needs a name or its sentence");
   const template = input.template === undefined ? null : templates(world, lang).list.find((one) => one.id === input.template);
-  if (template === undefined) throw new GoalError("not_found", "No such template");
+  if (template === undefined) throw new Refused("missing", "No such template");
   const names = NAMES[lang];
   const folder = library.freeName(names.root, named || nameFrom(sentence));
   const id = `g${newId().replace(/[^A-Za-z0-9]/g, "")}`;
@@ -403,22 +390,24 @@ export interface GoalPatch { name?: string; sentence?: string; why?: string; dea
 
 /** The user changes their goal: its sentence, why they want it, its deadline, its pace, its folder's name, where the
  * folder stands on the shelf, its colour, or the sites Zirma may read on its desk. */
-export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: string, patch: GoalPatch, onMoved?: (from: string, to: string) => void): { ok: true } {
+export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: string, patch: GoalPatch): { ok: true } {
   const { library } = notes.library(world);
   const row = rowOf(world, id);
   let pages = pagesOf(row);
-  if (patch.deadline != null && !isDate(patch.deadline)) throw new GoalError("bad_input", "A deadline is a date");
+  if (patch.deadline != null && !isDate(patch.deadline)) throw new Refused("invalid", "A deadline is a date");
+  const fields = Object.keys(patch).filter((field) => field !== "name" && patch[field as keyof GoalPatch] !== undefined);
+  // Looked for before the folder is renamed: a no leaves nothing written (docs/design/refusals.md §3.4).
+  if (fields.length && !library.read(pages.goal)) throw new Refused("missing", "The goal's file is gone");
   if (patch.name !== undefined && safeName(patch.name) !== row.name) {
     const title = safeName(patch.name);
-    if (!title) throw new GoalError("bad_input", "A goal needs a name");
+    if (!title) throw new Refused("invalid", "A goal needs a name");
     const moved = notes.move(world, { id: pages.folder, title });
-    onMoved?.(pages.folder, moved.id);
     const under = (page: string | null) => (page ? moved.id + page.slice(pages.folder.length) : null);
     pages = { folder: moved.id, goal: under(pages.goal)!, picture: under(pages.picture), route: under(pages.route) };
   }
-  if (patch.sentence !== undefined || patch.why !== undefined || patch.deadline !== undefined || patch.pace !== undefined || patch.state !== undefined || patch.hue !== undefined || patch.reads !== undefined) {
+  if (fields.length) {
     const read = library.read(pages.goal);
-    if (!read) throw new GoalError("not_found", "The goal's file is gone");
+    if (!read) throw new Refused("missing", "The goal's file is gone");
     let text = read.text;
     if (patch.sentence !== undefined || patch.why !== undefined) text = writeGoal(text, { sentence: patch.sentence, why: patch.why }, NAMES[lang].why);
     if (patch.deadline !== undefined) text = setProperty(text, "deadline", patch.deadline);
@@ -429,7 +418,7 @@ export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: stri
     if (patch.reads !== undefined) { const sites = readsOf(patch.reads.join(",")); text = setProperty(text, "reads", sites.length ? sites.join(", ") : null); }
     if (text !== read.text) {
       const saved = notes.save(world, { id: pages.goal, base: read.fp, text });
-      if (!saved.ok) throw new GoalError("changed", "The goal's file changed elsewhere; try again");
+      if (!saved.ok) throw new Refused("changed", "The goal's file changed elsewhere; try again");
     }
   }
   world.tx(() => recordDomainEvent(world, { kind: "goal.updated", subject: `goal:${id}`, payload: { id, fields: Object.keys(patch) } }));
@@ -457,17 +446,17 @@ export function setStep(world: World, notes: NotesPages, id: string, key: string
   const row = rowOf(world, id);
   const routePage = row.route_page as string | null;
   const read = routePage ? library.read(routePage) : null;
-  if (!routePage || !read) throw new GoalError("not_found", "The goal has no route yet");
+  if (!routePage || !read) throw new Refused("missing", "The goal has no route yet");
   let step = key;
   if (key.startsWith("#")) {
     const made = freeStepId(read.text);
     const text = withStepId(read.text, Number(key.slice(1)), made);
-    if (text === null) throw new GoalError("not_found", "No such step");
+    if (text === null) throw new Refused("missing", "No such step");
     const saved = notes.save(world, { id: routePage, base: read.fp, text });
-    if (!saved.ok) throw new GoalError("changed", "The route changed elsewhere; try again");
+    if (!saved.ok) throw new Refused("changed", "The route changed elsewhere; try again");
     step = made;
   } else if (!readOutline(read.text).parts.some((part) => part.items.some((item) => item.id === key))) {
-    throw new GoalError("not_found", "No such step");
+    throw new Refused("missing", "No such step");
   }
   world.tx((db) => {
     if (done) db.prepare("INSERT OR IGNORE INTO goal_steps (goal, step, done_at) VALUES (?, ?, ?)").run(id, step, new Date().toISOString());
@@ -515,10 +504,10 @@ export function saveTemplate(world: World, notes: NotesPages, lang: Lang, id: st
   const { library } = notes.library(world);
   const row = rowOf(world, id);
   const cover = findPage(library, row.folder as string, "bench");
-  if (!cover) throw new GoalError("not_found", "The goal has no workbench yet");
+  if (!cover) throw new Refused("missing", "The goal has no workbench yet");
   const pages = [row.picture_page, row.route_page].flatMap((page) => (typeof page === "string" ? [page.slice(page.lastIndexOf("/") + 1)] : []));
   const made = templateOfBench(name, cover.text, pages);
-  if (!made) throw new GoalError("bad_input", "A template needs a name and a bench with something on it");
+  if (!made) throw new Refused("invalid", "A template needs a name and a bench with something on it");
   return setTemplates(world, withTemplate(templates(world, lang).list, made), lang);
 }
 
@@ -531,11 +520,9 @@ export function removeGoal(world: World, notes: NotesPages, id: string): { entry
   return { entry };
 }
 
-/** Puts a removed goal's folder back. */
-export function restoreGoal(world: World, notes: NotesPages, entry: string): { ok: boolean } {
+/** Puts a removed goal's folder back. Refused when it can no longer be (`NotesPages.restore`). */
+export function restoreGoal(world: World, notes: NotesPages, entry: string): { ok: true } {
   const answer = notes.restore(world, entry);
   indexGoals(world, notes);
   return answer;
 }
-
-export { LibraryError };

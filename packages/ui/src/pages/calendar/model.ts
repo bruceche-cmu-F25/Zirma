@@ -1,9 +1,10 @@
 /** The calendar page's words: days and hours as text, an event as the page draws it, the event being typed, and how
  * events sit side by side. No React here. */
-import type { Proposal } from "@zirma/protocol";
+import type { Proposal, Run } from "@zirma/protocol";
 import type { CalendarEvent, CalendarSource, CalendarWhen } from "@zirma/module-calendar/types";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { same, whenFields, withPending, type Shown } from "../../shell/calendarShown.ts";
+import { landedTodo } from "../../shell/said.ts";
 import { addDays, daysBetween, localDate, localTime, pad2, parseDay } from "../../time.ts";
 
 export { addDays, parseDay as parse };
@@ -37,6 +38,20 @@ export function proposedEvents(proposals: readonly Proposal[], sources: Calendar
     }];
   }));
 }
+
+/** The lines typed under this page that Zirma is still reading, at the top of today until each goes to its hour
+ * (docs/design/one-line.md 2.8). Only the ones typed here: a todo typed on another page is no business of this one. */
+export function readingLines(runs: readonly Run[], todos: readonly { id: string; title: string }[], reading: ReadonlySet<string>, today: string): Shown[] {
+  return runs.flatMap((run): Shown[] => {
+    const id = run.context?.view === "calendar.week" ? landedTodo(run) : null;
+    const todo = id && reading.has(id) ? todos.find((one) => one.id === id) : undefined;
+    return todo ? [{ id: `reading:${todo.id}`, account: "", calendarId: "", calendar: "", title: todo.title, attendees: 0, k: "zirma", editable: false, invited: false,
+      allDay: true, startDate: today, endDate: today, reading: true }] : [];
+  });
+}
+
+/** What Zirma's notices look for on the page: a proposal drawn in view is not also said (workspace/useNotices.ts). */
+export const noticeItem = (event: Shown) => (event.proposed ? `p:${event.proposed.id}` : undefined);
 
 /** An event being typed: a new one, or one of the user's being changed. Times are the fields' own text. */
 export interface Draft {
@@ -142,31 +157,28 @@ export function shownEvents(events: Shown[], { draft, targets, hidden, first, la
   return { shown, draftK };
 }
 
-/** The hours drawn, and which events sit in them. */
+/** Which events sit among the hours of the day, and the hour the page opens on. */
 export interface Timeline {
   /** Events with a place among the hours, and those in the row above them. */
   timed: Shown[];
   banner: Shown[];
-  /** The first hour drawn and the one after the last. */
-  from: number;
-  to: number;
-  hours: number[];
+  /** The hour at the top when these days are opened; the rest of the day is a scroll away, above and below. */
+  opens: number;
   /** Minutes into the day an event is drawn from and to (cut at the page's first and last day). */
   startMinute(event: Shown): number;
   endMinute(event: Shown): number;
 }
 
-/** Eight to eight at least, and wider when an event (or, on the single day, the hour it is now) needs it. */
-export function timelineOf(shown: Shown[], { single, first, last, now }: { single: boolean; first: string; last: string; now: number }): Timeline {
+/** The whole day, opened on eight in the morning, or on the first event when one is earlier. */
+export function timelineOf(shown: Shown[], { single, first, last }: { single: boolean; first: string; last: string }): Timeline {
   // On a single day, timed events that cross midnight occupy just the hours they cover today.
   const onTimeline = single ? (event: Shown) => !event.allDay && !!event.start && !!event.end : inGrid;
   const timed = shown.filter(onTimeline);
   const startMinute = (event: Shown) => event.startDate < first ? 0 : minutesOf(event.start!);
   const endMinute = (event: Shown) => event.endDate > last ? 1440 : minutesOf(event.end!) || 1440;
-  const hour = new Date(now).getHours();
-  const from = Math.min(8, single ? hour : 8, ...timed.map((event) => Math.floor(startMinute(event) / 60)));
-  const to = Math.max(20, single ? hour + 1 : 20, ...timed.map((event) => Math.ceil(endMinute(event) / 60)));
-  return { timed, banner: shown.filter((event) => !onTimeline(event)), from, to, hours: Array.from({ length: to - from }, (_, index) => from + index), startMinute, endMinute };
+  // One that began the day before is not an early start: it does not open the page on midnight.
+  const opens = Math.min(8, ...timed.filter((event) => event.startDate >= first).map((event) => Math.floor(startMinute(event) / 60)));
+  return { timed, banner: shown.filter((event) => !onTimeline(event)), opens, startMinute, endMinute };
 }
 
 /** A quarter of an hour: what a drag on the grid moves by. */

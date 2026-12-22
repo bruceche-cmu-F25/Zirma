@@ -1,15 +1,17 @@
-/** What the todo page shows of the lines typed under it (useSaid.ts, docs/design/one-line.md 2.2): which todos Zirma
- * is reading, the event that waits for a tap on a todo's row, and what the line at the window's foot says once a line
- * has been read. Nothing drawn and nothing asked of the home node here. */
+/** What a page shows of the lines typed under it (useSaid.ts, docs/design/one-line.md 2.2, 2.8): which todos Zirma is
+ * reading, the event that waits for a tap, and what the line at the window's foot says once a line has been read.
+ * The todo page, Today and the calendar share it. Nothing drawn and nothing asked of the home node here. */
 import type { Proposal, Run } from "@zirma/protocol";
 import type { CalendarEvent, CalendarPending, CalendarSource } from "@zirma/module-calendar/types";
-import { t } from "../../i18n/index.ts";
-import { standing } from "../../shell/ask.ts";
-import { withPending } from "../../shell/calendarShown.ts";
-import { startSaid } from "../../shell/read.ts";
-import { localDate, localTime } from "../../time.ts";
+import type { TodoSnapshot } from "@zirma/module-todo/types";
+import { t } from "../i18n/index.ts";
+import { standing } from "./ask.ts";
+import { withPending } from "./calendarShown.ts";
+import { startSaid } from "./read.ts";
+import { localDate, localTime } from "../time.ts";
 import { dayWord, md, weekdayName } from "./days.ts";
-import type { Item } from "./model.ts";
+
+type Item = TodoSnapshot["todos"][number];
 
 /** An event Zirma proposes for a line typed here (one-line.md 2.4): when it is, what already in the calendar it runs
  * into, and how its start stands against the words (said outright, guessed, or the rules cannot tell). `known`: the
@@ -19,13 +21,15 @@ import type { Item } from "./model.ts";
  * once accepted, to take it back. On the row of its todo it waits for one tap; one that is `plain` needs none. */
 export interface Slip { proposal: Proposal; when: EventWhen; clash: string[]; start: "said" | "guessed" | "unsure"; known: boolean; alone: boolean; made?: { account: string; id: string } }
 type EventWhen = { start: string; end: string } | { date: string; endDate?: string };
-/** What the todo page knows of the calendar (its snapshot, or nothing where none is connected). */
+/** What a page knows of the calendar (its snapshot, or nothing where none is connected). */
 export interface CalendarSeen { events: readonly CalendarEvent[]; pending?: readonly CalendarPending[]; sources?: readonly CalendarSource[]; from?: string; to?: string }
 const NO_CALENDAR: CalendarSeen = { events: [] };
-/** What the rows show of the lines being read: the todos Zirma is reading now, the slips by todo, and the todos
- * whose event is in the calendar (or on its way there). */
-export interface Said { reading: ReadonlySet<string>; slips: ReadonlyMap<string, Slip>; inCalendar: ReadonlySet<string> }
-export const NOTHING_SAID: Said = { reading: new Set(), slips: new Map(), inCalendar: new Set() };
+/** What the rows show of the lines being read: the todos Zirma is reading now, the slips by todo, the todos whose
+ * event is in the calendar (or on its way there), and the proposals this window is writing in by itself, which no
+ * page asks about (by id). */
+export interface Said { reading: ReadonlySet<string>; slips: ReadonlyMap<string, Slip>; inCalendar: ReadonlySet<string>; writing: ReadonlySet<string> }
+const NONE: ReadonlySet<string> = new Set();
+export const NOTHING_SAID: Said = { reading: NONE, slips: new Map(), inCalendar: NONE, writing: NONE };
 
 /** The todo a run's message was put down as, when it was. */
 export function landedTodo(run: Pick<Run, "context">): string | null {
@@ -65,6 +69,18 @@ export function slipWhen(when: EventWhen, today: string): string {
   if (!("start" in when)) return `${dayWord(when.date, today)} · ${t("todo.allDay")}`;
   return `${dayWord(localDate(when.start), today)} ${localTime(when.start)}–${localTime(when.end)}`;
 }
+
+/** Why a slip waits for a tap, a reason each: its hour is a guess, or something is in the calendar then. */
+export function slipReasons(slip: Slip): string[] {
+  return [
+    ...(slip.start === "guessed" && "start" in slip.when ? [t("todo.slip.guessed", { time: localTime(slip.when.start) })] : []),
+    ...(slip.clash.length ? [t("todo.slip.clash", { names: slip.clash.map((name) => t("todo.slip.name", { name })).join(t("todo.slip.and")) })] : []),
+  ];
+}
+
+/** The slip of a proposal, where the proposal is one a line typed under a page led to. */
+export const slipFor = (said: Said, proposalId: string | undefined): Slip | undefined =>
+  proposalId ? [...said.slips.values()].find((slip) => slip.proposal.id === proposalId) : undefined;
 
 /** Said plainly (one-line.md 2.4): the words name the event's day and hour outright, the calendar is known for that
  * day and has nothing then, and the proposal is that one event and nothing else. It goes into the calendar without
@@ -113,7 +129,7 @@ export function saidOf(runs: readonly Run[], proposals: readonly Proposal[], tod
     });
   }
   const inCalendar = withEvent(todos, calendar);
-  return reading.size || slips.size || inCalendar.size ? { reading, slips, inCalendar } : NOTHING_SAID;
+  return reading.size || slips.size || inCalendar.size ? { reading, slips, inCalendar, writing: NONE } : NOTHING_SAID;
 }
 
 /** Where a todo is now, in a few words: "today", "Sat 9:00", "later". */
@@ -125,9 +141,10 @@ function whereWord(todo: Item, today: string): string {
   return todo.at ? `${said} ${todo.at}` : said;
 }
 const short = (title: string) => ([...title].length > 24 ? `${[...title].slice(0, 23).join("")}…` : title);
-/** What the line at the foot says once Zirma has read: where the one todo went, or how many were put down. */
-/** `written`: one of them went into the calendar too. */
-export function toldText(added: readonly Item[], today: string, written = false): string {
+/** What the line at the foot says once Zirma has read: where the one todo went, or how many were put down. `written`:
+ * one of them went into the calendar too. `away`: they are todos and nothing else, said on a page that does not show
+ * todos (the calendar), so it says that is where they are (one-line.md 2.8). */
+export function toldText(added: readonly Item[], today: string, { written = false, away = false } = {}): string {
   const put = added.length === 1 ? t("said.put", { title: short(added[0].title), where: whereWord(added[0], today) }) : t("said.put.n", { n: added.length });
-  return written ? t("said.written", { put }) : put;
+  return written ? t("said.written", { put }) : away ? t("said.inTodos", { put }) : put;
 }

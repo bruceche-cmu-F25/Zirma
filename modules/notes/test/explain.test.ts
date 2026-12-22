@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, missingOwn, readMaterialNow, tidyStates, unsourcedLines } from "../src/index.ts";
 import { askTidy, TIDY_PROFILE, tidyStarted } from "../src/tidy.ts";
@@ -53,7 +53,7 @@ function setup() {
     String(withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } }, () => tools.find((one) => one.name === name)!.execute(params, new AbortController().signal)));
   const newRun = () => {
     const run = submitRun(world, { requestId: `run-${++n}`, goal: "explain", profile: TIDY_PROFILE }).run.id;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), run);
+    assert.equal(claimNextRun(world, "test")?.id, run, "the executor takes up this run");
     return run;
   };
   return { root, world, library, libraryId: id, as, newRun };

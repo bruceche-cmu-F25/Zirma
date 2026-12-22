@@ -5,9 +5,11 @@
  * The rules are here, in code, not in what the model is told: Zirma writes only in its own folder, a line without a
  * source in the user's pages is dropped, a line the user removed is not written again, a subject the user deleted or
  * took is not kept again, and a page changed outside Zirma is left alone until the user says what to do. */
-import { ASSISTANT_ACTOR, type AssistantActor, newId, plainSaid, proposeChange, recordDomainEvent, userLocale, userSaid, withdrawProposals, type SaidHere, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, type AssistantActor, newId, plainSaid, proposeChange, recordDomainEvent, Refused, userLocale, userSaid, withdrawProposals, type SaidHere, type World } from "@zirma/module-kit";
 import { setProperty } from "./markdown/index.ts";
-import { applyEdit, indexLibrary, indexOne, movePage, pageIn, recordEdit, recordStep, trashPage, type NamedPage } from "./domain.ts";
+import { applyEdit, movePage, trashPage } from "./domain.ts";
+import { indexLibrary, indexOne, pageIn, type NamedPage } from "./page-index.ts";
+import { recordEdit, recordStep } from "./history.ts";
 import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSource, type Locale } from "./kept-format.ts";
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,
@@ -238,22 +240,29 @@ export function pruneSources(world: World, library: Library, locale: Locale): st
 
 /* ── What the user does with Zirma's pages ── */
 
-export type LayerAnswer = { ok: true; id?: string; entry?: string | null } | { ok: false; reason: "changed" | "edited" | "gone" | "not_zirma" };
+export type LayerAnswer = { ok: true; id?: string; entry?: string | null };
+
+/** Why the user's act on a page of Zirma's cannot be done (refusals.md §3.1): the page is not Zirma's, is gone, was
+ * changed outside Zirma, or the line is no longer as shown. */
+const notZirmas = () => new Refused("invalid", "Not one of Zirma's pages");
+const pageGone = () => new Refused("missing", "The page is gone");
+const editedOutside = () => new Refused("changed", "The page was changed outside Zirma");
+const lineChanged = () => new Refused("changed", "That line has changed since");
 
 /** "Not this; remove this line": the line goes, and Zirma does not write it again from the same place. */
 export function rejectLine(world: World, library: Library, id: string, index: number, words: string): LayerAnswer {
-  if (!zirmaPage(id)) return { ok: false, reason: "not_zirma" };
+  if (!zirmaPage(id)) throw notZirmas();
   const read = library.read(id);
-  if (!read) return { ok: false, reason: "gone" };
-  if (keptRow(world, id)?.fp !== read.fp) return { ok: false, reason: "edited" };
+  if (!read) throw pageGone();
+  if (keptRow(world, id)?.fp !== read.fp) throw editedOutside();
   const line = readKept(read.text).lines[index];
-  if (!line || line.text !== words) return { ok: false, reason: "changed" };
+  if (!line || line.text !== words) throw lineChanged();
   const lines = read.text.split("\n");
   lines.splice(line.at, 1);
   const text = lines.join("\n");
   return world.tx(() => {
     const saved = pageWrites(world, library).save(id, read.fp, text);
-    if ("left" in saved) return { ok: false, reason: "changed" };
+    if ("left" in saved) throw lineChanged();
     noteKept(world, id, text, saved.written);
     indexOne(world, library, id);
     const sources = line.sources.filter((source) => source.target).map((source) => source.target!.toLowerCase());
@@ -265,9 +274,9 @@ export function rejectLine(world: World, library: Library, id: string, index: nu
 /** "Make it mine": the page moves to the top of the user's pages, without Zirma's properties; its sources stay at the
  * end of each line. Zirma does not keep that subject again. */
 export function adoptPage(world: World, library: Library, id: string): LayerAnswer {
-  if (!zirmaPage(id)) return { ok: false, reason: "not_zirma" };
+  if (!zirmaPage(id)) throw notZirmas();
   const read = library.read(id);
-  if (!read) return { ok: false, reason: "gone" };
+  if (!read) throw pageGone();
   let text = read.text;
   for (const key of ["zirma", "updated", "from"]) text = setProperty(text, key, null);
   text = text.replace(/^---\r?\n---\r?\n\r?\n?/, "");
@@ -287,22 +296,12 @@ export function adoptPage(world: World, library: Library, id: string): LayerAnsw
   return { ok: true, id: to, entry };
 }
 
-/** Rolls back a transaction in which a write was refused: nothing else went wrong. */
-class ReturnRefused extends Error {}
-
 /** A page of Zirma's changed outside Zirma, given back: the changed file is kept aside (`.trash/.versions/`) and the
  * page is again what Zirma last wrote. */
 export function returnPage(world: World, library: Library, id: string): LayerAnswer {
-  try { return returnNow(world, library, id); } catch (error) {
-    if (error instanceof ReturnRefused) return { ok: false, reason: "changed" };
-    throw error;
-  }
-}
-
-function returnNow(world: World, library: Library, id: string): LayerAnswer {
-  if (!zirmaPage(id)) return { ok: false, reason: "not_zirma" };
+  if (!zirmaPage(id)) throw notZirmas();
   const read = library.read(id);
-  if (!read) return { ok: false, reason: "gone" };
+  if (!read) throw pageGone();
   const kept = keptRow(world, id);
   if (kept?.fp === read.fp) return { ok: true, id };
   return world.tx(() => {
@@ -314,7 +313,7 @@ function returnNow(world: World, library: Library, id: string): LayerAnswer {
     }
     const saved = writes.save(id, null, kept.text);
     // Something took the page's place in the very instant: the transaction goes back, the file it set aside with it.
-    if ("left" in saved) throw new ReturnRefused();
+    if ("left" in saved) throw editedOutside();
     noteKept(world, id, kept.text, saved.written);
     indexOne(world, library, id);
     return { ok: true, id, entry: recordEdit(world, id, read.text, kept.text, "user", "returned", { aside }) };
@@ -661,12 +660,14 @@ export function openSuggestions(world: World, library: Library, page?: string): 
   return rows.map(toSuggestion).filter((one) => one.kind === "remember" || (text(one.page) !== null && (one.kind !== "edit" || text(one.page)!.includes(one.find!))));
 }
 
-export type DecideAnswer = { ok: true; id: string; entry: string | null } | { ok: false; reason: "gone" | "stale" | "edited" | "changed"; message?: string };
+/** `stale`: the suggestion no longer fits the page (its words are gone, or the move cannot be made), so it was put
+ * away instead of done: that is what the yes did. */
+export type DecideAnswer = { ok: true; id: string; entry: string | null; stale?: true };
 
 /** The user's yes or no to a suggestion. A yes does exactly what was shown, and the page's history says so. */
 export function decideSuggestion(world: World, library: Library, libraryId: string, id: string, accept: boolean, locale: Locale): DecideAnswer {
   const row = world.db.prepare("SELECT * FROM note_suggestions WHERE id = ? AND state = 'open'").get(id);
-  if (!row) return { ok: false, reason: "gone" };
+  if (!row) throw new Refused("missing", "That suggestion is no longer open");
   const suggestion = toSuggestion(row);
   const close = (state: "accepted" | "declined" | "stale") => world.tx(() => {
     world.db.prepare("UPDATE note_suggestions SET state = ?, decided_at = ? WHERE id = ?").run(state, new Date().toISOString(), id);
@@ -680,12 +681,12 @@ export function decideSuggestion(world: World, library: Library, libraryId: stri
       try {
         applied = applyEdit(world, library, libraryId, { id: suggestion.page, find: suggestion.find!, replace: suggestion.replace! }, { summary: "suggestion.accepted", extra: { suggestion: id } });
       } catch (error) {
-        if (error instanceof LibraryError) { close("stale"); return { ok: false, reason: "stale" }; }
+        if (error instanceof LibraryError) { close("stale"); return { ok: true, id: suggestion.page, entry: null, stale: true }; }
         throw error;
       }
       if (!applied.ok) {
-        if (applied.reason === "stale") { close("stale"); return { ok: false, reason: "stale" }; }
-        return { ok: false, reason: "changed" };
+        if (applied.reason === "stale") { close("stale"); return { ok: true, id: suggestion.page, entry: null, stale: true }; }
+        throw new Refused("changed", "The page changed since; read it again");
       }
       close("accepted");
       return { ok: true, id: suggestion.page, entry: applied.entry ?? null };
@@ -693,7 +694,7 @@ export function decideSuggestion(world: World, library: Library, libraryId: stri
     case "move": {
       let moved: { id: string };
       try { moved = movePage(world, library, { id: suggestion.page, parent: suggestion.under || null }); } catch (error) {
-        if (error instanceof LibraryError) { close("stale"); return { ok: false, reason: "stale", message: error.message }; }
+        if (error instanceof LibraryError) { close("stale"); return { ok: true, id: suggestion.page, entry: null, stale: true }; }
         throw error;
       }
       const entry = world.db.prepare("SELECT id FROM note_history WHERE page = ? AND kind = 'rename' ORDER BY at DESC, rowid DESC LIMIT 1").get(moved.id)?.id as string | undefined;
@@ -703,14 +704,14 @@ export function decideSuggestion(world: World, library: Library, libraryId: stri
     case "remember": {
       const about = aboutOf(library, locale);
       const read = library.read(about);
-      if (read && keptRow(world, about)?.fp !== read.fp) return { ok: false, reason: "edited" };
+      if (read && keptRow(world, about)?.fp !== read.fp) throw editedOutside();
       const page = read ? readKept(read.text) : null;
       const sections = (page?.sections ?? []).map((section) => ({ heading: section.heading, lines: section.lines.map((line) => ({ text: line.text, sources: line.sources })) }));
       if (!sections.length) sections.push({ heading: null, lines: [] });
       sections[sections.length - 1].lines.push({ text: suggestion.replace!, sources: suggestion.sources.map((source) => ({ target: null, label: source.label })) });
       const text = composeKept({ icon: page?.props.icon || "person", sections }, locale);
       const answer = writeKept(world, library, about, read, text, { actor: "user", why: "suggestion.accepted", extra: { suggestion: id } }, { lines: 0, unsourced: 0, removed: 0 });
-      if (!answer.ok) return { ok: false, reason: "edited" };
+      if (!answer.ok) throw editedOutside();
       close("accepted");
       return { ok: true, id: about, entry: answer.entry };
     }

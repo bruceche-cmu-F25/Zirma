@@ -42,8 +42,10 @@ export class ApiError extends Error {
   readonly count?: number;
   /** `git_dirty`: what Git ignores in the worktree, by name, which goes with the folder too. */
   readonly ignored?: readonly string[];
-  constructor(status: number, message: string, code?: string, count?: number, ignored?: readonly string[]) {
-    super(message); this.status = status; this.code = code; this.count = count; this.ignored = ignored;
+  /** What a module's refusal carries for the page to say more (protocol `ErrorResponse.detail`). */
+  readonly detail?: Readonly<Record<string, unknown>>;
+  constructor(status: number, message: string, code?: string, more: { count?: number; ignored?: readonly string[]; detail?: Readonly<Record<string, unknown>> } = {}) {
+    super(message); this.status = status; this.code = code; this.count = more.count; this.ignored = more.ignored; this.detail = more.detail;
   }
 }
 
@@ -54,10 +56,13 @@ export const isUnpaired = (error: unknown) => error instanceof ApiError && error
 async function answer<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const { error, code, count, ignored } = body as { error?: string; code?: string; count?: number; ignored?: unknown };
+    const { error, code, count, ignored, detail } = body as { error?: string; code?: string; count?: number; ignored?: unknown; detail?: unknown };
     if (response.status === 423 && code === "web_locked") window.dispatchEvent(new Event("zirma:web-locked"));
     const names = Array.isArray(ignored) ? ignored.filter((name): name is string => typeof name === "string") : undefined;
-    throw new ApiError(response.status, error ?? t("api.failed", { status: response.status }), code, typeof count === "number" ? count : undefined, names);
+    throw new ApiError(response.status, error ?? t("api.failed", { status: response.status }), code, {
+      ...(typeof count === "number" ? { count } : {}), ...(names ? { ignored: names } : {}),
+      ...(detail && typeof detail === "object" && !Array.isArray(detail) ? { detail: detail as Record<string, unknown> } : {}),
+    });
   }
   return body as T;
 }
@@ -135,11 +140,9 @@ export function createClient(transport: Transport = browser) {
   }
 
   /** One request to an address a module answers itself (module-kit `ModuleRoute`): sent once, like `request`, as JSON or
-   * as a file's bytes. `answers`: the statuses whose body is the address's answer rather than a refusal (a save that
-   * found the page changed answers 409 with the page as it is now). Fails with an ApiError otherwise. */
-  async function moduleRoute<T>(path: string, body: unknown, answers: readonly number[] = []): Promise<{ status: number; body: T }> {
+   * as a file's bytes. A refusal fails with an ApiError, like any other request's (refusals.md 3.3). */
+  async function moduleRoute<T>(path: string, body: unknown): Promise<{ status: number; body: T }> {
     const response = await reach(path, body instanceof Blob ? { method: "POST", body } : json(body));
-    if (answers.includes(response.status)) return { status: response.status, body: await response.json() as T };
     return { status: response.status, body: await answer<T>(response) };
   }
 

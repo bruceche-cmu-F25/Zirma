@@ -11,7 +11,8 @@
  *   write goes through `putIntoPage` (put.ts), added at the page's end, the user's words untouched.
  */
 import { ASSISTANT_ACTOR, conversationWords, isRunUnfinished, newId, recordDomainEvent, runScope, runState, SCOPE_PAGES, type Migration, type World } from "@zirma/module-kit";
-import { createPage, currentPage, getPage, pageIn } from "./domain.ts";
+import { createPage } from "./domain.ts";
+import { currentPage, getPage, pageIn } from "./page-index.ts";
 import { ZIRMA_DIR, type Library } from "./library.ts";
 import { findMaterial, validMaterialCitation } from "./material.ts";
 import { putIntoPage } from "./put.ts";

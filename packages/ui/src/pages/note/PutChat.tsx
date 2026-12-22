@@ -5,8 +5,9 @@ import type { NotesSnapshot, NotePage } from "@zirma/module-notes/types";
 import { chatLine } from "@zirma/protocol";
 import { useMemo } from "react";
 import { t } from "../../i18n/index.ts";
-import { useOpAnswer } from "../../shell/useOpAnswer.ts";
+import { useClient } from "../../client.tsx";
 import { useTell } from "../../shell/Tell.tsx";
+import { refusedCode } from "../../failure.ts";
 import { putWhy, undoWhy } from "./notesModel.ts";
 import { hasWords } from "./pickLinks.ts";
 import { PickCard } from "./PickCard.tsx";
@@ -16,7 +17,7 @@ export function putTargets(snapshot: NotesSnapshot | undefined): NotePage[] {
   return (snapshot?.pages ?? []).filter((page) => page.file && !page.zirma).toSorted((a, b) => b.mtime - a.mtime);
 }
 
-type Answer = { ok: boolean; reason?: string; entry?: string | null };
+type Answer = { entry?: string | null };
 
 export function PutChat({ chat, pages, go, onClose }: {
   chat: { id: string; title: string };
@@ -25,19 +26,20 @@ export function PutChat({ chat, pages, go, onClose }: {
   go(page: string, item?: string): void;
   onClose(): void;
 }) {
-  const op = useOpAnswer<"note.append" | "note.undo", Answer>();
+  const api = useClient();
   const tell = useTell();
   const shown = useMemo(() => pages.map((page) => ({ ...page, where: page.parent ?? "" })), [pages]);
   const put = async (page: NotePage) => {
     onClose();
     try {
-      const answer = await op("note.append", { id: page.id, text: chatLine(chat.id, chat.title) });
-      if (!answer.ok) { tell.say({ text: t(putWhy(answer.reason)) }); return; }
+      const answer = await api.op("note.append", { id: page.id, text: chatLine(chat.id, chat.title) })
+        .then(({ result }) => result as Answer, (error: unknown) => ({ refused: refusedCode(error) }));
+      if ("refused" in answer) { tell.say({ text: t(putWhy(answer.refused)) }); return; }
       const entry = answer.entry;
       tell.say({
         text: t("chat.putIn.done", { page: page.title }),
         look: () => go("note.list", page.id),
-        ...(entry ? { undo: () => void op("note.undo", { entry }).then((back) => { if (!back.ok) tell.say({ text: t(undoWhy(back.reason)) }); }, (error: unknown) => tell.failed(error)) } : {}),
+        ...(entry ? { undo: () => void api.op("note.undo", { entry }).then(() => null, refusedCode).then((why) => { if (why !== null) tell.say({ text: t(undoWhy(why)) }); }, (error: unknown) => tell.failed(error)) } : {}),
       });
     } catch (error) {
       tell.failed(error, { retry: () => void put(page) });

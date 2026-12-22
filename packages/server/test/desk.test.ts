@@ -37,7 +37,7 @@ test("a page on this machine is the user's own app; anything else is a website",
   for (const url of ["https://example.com", "http://localhost.evil.com", "http://192.168.1.4:3000", "file:///etc/passwd", "nonsense"]) assert.equal(isLocalPage(url), false, url);
 });
 
-test("Zirma reads the browser pane through the Mac app: its own app freely, a website only on the user's yes", async () => {
+test("Zirma reads the browser pane through the Mac app: its own app freely, a website only on the user's yes, once for each site in a conversation", async () => {
   const replies: string[] = [];
   const engine: EnginePort = {
     async submit(request) {
@@ -87,5 +87,26 @@ test("Zirma reads the browser pane through the Mac app: its own app freely, a we
     await home.idle();
     assert.match(replies[2], /did not allow/);
     assert.ok(!replies[2].includes("private letters"));
+
+    // A yes holds for that site in this conversation; another site, or another conversation, asks for itself.
+    const answered = async (requestId: string, answer: string, conversationId = session.id) => {
+      const { run } = submitRun(home.world, { requestId, goal: "look at the page", profile: "developer", conversationId });
+      home.kick();
+      await tick(200);
+      const { request } = getRun(home.world, run.id).run;
+      if (request) answerRequest(home.world, run.id, { requestId: request.id, answer });
+      await home.idle();
+      return !!request;
+    };
+    assert.equal(await answered("b4", "allow"), true, "a no is not kept");
+    assert.match(replies[3], /private letters/);
+    page = { ...page, url: "https://mail.example.com/sent" };
+    assert.equal(await answered("b5", "deny"), false, "the same site is not asked about again");
+    assert.match(replies[4], /private letters/);
+    page = { ...page, url: "https://bank.example.com/" };
+    assert.equal(await answered("b6", "deny"), true, "another site");
+    page = { ...page, url: "https://mail.example.com/inbox" };
+    const elsewhere = startSession(home.world, { projectId: project.id, title: "Another session" });
+    assert.equal(await answered("b7", "deny", elsewhere.id), true, "another conversation");
   } finally { running = false; server.close(); server.closeAllConnections(); home.close(); await app.catch(() => {}); }
 });

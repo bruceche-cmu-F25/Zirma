@@ -1,5 +1,5 @@
-import { defineOp, enqueueOutbound, listOutbound, localeOf, recordDomainEvent, Type, userLocale, type Delivered, type ModuleServices, type Outbound, type World } from "@zirma/module-kit";
-import { changeGmailLabel, MailLabelError } from "./labels.ts";
+import { defineOp, enqueueOutbound, listOutbound, localeOf, recordDomainEvent, Refused, Type, userLocale, type Delivered, type ModuleServices, type Outbound, type World } from "@zirma/module-kit";
+import { changeGmailLabel } from "./labels.ts";
 
 interface ArchiveInput { account: string; id: string }
 
@@ -28,8 +28,8 @@ export const archiveOp = defineOp({
     return world.tx((db) => {
       const row = db.prepare(`SELECT m.in_inbox, m.subject, s.can_read, s.can_modify FROM mail_messages AS m
         LEFT JOIN mail_sources AS s ON s.account = m.account WHERE m.account = ? AND m.id = ?`).get(account, id);
-      if (!row) throw new MailLabelError("missing", "This message is no longer in Zirma Mail");
-      if (!row.can_read || !row.can_modify) throw new MailLabelError("permission", "Enable Gmail star and archive sync for this account in Settings");
+      if (!row) throw new Refused("missing", "This message is no longer in Zirma Mail");
+      if (!row.can_read || !row.can_modify) throw new Refused("no_permission", "Enable Gmail star and archive sync for this account in Settings");
       const pending = pendingArchives(world).find((outbound) => { const given = outbound.payload as ArchiveInput; return given.account === account && given.id === id; });
       if (pending) return { queued: pending.id };
       if (!row.in_inbox) return { queued: null };

@@ -1,15 +1,28 @@
 /** Recall: what was said in earlier conversations, found by words and read back in order
  * (docs/design/memory.md 4.2). Read only.
  *
- * The caller says which run profiles count as conversation (the home node's: the everyday assistant's and the
- * automations'); a module's background work has its own profile and is never recalled. A development session is
- * never recalled either, whatever its turns ran under: it belongs to its project.
+ * The caller says whose turns may be found (`Recallable`): which run profiles count as conversation (the home node's:
+ * the everyday assistant's and the automations'), and, apart from them, which of a development session's do. A
+ * module's background work has its own profile and is never recalled.
  *
  * Found with LIKE over what the user wrote and what was answered. One person's conversations are a few thousand
  * turns, which a scan reads in milliseconds, and words of two Chinese characters are common, which a trigram index
  * cannot find; the index comes when a measurement asks for it.
  */
+import type { RunState } from "@zirma/protocol";
+import { inPhase } from "./run-phase.ts";
+import { waitingRequest } from "./runs.ts";
 import type { World } from "./world.ts";
+
+/** Whose turns a caller may look back at, by the profile they ran under. The two are kept apart because a turn is a
+ * session's by where it was said, whatever it ran under: `profiles` never reaches into a development session, and
+ * `sessions` reaches nowhere else. */
+export interface Recallable {
+  /** In everyday conversations. */
+  profiles: readonly string[];
+  /** In development sessions; none when left out. */
+  sessions?: readonly string[];
+}
 
 export interface ChatLine {
   by: "user" | "assistant";
@@ -26,6 +39,8 @@ export interface ChatHit {
   archived: boolean;
   /** The automation whose firing this turn was; null when the user asked. */
   automationId: string | null;
+  /** The project's name when this is a development session; null for an everyday conversation. */
+  project: string | null;
   /** The part of each side that matched, on one line. */
   lines: ChatLine[];
 }
@@ -45,11 +60,32 @@ export interface ChatPart {
   conversationId: string;
   title: string;
   archived: boolean;
+  /** The project's name when this is a development session; null for an everyday conversation. */
+  project: string | null;
   /** Oldest first. */
   turns: ChatTurn[];
   /** Whether the conversation has turns before the first one here, and after the last. */
   earlier: boolean;
   later: boolean;
+}
+
+/** Where a development session stands: its last turn, or the one being worked on while later ones queue behind it. */
+export interface SessionStand {
+  conversationId: string;
+  title: string;
+  archived: boolean;
+  project: string;
+  /** The last turn: what readChat takes. */
+  turn: string;
+  state: RunState;
+  /** When the last turn was asked, and when it last changed (ended, when it has), ISO. */
+  askedAt: string;
+  changedAt: string;
+  /** What the user last asked, and how the answer starts (null while there is none), each on one line. */
+  said: string;
+  reply: string | null;
+  /** What it is waiting for the user to answer; null when it is not waiting. */
+  question: string | null;
 }
 
 export const RECALL_LIMIT = 10;
@@ -58,6 +94,8 @@ const MAX_TERM = 60;
 const PER_CONVERSATION = 3;
 const EXCERPT_BEFORE = 50;
 const EXCERPT_AFTER = 150;
+/** How much of each side of a session's last turn is listed. */
+const STAND_CHARS = 300;
 /** How much of one side of a turn is read back, and of a whole reading. */
 const TURN_CHARS = 3000;
 const READ_CHARS = 8000;
@@ -87,23 +125,33 @@ function excerpt(text: string, terms: readonly string[]): string | null {
 const TURNS = `SELECT r.id, r.rowid AS ord, r.conversation_id, r.created_at, r.automation_id, r.state,
     CASE WHEN r.automation_id IS NULL THEN r.goal ELSE '' END AS said,
     coalesce(body.reply, json_extract(r.outcome, '$.reply'), '') AS reply,
-    c.title, c.archived_at
+    c.title, c.archived_at, p.name AS project
   FROM core_runs r JOIN core_conversations c ON c.id = r.conversation_id
-  LEFT JOIN core_run_replies body ON body.run_id = r.id
-  WHERE c.project_id IS NULL`;
+  LEFT JOIN core_projects p ON p.id = c.project_id
+  LEFT JOIN core_run_replies body ON body.run_id = r.id`;
+
+/** The condition that keeps to what may be recalled, for a query with runs as `r` and conversations as `c`. */
+function within(of: Recallable): { sql: string; values: string[] } {
+  const sessions = of.sessions ?? [];
+  return {
+    sql: `(CASE WHEN c.project_id IS NULL THEN r.profile IN (${places(of.profiles.length)}) ELSE r.profile IN (${places(sessions.length)}) END)`,
+    values: [...of.profiles, ...sessions],
+  };
+}
 
 /** Turns of earlier conversations that have the query's words, newest first. A turn matches when it has all of them
  * (in what the user wrote or what was answered); when no turn has all, the ones with the most (`partial`).
  * `except`: the conversation being held now, which is already in front of the run. */
-export function searchChats(world: World, input: { query: string; profiles: readonly string[]; except?: string | null; limit?: number }): { hits: ChatHit[]; partial: boolean } {
+export function searchChats(world: World, input: Recallable & { query: string; except?: string | null; limit?: number }): { hits: ChatHit[]; partial: boolean } {
   const terms = recallTerms(input.query);
-  if (!terms.length || !input.profiles.length) return { hits: [], partial: false };
+  if (!terms.length) return { hits: [], partial: false };
+  const allowed = within(input);
   const limit = Math.min(Math.max(Math.trunc(input.limit ?? RECALL_LIMIT), 1), 50);
   const score = terms.map(() => "((said LIKE ? ESCAPE '\\') OR (reply LIKE ? ESCAPE '\\'))").join(" + ");
   const rows = world.db.prepare(`SELECT * FROM (
-      SELECT turn.*, (${score}) AS score FROM (${TURNS} AND r.profile IN (${places(input.profiles.length)}) AND r.conversation_id IS NOT ?) turn
+      SELECT turn.*, (${score}) AS score FROM (${TURNS} WHERE ${allowed.sql} AND r.conversation_id IS NOT ?) turn
     ) WHERE score > 0 ORDER BY score DESC, created_at DESC, ord DESC LIMIT ?`)
-    .all(...terms.flatMap((term) => [pattern(term), pattern(term)]), ...input.profiles, input.except ?? null, limit * 20);
+    .all(...terms.flatMap((term) => [pattern(term), pattern(term)]), ...allowed.values, input.except ?? null, limit * 20);
   if (!rows.length) return { hits: [], partial: false };
   const best = rows[0].score as number;
   const perConversation = new Map<string, number>();
@@ -120,7 +168,8 @@ export function searchChats(world: World, input: { query: string; profiles: read
     if (reply) lines.push({ by: "assistant", text: reply });
     hits.push({
       turn: row.id as string, conversationId, title: row.title as string, at: row.created_at as string,
-      archived: row.archived_at !== null, automationId: (row.automation_id as string | null) ?? null, lines,
+      archived: row.archived_at !== null, automationId: (row.automation_id as string | null) ?? null,
+      project: (row.project as string | null) ?? null, lines,
     });
   }
   return { hits, partial: best < terms.length };
@@ -128,26 +177,50 @@ export function searchChats(world: World, input: { query: string; profiles: read
 
 const cut = (text: string) => (text.length > TURN_CHARS ? `${text.slice(0, TURN_CHARS)}… (cut)` : text);
 
-/** A part of the conversation a turn is in, oldest first, within a bound: the turn with the two before it and what
- * follows (`around`), or the turns before it (`earlier`), or after it (`later`). Null when the turn is not one that
- * can be recalled (unknown, in a development session, or under a profile that is not conversation). */
-/** A conversation's first turn among those the profiles may read: where reading a whole conversation starts (a chat card
- * in a note names the conversation, not a turn). Null for none. */
-export function firstTurn(world: World, conversationId: string, profiles: readonly string[]): string | null {
-  if (!profiles.length) return null;
-  const row = world.db.prepare(`SELECT r.id FROM core_runs r WHERE r.conversation_id = ? AND r.profile IN (${places(profiles.length)}) ORDER BY r.created_at, r.rowid LIMIT 1`)
-    .get(conversationId, ...profiles);
-  return (row?.id as string | undefined) ?? null;
+/** The turns of one conversation that may be recalled, oldest first. */
+function turnsIn(world: World, conversationId: string, of: Recallable): string[] {
+  const allowed = within(of);
+  return world.db.prepare(`SELECT r.id FROM core_runs r JOIN core_conversations c ON c.id = r.conversation_id
+    WHERE r.conversation_id = ? AND ${allowed.sql} ORDER BY r.created_at, r.rowid`)
+    .all(conversationId, ...allowed.values).map((row) => row.id as string);
 }
 
-export function readChat(world: World, input: { turn: string; profiles: readonly string[]; show?: "around" | "earlier" | "later"; chars?: number }): ChatPart | null {
-  if (!input.profiles.length) return null;
-  const allowed = `AND r.profile IN (${places(input.profiles.length)})`;
-  const anchor = world.db.prepare(`${TURNS} ${allowed} AND r.id = ?`).get(...input.profiles, input.turn);
+/** A conversation's first turn among those that may be recalled: where reading a whole conversation starts (a chat card
+ * in a note names the conversation, not a turn). Null for none. */
+export function firstTurn(world: World, conversationId: string, of: Recallable): string | null {
+  return turnsIn(world, conversationId, of)[0] ?? null;
+}
+
+/** Where the development sessions stand, the one last asked something first: what each was last asked, whether that is
+ * done, and how the answer starts. For looking back with no words to search by ("how far did last night's get").
+ * A session nothing was asked in yet is left out. `project`: only those of projects with this in their name. */
+export function recentSessions(world: World, input: { sessions: readonly string[]; project?: string | null; limit?: number }): SessionStand[] {
+  const limit = Math.min(Math.max(Math.trunc(input.limit ?? RECALL_LIMIT), 1), 50);
+  const project = input.project?.trim();
+  const line = (text: string) => { const flat = text.replace(/\s+/g, " ").trim(); return flat.length > STAND_CHARS ? `${flat.slice(0, STAND_CHARS)}…` : flat; };
+  return world.db.prepare(`SELECT turn.*, r.updated_at FROM (${TURNS} WHERE c.project_id IS NOT NULL
+      AND r.id = (SELECT last.id FROM core_runs last WHERE last.conversation_id = c.id AND last.set_aside = 0
+        AND last.profile IN (${places(input.sessions.length)}) ORDER BY ${inPhase("last.state", "queued")}, last.created_at DESC, last.rowid DESC LIMIT 1)
+      ${project ? "AND p.name LIKE ? ESCAPE '\\'" : ""}) turn JOIN core_runs r ON r.id = turn.id
+    ORDER BY turn.created_at DESC, turn.ord DESC LIMIT ?`)
+    .all(...input.sessions, ...(project ? [pattern(project)] : []), limit)
+    .map((row) => ({
+      conversationId: row.conversation_id as string, title: row.title as string, archived: row.archived_at !== null, project: row.project as string,
+      turn: row.id as string, state: row.state as RunState, askedAt: row.created_at as string, changedAt: row.updated_at as string,
+      said: line(row.said as string), reply: row.reply ? line(row.reply as string) : null,
+      question: line(waitingRequest(world, row.id as string)?.question ?? "") || null,
+    }));
+}
+
+/** A part of the conversation a turn is in, oldest first, within a bound: the turn with the two before it and what
+ * follows (`around`), or the turns before it (`earlier`), or after it (`later`). Null when the turn is not one that
+ * may be recalled. */
+export function readChat(world: World, input: Recallable & { turn: string; show?: "around" | "earlier" | "later"; chars?: number }): ChatPart | null {
+  const allowed = within(input);
+  const anchor = world.db.prepare(`${TURNS} WHERE ${allowed.sql} AND r.id = ?`).get(...allowed.values, input.turn);
   if (!anchor) return null;
   const conversationId = anchor.conversation_id as string;
-  const order = world.db.prepare(`SELECT r.id FROM core_runs r WHERE r.conversation_id = ? ${allowed} ORDER BY r.created_at, r.rowid`)
-    .all(conversationId, ...input.profiles).map((row) => row.id as string);
+  const order = turnsIn(world, conversationId, input);
   const at = order.indexOf(input.turn);
   const show = input.show ?? "around";
   // Each direction nearest to the turn first, and stopped at the first turn that no longer fits the bound: what is
@@ -155,7 +228,7 @@ export function readChat(world: World, input: { turn: string; profiles: readonly
   const before = order.slice(0, at).reverse(), after = order.slice(at + 1);
   const directions = show === "earlier" ? [before] : show === "later" ? [after] : [[input.turn], before.slice(0, 2), after];
   let left = Math.max(input.chars ?? READ_CHARS, 1);
-  const read = world.db.prepare(`${TURNS} AND r.id = ?`);
+  const read = world.db.prepare(`${TURNS} WHERE r.id = ?`);
   const taken = new Map<string, ChatTurn>();
   for (const direction of directions) {
     for (const id of direction) {
@@ -172,6 +245,7 @@ export function readChat(world: World, input: { turn: string; profiles: readonly
   const shown = order.filter((id) => taken.has(id));
   return {
     conversationId, title: anchor.title as string, archived: anchor.archived_at !== null,
+    project: (anchor.project as string | null) ?? null,
     turns: shown.map((id) => taken.get(id)!),
     earlier: shown.length > 0 && order.indexOf(shown[0]) > 0,
     later: shown.length > 0 && order.indexOf(shown[shown.length - 1]) < order.length - 1,

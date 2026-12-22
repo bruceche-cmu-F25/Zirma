@@ -8,7 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { createNotesModule, createPage, indexLibrary, Library, listHistory, listPages } from "../src/index.ts";
-import { flipHistory, searchPages, trashPage } from "../src/domain.ts";
+import { trashPage } from "../src/domain.ts";
+import { searchPages } from "../src/search.ts";
+import { flipHistory } from "../src/history.ts";
 import { fingerprint } from "../src/library.ts";
 import { pageWrites, type PageWrites } from "../src/writes.ts";
 

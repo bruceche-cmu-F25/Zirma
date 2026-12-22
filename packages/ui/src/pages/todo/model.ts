@@ -4,7 +4,7 @@ import type { Area } from "@zirma/protocol";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
 import { isDayOff, type TodoSnapshot } from "@zirma/module-todo/types";
 import { getAssistant, t } from "../../i18n/index.ts";
-import { addDays, between, dayWord, md, minuteOf, parse, toSunday, weekdayName } from "./days.ts";
+import { addDays, between, dayWord, md, minuteOf, parse, toSunday, weekdayName } from "../../shell/days.ts";
 import { localDate } from "../../time.ts";
 import { calendarAccountOf, calendarName } from "../../calendarName.ts";
 

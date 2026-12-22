@@ -7,7 +7,7 @@
  * The batch keeps its own books: which file is where. `nextBatchRun` takes the next step when the step before it is
  * over (the module asks the moment a run ends; the clock asks every half minute too). Stopping keeps what is done;
  * taking the batch back puts the pages it made in the trash and takes back what it merged. */
-import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, runState, type JobRun, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, Refused, runState, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { createPage, orderPages, trashPage } from "./domain.ts";
 import { fingerprint, inZirma, LibraryError, type Library } from "./library.ts";
 import type { Locale } from "./kept-format.ts";
@@ -202,9 +202,9 @@ const counts = (batch: Batch) => ({
 });
 
 /** Stop: nothing more is started; the file being worked on is let go (its run is the caller's to cancel). */
-export function stopBatch(world: World, id: string): { ok: true; run: string | null } | { ok: false } {
+export function stopBatch(world: World, id: string): { ok: true; run: string | null } {
   const batch = read(world, id);
-  if (!batch || batch.state !== "running") return { ok: false };
+  if (!batch || batch.state !== "running") throw new Refused("state", "That batch is not going");
   const working = batch.items.find((item) => item.status === "working");
   let run: string | null = null;
   if (working) settle(world, working);
@@ -223,9 +223,9 @@ export function stopBatch(world: World, id: string): { ok: true; run: string | n
 }
 
 /** Go on after a stop: the files still waiting are taken up again. */
-export function resumeBatch(world: World, id: string): { ok: boolean } {
+export function resumeBatch(world: World, id: string): { ok: true } {
   const batch = read(world, id);
-  if (!batch || batch.state !== "stopped") return { ok: false };
+  if (!batch || batch.state !== "stopped") throw new Refused("state", "That batch is not stopped");
   batch.state = "running";
   world.tx(() => {
     write(world, batch);
@@ -235,12 +235,16 @@ export function resumeBatch(world: World, id: string): { ok: boolean } {
 }
 
 /** Undo one item. Only trash a page that is still the batch's, at the version it left. */
-function undoItem(world: World, library: Library, item: Item, onMoved?: (from: string, to: string) => void): "done" | "trashed" | "conflict" {
+function undoItem(world: World, library: Library, item: Item): "done" | "trashed" | "conflict" {
   const permit = item.permit ? world.db.prepare("SELECT state, entry, renamed, fp, at FROM note_tidy WHERE id = ?").get(item.permit) : undefined;
   if (permit?.state === "held" && item.permit) closeTidy(world, item.permit);
   if (item.into) {
     if (item.permit && (permit?.state === "done" || permit?.entry || permit?.renamed)) {
-      return undoTidy(world, library, item.permit, onMoved, { includeClosed: true }).ok ? "done" : "conflict";
+      try { undoTidy(world, library, item.permit, { includeClosed: true }); } catch (error) {
+        if (error instanceof Refused) return "conflict";
+        throw error;
+      }
+      return "done";
     }
     return !permit && (item.status === "done" || item.status === "held") ? "conflict" : "done";
   }
@@ -261,9 +265,9 @@ function undoItem(world: World, library: Library, item: Item, onMoved?: (from: s
 }
 
 /** Retry only the items that could not be undone; earlier successes are kept even after a restart. */
-export function undoBatch(world: World, library: Library, id: string, onMoved?: (from: string, to: string) => void): UndoBatchAnswer {
+export function undoBatch(world: World, library: Library, id: string): UndoBatchAnswer {
   const batch = read(world, id);
-  if (!batch || batch.state === "undone" || batch.state === "closed" || batch.state === "running") return { ok: false };
+  if (!batch || batch.state === "undone" || batch.state === "closed" || batch.state === "running") throw new Refused("state", "That batch cannot be taken back now");
   // A stopped queue cannot resume once undo has begun, even if the node stops between items.
   batch.state = "done";
   write(world, batch);
@@ -271,7 +275,7 @@ export function undoBatch(world: World, library: Library, id: string, onMoved?: 
   for (const item of [...batch.items].reverse()) {
     if (item.undo === "done") continue;
     try {
-      const answer = undoItem(world, library, item, onMoved);
+      const answer = undoItem(world, library, item);
       if (answer === "trashed") pages++;
       item.undo = answer === "conflict" ? "conflict" : "done";
     } catch (error) {
@@ -286,15 +290,15 @@ export function undoBatch(world: World, library: Library, id: string, onMoved?: 
     write(world, batch);
     recordDomainEvent(world, { kind: conflicts.length ? "note.batch_undo_partial" : "note.batch_undone", subject: `note:${batch.parent}`, actor: "user", payload: { page: batch.parent, pages, conflicts: conflicts.length } });
   });
-  return conflicts.length ? { ok: false, pages, conflicts } : { ok: true, pages };
+  return { ok: true, pages, conflicts };
 }
 
 /** The batches a device shows a line for, on their course's page: running, stopped, or done in the last hour. */
 /** One file that failed, tried again: back in the queue, and the batch going again if it had ended. */
-export function retryItem(world: World, id: string, index: number): { ok: boolean } {
+export function retryItem(world: World, id: string, index: number): { ok: true } {
   const batch = read(world, id);
   const item = batch?.items[index];
-  if (!batch || !item || item.status !== "failed" || item.undo || batch.state === "closed" || batch.state === "undone") return { ok: false };
+  if (!batch || !item || item.status !== "failed" || item.undo || batch.state === "closed" || batch.state === "undone") throw new Refused("state", "That file cannot be tried again now");
   item.status = "waiting";
   item.permit = null;
   delete item.why;

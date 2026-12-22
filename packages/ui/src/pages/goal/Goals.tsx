@@ -4,18 +4,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
-import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalOp, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplates } from "@zirma/module-goals/types";
+import { GOAL_HUES, GOAL_STATES, type GoalDetail, type GoalHue, type GoalShelfLine, type GoalsSnapshot, type GoalState, type GoalSummary, type GoalTemplates } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { Area } from "@zirma/protocol";
 import { PickerPill } from "../../shell/AddBar.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { quietly, refusal } from "../../failure.ts";
+import { ApiError } from "../../api.ts";
+import { quietly } from "../../failure.ts";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { deskItem, thingPlace, type ThingPages, type ThingPlace } from "../../modules.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import type { PageLine } from "../../shell/about.ts";
-import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { Notes } from "../note/Notes.tsx";
 import { dayOf } from "../note/notesModel.ts";
 import type { PickLink } from "../note/pickLinks.ts";
@@ -28,6 +28,7 @@ import "../note/notes.css";
 import "./goals.css";
 import { useReorder, type Reorder } from "./reorder.ts";
 import { Cover } from "./Cover.tsx";
+import { useGoalOp } from "./goalOp.ts";
 import { homePage } from "./Home.tsx";
 import { Inside, type FolderActions } from "./Inside.tsx";
 import type { DeskTalk } from "./TalkSheet.tsx";
@@ -40,11 +41,6 @@ import { shapeOf, TemplatesCard, useSetTemplates } from "./TemplatesCard.tsx";
 import { localDate } from "../../time.ts";
 
 const PAGE = "goal.home";
-
-type Answer = { error?: string; code?: string; id?: string; page?: string; entry?: string | null; ok?: boolean };
-/** A goal op, answered with its result alone. */
-const useOp = () => useOpAnswer<GoalOp, Answer>();
-
 
 /** The last day of the month `months` from now: a deadline is a rough day, not an exact one. */
 const monthEnd = (months: number, now = new Date()) => localDate(new Date(now.getFullYear(), now.getMonth() + months + 1, 0));
@@ -289,7 +285,7 @@ function Shelf({ bar, find, named, phone, goals, templates, notes, covers, lines
   go(page: string, item?: string): void;
 }) {
   const api = useClient();
-  const op = useOp();
+  const op = useGoalOp();
   const tell = useTell();
   /** The folders come into view on their own (not out of an open folder), for the first time since the app was
    * opened: their papers settle in. Seen every time the page is come to, it would only be in the way. */
@@ -333,7 +329,7 @@ function Shelf({ bar, find, named, phone, goals, templates, notes, covers, lines
   /** A row dragged into a new order: drawn at once, then kept by the home node. Not kept, the folders go back. */
   const place = (ids: readonly string[]) => {
     flushSync(() => setPlaced(ids));
-    op("goal.place", { ids: [...ids] }).then((answer) => { if (answer.error) { setPlaced(null); tell.failed(refusal(answer)); } }, (error: unknown) => { setPlaced(null); tell.failed(error); });
+    op("goal.place", { ids: [...ids] }).catch((error: unknown) => { setPlaced(null); tell.failed(error); });
   };
   const upper = useReorder(active.map((goal) => goal.id), (ids) => place([...ids, ...resting.map((goal) => goal.id)]));
   const lower = useReorder(resting.map((goal) => goal.id), (ids) => place([...active.map((goal) => goal.id), ...ids]));
@@ -377,7 +373,7 @@ function NewCard({ templates, name: given, onTemplates, onClose, onMade }: {
   onTemplates(): void;
   onClose(): void; onMade(id: string): void;
 }) {
-  const op = useOp();
+  const op = useGoalOp();
   const tell = useTell();
   const list = templates?.list ?? [];
   const [name, setName] = useState(given);
@@ -393,7 +389,7 @@ function NewCard({ templates, name: given, onTemplates, onClose, onMade }: {
     setBusy(true);
     try {
       const made = await op("goal.create", { name: named, ...(chosen ? { template: chosen.id } : {}) });
-      if (made.id) onMade(made.id); else tell.failed(refusal(made));
+      if (made.id) onMade(made.id);
     } catch (error) { tell.failed(error); } finally { setBusy(false); }
   };
   const set = useSetTemplates(templates);
@@ -450,7 +446,7 @@ function Folder({ actions, find, id, where, listed, notes, things, templates, si
   const forNotes = { ...given, conversations };
   const covers = things.covers;
   const api = useClient();
-  const op = useOp();
+  const op = useGoalOp();
   const tell = useTell();
   const act = useAct();
   const [detail, setDetail] = useState<GoalDetail | null>(null);
@@ -465,12 +461,15 @@ function Folder({ actions, find, id, where, listed, notes, things, templates, si
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when what the list says of it changes (`stamp`), or after a change made here (`tick`)
   useEffect(() => {
     let alive = true;
-    api.query<GoalDetail & { error?: string }>("goal.detail", { id }).then((found) => {
+    api.query<GoalDetail>("goal.detail", { id }).then((found) => {
       if (!alive) return;
       setReadFailed(null);
+      setDetail(found);
+    }, (error: unknown) => {
+      if (!alive) return;
       // Gone (deleted elsewhere, or never there): back to the folders, which do not have it.
-      if (found.error) { setDetail(null); go(PAGE); } else setDetail(found);
-    }, (error: unknown) => { if (alive) setReadFailed(error); });
+      if (error instanceof ApiError && error.code === "missing") { setReadFailed(null); setDetail(null); go(PAGE); } else setReadFailed(error);
+    });
     return () => { alive = false; };
   }, [api, id, stamp, tick]);
 
@@ -478,9 +477,9 @@ function Folder({ actions, find, id, where, listed, notes, things, templates, si
   const shown: GoalSummary | null = goal ?? listed ?? null;
   /** 「让 Zirma 看这个网站」 on a web page of the desk: the sites it may read here, kept in the goal's file (D4). */
   const setReads = useCallback((reads: string[]) => void act(async () => {
-    const answer = await op("goal.update", { id, reads });
-    if (answer.error) tell.failed(refusal(answer)); else reload();
-  })(), [act, op, id, tell, reload]);
+    await op("goal.update", { id, reads });
+    reload();
+  })(), [act, op, id, reload]);
   // An older address named the big picture or the plan: each is a page of the folder now.
   const old = where.old, oldPage = old && goal ? goal.pages[old] : undefined;
   useEffect(() => {
@@ -542,7 +541,7 @@ function Folder({ actions, find, id, where, listed, notes, things, templates, si
             setCard(false);
             const name = goal.name;
             go(PAGE);
-            tell.say({ text: t("goals.removed", { name }), undo: entry ? () => void act(async () => { const back = await op("goal.restore", { entry }); if (back.error) tell.failed(refusal(back)); else go(PAGE, id); })() : undefined });
+            tell.say({ text: t("goals.removed", { name }), undo: entry ? () => void act(async () => { await op("goal.restore", { entry }); go(PAGE, id); })() : undefined });
           }} />
       )}
     </>
@@ -555,7 +554,7 @@ const AHEAD = [3, 6, 12] as const;
 /** The thing's card: what the user wants to reach and why, in their words; a deadline and a pace if they want them;
  * where its folder stands on the shelf, its colour and its name. Every field is theirs: Zirma writes none of them. */
 function GoalCard({ goal, onClose, onSaved, onRemoved, onFailed }: { goal: GoalDetail; onClose(): void; onSaved(): void; onRemoved(entry: string | null): void; onFailed(error: unknown): void }) {
-  const op = useOp();
+  const op = useGoalOp();
   const [sentence, setSentence] = useState(goal.sentence);
   const [why, setWhy] = useState(goal.why);
   const [deadline, setDeadline] = useState<string | null>(goal.deadline);
@@ -580,15 +579,16 @@ function GoalCard({ goal, onClose, onSaved, onRemoved, onFailed }: { goal: GoalD
     if (!Object.keys(patch).length) { onClose(); return; }
     setBusy(true);
     try {
-      const answer = await op("goal.update", { id: goal.id, ...patch });
-      if (answer.error) onFailed(refusal(answer)); else { onSaved(); onClose(); }
+      await op("goal.update", { id: goal.id, ...patch });
+      onSaved();
+      onClose();
     } catch (error) { onFailed(error); } finally { setBusy(false); }
   };
   const remove = async () => {
     setBusy(true);
     try {
-      const answer = await op("goal.remove", { id: goal.id });
-      if (answer.error) onFailed(refusal(answer)); else onRemoved(answer.entry ?? null);
+      const { entry } = await op("goal.remove", { id: goal.id });
+      onRemoved(entry ?? null);
     } catch (error) { onFailed(error); } finally { setBusy(false); }
   };
   return (

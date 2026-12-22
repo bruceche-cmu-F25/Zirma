@@ -13,7 +13,6 @@
  * TalkSheet.tsx reads `ThreadDraftsContext` and hands `under` and `said` to the conversation when it is the thread. */
 import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GoalSettled } from "@zirma/module-goals/types";
-import type { NoteOp } from "@zirma/module-notes/types";
 import type { Proposal } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
@@ -22,7 +21,6 @@ import { ProposalNotExecuted } from "../../proposalResult.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
-import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import "./thread.css";
 
 export type ThreadPageKind = "picture" | "route";
@@ -63,7 +61,6 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
   const api = useClient();
   const tell = useTell();
   const act = useAct();
-  const op = useOpAnswer<NoteOp, { error?: string }>();
   const [opened, setOpened] = useState<string | null>(null);
   /** Drafts agreed here a moment ago: gone from those waiting at once, before the list of what waits says so. */
   const [agreedNow, setAgreedNow] = useState<ReadonlySet<string>>(() => new Set());
@@ -93,7 +90,7 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
       const mark = (proposal.steps[0]?.input as { mark?: unknown } | null)?.mark;
       const applied = typeof mark === "string" ? await api.query<Record<string, string | null>>("note.applied", { marks: [mark] }).catch(() => ({} as Record<string, string | null>)) : {};
       const entry = typeof mark === "string" ? applied[mark] : null;
-      tell.say({ text: t("thread.defined", { page: pageName(kind) }), ...(entry ? { undo: act(async () => { await op("note.undo", { entry }); reread(); }) } : {}) });
+      tell.say({ text: t("thread.defined", { page: pageName(kind) }), ...(entry ? { undo: act(async () => { await api.op("note.undo", { entry }); reread(); }) } : {}) });
       reread();
     } catch (error) {
       // The page changed since it was drafted: say how to go on. Anything else is told as it is.

@@ -4,10 +4,13 @@ import type { Proposal, ProposalResponse } from "@zirma/protocol";
 import { t } from "@zirma/words/dict";
 
 export type ExecutedProposal = Proposal & { state: "executed" };
+/** A yes that ran nothing, in words. `state`: where the proposal stands instead, for a caller that can say more than
+ * these words (a draft whose page changed). `code`: why a module refused one of its steps (protocol `REFUSAL_CODES`),
+ * for failure.ts to say. */
 export class ProposalNotExecuted extends Error {
-  /** Where the proposal stands instead, for a caller that can say more than these words (a draft whose page changed). */
   readonly state: Exclude<Proposal["state"], "executed">;
-  constructor(message: string, state: ProposalNotExecuted["state"]) { super(message); this.state = state; }
+  readonly code: string | undefined;
+  constructor(message: string, state: ProposalNotExecuted["state"], code?: string) { super(message); this.state = state; this.code = code; }
 }
 
 export function requireExecution(response: ProposalResponse): ProposalResponse & { proposal: ExecutedProposal } {
@@ -16,7 +19,7 @@ export function requireExecution(response: ProposalResponse): ProposalResponse &
     case "executed": return { ...response, proposal: { ...proposal, state: "executed" } };
     case "stale": throw new ProposalNotExecuted(t("inbox.out.stale"), proposal.state);
     case "expired": throw new ProposalNotExecuted(t("inbox.out.expired"), proposal.state);
-    case "failed": throw new ProposalNotExecuted(t("inbox.out.failed"), proposal.state);
+    case "failed": throw new ProposalNotExecuted(t("inbox.out.failed"), proposal.state, proposal.outcome?.code);
     case "open":
     case "declined":
     case "superseded": throw new ProposalNotExecuted(t("fail.failed"), proposal.state);

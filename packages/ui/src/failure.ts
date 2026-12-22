@@ -1,5 +1,6 @@
 /** When a request fails (docs/design/errors.md): what kind of failure it met (§3), what is said about it (§4.3), and
  * the one way to let a failure go unsaid (§4.5). Where it is said is the bottom line's (shell/Tell.tsx). */
+import { REFUSAL_PREFIXES, type RefusalCode } from "@zirma/protocol";
 import { ProposalNotExecuted } from "./proposalResult.ts";
 import { ApiError } from "./api.ts";
 import { t, type Key } from "./i18n/index.ts";
@@ -15,28 +16,44 @@ export function failureKind(error: unknown): FailureKind {
   return error.status >= 400 && error.status < 500 ? "refused" : "broken";
 }
 
-/** An op that answered no instead of throwing (`{ error, code }`), as the refusal it is, so it is said like any other:
- * by its code, never in the home node's words. */
-export const refusal = (answer: { error?: string; code?: string }): ApiError => new ApiError(400, answer.error ?? "", answer.code);
-
-/** An op's result when it worked; the refusal it answered with instead (`{ error, code }`) is thrown, as above. */
-export function opResult(response: { result: unknown }): unknown {
-  const answer = response.result as { error?: unknown; code?: unknown } | null;
-  if (answer && typeof answer.error === "string") throw refusal({ error: answer.error, code: typeof answer.code === "string" ? answer.code : undefined });
-  return response.result;
-}
-
 /** A failure already put in our own words (a calendar's "that event is gone", how a proposal turned out): it is said
  * as it is. Anything else thrown is said by its kind and code, below. */
 export class Explained extends Error {}
 
-/** A refusal's code, as the home node spells it (`google_reconnect`, `missing`), to the words for why. The part after
- * a service's prefix is looked up too, so `mail_reconnect` and `google_reconnect` are both "reconnect". */
-const WHY: Record<string, Key> = {
-  missing: "fail.code.missing", invalid: "fail.code.invalid", state: "fail.code.state", busy: "fail.code.busy",
-  conflict: "fail.code.conflict", session_closed: "fail.code.session_closed", reconnect: "fail.code.reconnect",
+/** Why a module said no (protocol `REFUSAL_CODES`), in words: every reason has them. */
+const WHY: Record<RefusalCode, Key> = {
+  missing: "fail.code.missing", exists: "fail.code.exists", invalid: "fail.code.invalid", changed: "fail.code.changed",
+  conflict: "fail.code.conflict", state: "fail.code.state", busy: "fail.code.busy", no_permission: "fail.code.no_permission",
+  reconnect: "fail.code.reconnect",
 };
-const whyOf = (code: string | undefined): Key | undefined => code === undefined ? undefined : WHY[code] ?? WHY[code.slice(code.indexOf("_") + 1)];
+/** The core's own codes that have words of their own. */
+const CORE_WHY: Partial<Record<string, Key>> = { session_closed: "fail.code.session_closed", archive_busy: "fail.code.busy" };
+const isRefusalCode = (code: string): code is RefusalCode => Object.hasOwn(WHY, code);
+/** A refusal's code, as the home node spells it (`missing`, `session_closed`, `google_reconnect`), to the words for
+ * why. A service's prefix (protocol `REFUSAL_PREFIXES`) is looked past, so `google_reconnect` is "reconnect" and
+ * `voice_busy` is "busy"; nothing else is cut, so `not_found` is never read as `found`. */
+function whyOf(code: string | undefined): Key | undefined {
+  if (code === undefined) return undefined;
+  if (isRefusalCode(code)) return WHY[code];
+  if (CORE_WHY[code]) return CORE_WHY[code];
+  const prefix = REFUSAL_PREFIXES.find((one) => code.startsWith(one));
+  const rest = prefix ? code.slice(prefix.length) : undefined;
+  return rest !== undefined && isRefusalCode(rest) ? WHY[rest] : undefined;
+}
+
+/** The reason the home node refused something (protocol `RefusalCode`), for a page that says it in its own words
+ * (the notes' "this changed since"). Anything else that was thrown (not reached, broken) is thrown on, for the
+ * bottom line to say. */
+export function refusedCode(error: unknown): string {
+  if (failureKind(error) === "refused" && error instanceof ApiError) return error.code ?? "";
+  throw error;
+}
+
+/** A yes a module refused a step of, with the reason it gave. */
+function proposalWhy(error: ProposalNotExecuted): string | undefined {
+  const why = whyOf(error.code);
+  return why ? t("inbox.out.failedWhy", { why: t(why) }) : undefined;
+}
 
 /** Refusals that may go the other way a moment later, so trying again makes sense. */
 const PASSING = new Set(["busy", "conflict"]);
@@ -44,7 +61,8 @@ const PASSING = new Set(["busy", "conflict"]);
 /** What a failure is said as, and whether trying again could help. The home node's own words are never the line
  * (they are English, and may name a path): they are `detail`, for a tooltip. */
 export function failureText(error: unknown): { kind: FailureKind; text: string; detail?: string; retryable: boolean } {
-  if (error instanceof Explained || error instanceof ProposalNotExecuted) return { kind: "refused", text: error.message, retryable: false };
+  if (error instanceof ProposalNotExecuted) return { kind: "refused", text: proposalWhy(error) ?? error.message, retryable: false };
+  if (error instanceof Explained) return { kind: "refused", text: error.message, retryable: false };
   const kind = failureKind(error);
   const detail = error instanceof Error && error.message ? error.message : undefined;
   if (kind === "offline") return { kind, text: t("fail.offline"), retryable: false };
@@ -60,7 +78,8 @@ export function failureText(error: unknown): { kind: FailureKind; text: string; 
 /** Only the why, for a sentence that already says what did not work ("Couldn't archive “Lunch”. {why}"): not
  * connected, the refusal's reason, or that something went wrong. */
 export function failureWhy(error: unknown): string {
-  if (error instanceof Explained || error instanceof ProposalNotExecuted) return error.message;
+  if (error instanceof ProposalNotExecuted) return proposalWhy(error) ?? error.message;
+  if (error instanceof Explained) return error.message;
   if (failureKind(error) === "offline") return t("fail.offline");
   const why = error instanceof ApiError ? whyOf(error.code) : undefined;
   return why ? t(why) : t("fail.unknown");

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Run } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
 import { t } from "../i18n/index.ts";
 
@@ -7,7 +8,7 @@ import { t } from "../i18n/index.ts";
 export function stoppableRun(runs: readonly Run[]): Run | undefined {
   let queued: Run | undefined;
   for (const run of runs) {
-    if (run.state === "running" || run.state === "cancelling" || run.state === "waiting_input" || run.state === "waiting_permission") return run;
+    if (runIs(run.state, "leased")) return run;
     if (run.state === "queued" && (!queued || run.createdAt < queued.createdAt)) queued = run;
   }
   return queued;

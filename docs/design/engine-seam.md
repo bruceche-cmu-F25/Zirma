@@ -138,6 +138,7 @@ before() ──► 判断 ──► 直接做 ───────────�
 
 - **直接读，不问：**系统的临时文件夹（`os.tmpdir()` 和 `/tmp`，都解开符号链接，由主节点交给执行器，和技能文件夹一样）里的文件；这次对话的任务改过的项目外的文件（记过 `file.changed` 的完整路径）。
 - **「这次对话都允许」：**读别处的卡上多这一个选项。看的是文件，记它所在的文件夹；列、找、搜，记那个文件夹本身。记在对话上（`core_conversations.folders`，和记住的命令放在一起），对话里以后的任务读这个文件夹和它下面的都不问；别的对话照旧问。文件夹是根目录、家目录或家目录的上层时不给这个选项，太宽。
+- **「本次会话始终允许」的开发会话（2026-12-22 加）：**读项目外的文件不问，写临时文件夹也不问，因为这个模式下命令本来就能做这些。搜和找会往下走到底，要穿过敏感的地方（比如家目录）时仍然问。见 `dev-mode.md` §4.3。
 - **「以后都允许」：**用户连的服务器上、没有标只读的 MCP 工具，卡上多这一个选项，按"服务器 + 工具"记在 Zirma 自己的数据里（`core_tool_grants`），不写进 `mcp.json`（改那个文件会让正在用的会话重开）。设置 → 连接器在每个连接器下列出这些工具，每个都能收回；移除连接器时一起清掉。自动任务没人在场，用户点过的工具它也直接用，因为用户说过"以后都允许"。认不出服务器的工具不给这个选项。
 - **敏感的地方每次都问：**`~/.ssh`、`~/.gnupg`、`~/.aws`、`~/.kube`、`~/.docker`、`~/.config/gcloud`、`~/.netrc`，钥匙串、Cookies、邮件、信息、浏览器的资料文件夹，Zirma 自己的数据文件夹（`Zirma`、`Zirma Dev`），以及名叫 `.env`、`.env.*`、`id_rsa`、`id_ed25519` 这类钥匙或以 `.pem`、`.key` 结尾的文件。临时文件夹、改过的、允许过的文件夹都不放行它们，卡上也不给「这次对话都允许」。技能、附件、项目里的规矩在它前面，照旧。
 - **谁说的谁收回：**两种"记住"都记下是哪台设备答的（`by`）。设备被移除时，它记下的命令、文件夹和工具一起作废（`dropGrantsBy`、`dropAllowancesBy`）；只关掉开发权限时，照旧只作废它记下的命令。
@@ -172,7 +173,7 @@ before() ──► 判断 ──► 直接做 ───────────�
 ### 3.3 引擎的失败带一个码
 
 ```ts
-export type EngineFailure = "engine_unavailable" | "engine_crashed" | "rate_limited" | "fast_unavailable" | "timeout";
+export type EngineFailure = "engine_unavailable" | "sign_in_expired" | "engine_crashed" | "rate_limited" | "fast_unavailable" | "timeout";
 
 /** 引擎失败时抛出它，`code` 就是这次运行记下的失败原因。 */
 export class EngineError extends Error {
@@ -182,7 +183,7 @@ export class EngineError extends Error {
 ```
 
 - 放在核心、和 `EnginePort` 一起。码直接用运行记下的原因（界面已经按这些码说话，`words` 里的 `err.engine_unavailable` 等），不另做一张对照表。
-- Pi 子进程照旧认出没有模型、限流、快速模式不可用（`turn-failure.ts`），只是交回码而不是类名；`pool.ts` 收到后 `new EngineError(code, message)`；`EngineCrashedError` 改成 `new EngineError("engine_crashed", …)`。
+- Pi 子进程照旧认出没有模型、登录失效、限流、快速模式不可用（`turn-failure.ts`），只是交回码而不是类名；`pool.ts` 收到后 `new EngineError(code, message)`；`EngineCrashedError` 改成 `new EngineError("engine_crashed", …)`。
 - `errorCode` 只剩三种：租约丢了、`EngineError` 带的码、其余的 `engine_failed`。
 
 ### 3.4 不变的

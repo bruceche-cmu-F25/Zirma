@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  addFile, againable, againRun, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, listConversations, listRunFiles, markConversationReplyRead, openWorld,
+  addFile, againable, againRun, claimNextRun, CORE_MIGRATIONS, createRunDrain, getConversation, getRun, interruptOrphanedRuns, listConversations, listRunFiles,
+  markConversationReplyRead, openWorld,
   recordDomainEvent, resumeRun, RunError, runAfter, runBranches, submitRun, useVersion, versionsOf, type EngineRequest, type World,
 } from "../src/index.ts";
 
@@ -122,7 +123,9 @@ test("a failed or interrupted turn can be done again; the set-aside one no longe
 
   const w2 = world();
   const cut = ask(w2, "b", "Long job");
-  w2.db.prepare("UPDATE core_runs SET state = 'interrupted' WHERE id = ?").run(cut.id);
+  // The node stopped while it ran: the one started after finds it held by an executor that is gone.
+  assert.equal(claimNextRun(w2, "before")?.id, cut.id);
+  interruptOrphanedRuns(w2, "after");
   assert.equal(listConversations(w2)[0].attention, 1);
   againRun(w2, cut.id, { requestId: "b2" });
   assert.equal(listConversations(w2)[0].attention, 0, "the set-aside interrupted turn does not wait on the user");

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import {
   acknowledgeNotice, addProject, answerRequest, claimNextRun, claimNotice, CommandConflictError, conversationRuns, CORE_MIGRATIONS, createNotice, createRunDrain, ENGINE_FAILURES, EngineError, executeNextRun, finishRun, getRun,
   interruptOrphanedRuns, listEvents, listNotices, listRuns, NoticeStateError, onEvents, openRequest, openWorld, presentNotice, recordDomainEvent,
-  isRunUnfinished, requestCancel, resumeRun, runCommand, RunError, RunLeaseLostError, runState, savedLocale, startSession, submitRun, trustProject, updateSettings, userLocale, withCoreContext,
+  isRunUnfinished, requestCancel, resumeRun, runCommand, RUN_LEASE_MS, RunError, RunLeaseLostError, runState, savedLocale, startSession, submitRun, trustProject, updateSettings, userLocale, withCoreContext,
   undeliveredNotices, type EnginePort, type RunProfile, type World,
 } from "../src/index.ts";
 
@@ -14,6 +14,12 @@ const TOY = { id: "toy:1", sql: "CREATE TABLE toys (id TEXT PRIMARY KEY NOT NULL
 
 function world(): World {
   return openWorld(":memory:", [...CORE_MIGRATIONS, TOY]);
+}
+
+/** A world whose clock the test moves on: `later(ms)` lets that much time pass (core-state-rules.md §3.3). */
+function clocked(): { w: World; later: (ms: number) => void } {
+  let skew = 0;
+  return { w: openWorld(":memory:", [...CORE_MIGRATIONS, TOY], { clock: () => Date.now() + skew }), later: (ms) => { skew += ms; } };
 }
 
 function addToy(w: World, name: string): void {
@@ -116,12 +122,11 @@ test("a run records the code its engine names, and nothing from an error's name 
 });
 
 test("a write under a lapsed lease is refused and rolled back", async () => {
-  const w = world();
-  let now = Date.now();
+  const { w, later } = clocked();
   const engine: EnginePort = {
     async submit(request) {
       // The lease runs out while the model is thinking.
-      w.db.prepare("UPDATE core_runs SET lease_until = ?").run(new Date(now - 1).toISOString());
+      later(RUN_LEASE_MS + 1);
       return { reply: String(await request.tools[0].execute({ name: "late" }, new AbortController().signal)) };
     },
   };
@@ -133,7 +138,7 @@ test("a write under a lapsed lease is refused and rolled back", async () => {
 });
 
 test("a file change reported after the lease lapsed records nothing and throws nothing", async (t) => {
-  const w = world();
+  const { w, later } = clocked();
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "zirma-late-after-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const projectId = trustProject(w, addProject(w, { path: dir, name: "Shop" }).id).id;
@@ -144,7 +149,7 @@ test("a file change reported after the lease lapsed records nothing and throws n
       const allowed = await request.external.before({ kind: "change", how: "write", path: join(dir, "x.txt") });
       assert.ok(allowed.go, "edits mode writes in the project");
       // The heartbeat stops the run while the file is being written; the report comes after.
-      w.db.prepare("UPDATE core_runs SET lease_until = ?").run(new Date(Date.now() - 1).toISOString());
+      later(RUN_LEASE_MS + 1);
       try { request.external.after(allowed.step, { ok: true, added: 1, removed: 0 }); reported = null; } catch (error) { reported = error; }
       return { reply: "done" };
     },

@@ -41,7 +41,6 @@
 .week-grid[data-single-day] .ev { font-size: .875rem; }
 .week-grid[data-single-day] .ev small { font-size: .6875rem; }
 .week-grid[data-single-day] .ev-chip { min-height: 26px; }
-.week-grid[data-single-day] .wk-gutter div:first-child { transform: none; }
 .wk-top { position: sticky; top: 0; z-index: 4; background: var(--bg); }
 .wk-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 8px; color: var(--muted); font-size: .75rem; }
 .wk-day b { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--ink); font-size: 1rem; font-weight: 500; }
@@ -53,6 +52,8 @@
 .wk-allday > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
 .wk-body { position: relative; }
 .wk-gutter div { height: 48px; padding-right: 8px; transform: translateY(-7px); color: var(--muted); font: .6875rem var(--mono); text-align: right; }
+/* Midnight's label sits below its line: above it is the row of days. */
+.wk-gutter div:first-child { transform: none; }
 .wk-col { position: relative; min-width: 0; border-left: 1px solid var(--line-soft); background: repeating-linear-gradient(to bottom, var(--line-soft) 0 1px, transparent 1px 48px); }
 .wk-col[data-weekend] { background-color: color-mix(in srgb, var(--paper) 55%, transparent); }
 .wk-col[data-today] { background-color: color-mix(in oklch, var(--now) 4%, transparent); }
@@ -78,6 +79,17 @@
 .wk-col[data-open] { cursor: cell; }
 .wk-col .ev { cursor: pointer; }
 .ev.ev-chip { position: static; display: block; width: 100%; padding: 2px 7px 2px 9px; white-space: nowrap; text-overflow: ellipsis; }
+/* Words typed in the line that Zirma is still reading: at the top of today, as long as they need up to two lines. */
+.cal-reads { min-width: 0; padding: 3px 7px 4px; border-radius: 7px; background: var(--alf-soft); color: var(--ink); font-size: .75rem; line-height: 1.35; }
+.cal-reads > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.cal-reads small { display: block; overflow: hidden; font-size: .6875rem; white-space: nowrap; text-overflow: ellipsis; }
+.agenda .cal-reads { padding: 7px 10px; font-size: .875rem; }
+.mo-cell .cal-reads { flex: none; height: 20px; padding: 0 6px; font-size: .6875rem; line-height: 20px; }
+.mo-cell .cal-reads > span { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.mo-cell .cal-reads small { display: none; }
+/* The same words over the page, where today is not on it (or, in a narrow month, is a number over dots). */
+.cal-reading:not([data-away]) { display: none; }
+.cal-reading > span { min-width: 0; overflow-wrap: anywhere; }
 .wk-now { position: absolute; left: -1px; right: 0; z-index: 2; height: 2px; background: var(--now); pointer-events: none; }
 .wk-now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--now); }
 .agenda { display: none; }
@@ -144,7 +156,8 @@
   .month-grid { margin: 0 -16px; padding: 0 8px 80px; }
   .mo-body { grid-auto-rows: minmax(54px, 1fr); }
   .mo-cell { align-items: center; gap: 4px; padding: 6px 0; border-left: 0; cursor: pointer; }
-  .mo-cell :is(.mo-ev, .ev-chip, .mo-more) { display: none; }
+  .mo-cell :is(.mo-ev, .ev-chip, .cal-reads, .mo-more) { display: none; }
+  .cal-reading:not([data-away]) { display: flex; }
   .mo-day { align-self: center; margin: 0; padding: 0 4px; }
   .mo-dots { display: flex; gap: 3px; pointer-events: none; }
   .mo-dots .mark { width: 5px; height: 5px; }

@@ -1,9 +1,9 @@
 /** How the pages beside each other are ordered, chosen for each level on each device (docs/design/notes-seams.md
  * §3.5): the pages at the top, Zirma's pages at the top, and the pages under each page. Kept in the world, a row per
  * device and level, so a level's order goes wherever its page moves, whoever moved it (follow.ts), and goes when the
- * page does (domain.ts `dropIndexed`); a phone and the Mac still each have their own. */
-import type { Migration, World } from "@zirma/module-kit";
-import { getPage } from "./domain.ts";
+ * page does (page-index.ts `dropIndexed`); a phone and the Mac still each have their own. */
+import { type Migration, Refused, type World } from "@zirma/module-kit";
+import { getPage } from "./page-index.ts";
 import { ZIRMA_DIR } from "./library.ts";
 import type { LevelOrder, PageOrder } from "./types.ts";
 
@@ -34,8 +34,8 @@ export function levelOrders(world: World): LevelOrder[] {
 
 /** The pages of one level ordered one way on one device. Back to the order of every level, nothing is kept for it. A
  * level under a page that is not there is refused. */
-export function setLevelOrder(world: World, input: LevelOrder): { ok: true } | { error: string; code: string } {
-  if (!OWN_LEVELS.has(input.level) && !getPage(world, input.level)) return { error: "No such page", code: "not_found" };
+export function setLevelOrder(world: World, input: LevelOrder): { ok: true } {
+  if (!OWN_LEVELS.has(input.level) && !getPage(world, input.level)) throw new Refused("missing", "No such page");
   const every = input.level === EVERY_LEVEL ? "place"
     : (world.db.prepare("SELECT sort FROM note_orders WHERE device = ? AND level = ?").get(input.device, EVERY_LEVEL)?.sort as PageOrder | undefined) ?? "place";
   if (input.order === every) world.db.prepare("DELETE FROM note_orders WHERE device = ? AND level = ?").run(input.device, input.level);

@@ -1,15 +1,29 @@
 /** A page's id is its path (library.ts `idOf`), so whatever is kept by that path has to move when the page does: its
  * history, its place in the tree, an open tidying, Zirma's suggestions for it, a batch that writes under it. Every
  * table of this module says here whether it is kept by a page's path and, if so, how it follows; one function moves
- * them all, and the conversations about the page with them (the core's refs); every way a page moves calls it (docs/design/notes-agent.md 3.10 #2). The test reads the tables a
- * world really has and fails on one that is not listed, so a new table cannot be forgotten. */
-import { followRefs, type World } from "@zirma/module-kit";
+ * them all, the conversations about the page with them (the core's refs), and what is kept outside the notes by a
+ * page's path (the todo list's sources, through the module's `onMoved`); every way a page moves calls it
+ * (docs/design/notes-agent.md 3.10 #2). The test reads the tables a world really has and fails on one that is not
+ * listed, so a new table cannot be forgotten. */
+import { followRefs, orElse, type World } from "@zirma/module-kit";
 import { parentOf } from "./library.ts";
 
 /** A page that moved from one path to another. `under`: the pages under it moved with it, as they do when it is
  * renamed or moved in Zirma; false when only this one page is known to have moved (a file seen moved in the folder,
  * a page of Zirma's taken by the user). */
 export interface Move { from: string; to: string; under: boolean }
+
+/** What keeps something outside the notes by a page's path, told of each move in a world (the module's `onMoved`). */
+export type OutsideFollow = (world: World, move: Move) => void;
+
+/** Each world's follower outside the notes: the notes module that opens a world's library names it (context.ts). */
+const outside = new WeakMap<World, OutsideFollow>();
+
+/** From now on the moves of the pages in `world` are also told to `follow`, wherever they come from: a rename in
+ * Zirma, an undo, a file seen moved in the folder. */
+export function followOutside(world: World, follow: OutsideFollow): void {
+  outside.set(world, follow);
+}
 
 /** Where a path is after the move, or null when the move does not touch it. */
 export function movedPath(path: string, move: Move): string | null {
@@ -149,7 +163,7 @@ export const NOTE_TABLES: Readonly<Record<string, Follow | string>> = {
   note_compile: "When Zirma last went through the notes, and whether it may: no page in it.",
   note_pending: "One-time steps on the folder still to do after an upgrade: no page in it.",
   note_skips: "Subjects of Zirma's own it no longer keeps, by name, not by path.",
-  note_kept: "Zirma's copy of its own pages, which do not move; taking one sets this by hand (domain.ts, adopt).",
+  note_kept: "Zirma's copy of its own pages, which do not move; taking one sets this by hand (history.ts, adopt).",
 };
 
 /** Moves everything kept by a page's path to its new one. Following the same move again changes nothing. Only inside a
@@ -159,6 +173,10 @@ export function followPage(world: World, move: Move): void {
   for (const follow of Object.values(NOTE_TABLES)) if (typeof follow === "function") follow(world, move);
   // The conversations about the page are the core's to keep; module-kit moves them (notes-agent.md 3.10 #1).
   followRefs(world, NOTE_MODULE, move);
+  // What is kept outside the notes follows in the same transaction. The page moves whatever becomes of that: a
+  // follower that fails takes back only its own changes, and the operator's log says so.
+  const follow = outside.get(world);
+  if (follow) orElse(`notes: what is kept by [[${move.from}]] outside the notes could not follow it to [[${move.to}]]`, () => world.tx(() => follow(world, move)), undefined);
 }
 
 /** How the core names this module's pages in a conversation's refs: `note:<path>`. */

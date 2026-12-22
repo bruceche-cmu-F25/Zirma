@@ -43,17 +43,19 @@ test("taking a yes back: last first, every entry tried, and what stays in place 
   assert.deepEqual(await takeBack(receipt, { applied, undo: undoWith({}) }), { undone: 3, kept: [] });
   assert.deepEqual(asked, ["e3", "e2", "e1"]);
 
-  // The page changed where one of them wrote: that one stays, said with why, and the ones before it are still tried.
+  // The home node refuses one (the page changed where it wrote, or is gone): that one stays, said with why, and the
+  // ones before it are still tried (refusals.md §3.3).
   asked.length = 0;
-  assert.deepEqual(await takeBack(receipt, { applied, undo: undoWith({ e3: { ok: false, reason: "changed" }, e2: { ok: false, reason: "gone" } }) }),
-    { undone: 1, kept: [{ entry: "e3", reason: "changed" }, { entry: "e2", reason: "gone" }] });
+  assert.deepEqual(await takeBack(receipt, { applied, undo: undoWith({ e3: new ApiError(409, "changed there", "changed"), e2: new ApiError(404, "gone", "missing") }) }),
+    { undone: 1, kept: [{ entry: "e3", reason: "changed" }, { entry: "e2", reason: "missing" }] });
   assert.deepEqual(asked, ["e3", "e2", "e1"]);
 
-  // The home node refuses one, or cannot be reached: it stops there, and the failure is handed back to be said.
+  // The home node cannot be reached, or broke: it stops there, and the failure is handed back to be said.
   asked.length = 0;
-  const refused = await takeBack(receipt, { applied, undo: undoWith({ e2: { error: "No such change", code: "not_found" } }) });
-  assert.equal(refused.undone, 1);
-  assert.ok(refused.error instanceof ApiError && refused.error.code === "not_found");
+  const broken = new ApiError(500, "broken");
+  const stopped = await takeBack(receipt, { applied, undo: undoWith({ e2: broken }) });
+  assert.equal(stopped.undone, 1);
+  assert.equal(stopped.error, broken);
   assert.deepEqual(asked, ["e3", "e2"], "the rest is not tried after a failure that is not about the page");
   const down = new ApiError(0, "not reached");
   assert.deepEqual(await takeBack(receipt, { applied, undo: undoWith({ e3: down }) }), { undone: 0, kept: [], error: down });

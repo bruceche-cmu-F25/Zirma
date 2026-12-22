@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CORE_MIGRATIONS, enqueueOutbound, listNotices, listOutbound, openWorld, OUTBOUND_MAX_ATTEMPTS, withCoreContext, type Outbound, type World } from "@zirma/core";
-import { defineModule, deliverQueued, ServiceError, type ZirmaModule, type Delivered, type GoogleService } from "../src/index.ts";
+import { defineModule, deliverQueued, deliveryState, ServiceError, type ZirmaModule, type Delivered, type GoogleService } from "../src/index.ts";
 
 const world = (): World => openWorld(":memory:", CORE_MIGRATIONS);
 /** A module whose deliveries go as `answer` says. */
@@ -74,4 +74,14 @@ test("one pass gets an account's session once, and stops between changes when th
   await deliverQueued(w, module, { google }, closing.signal);
   assert.equal(sessions, 1);
   assert.deepEqual(states(w).map(([preview, state]) => [preview, state]), [["one", "done"], ["two", "done"], ["three", "queued"]], "the third was never taken");
+});
+
+test("what an answer that is not a success says: refused, may have happened, or put off, which only a change safe to repeat waits out", () => {
+  const read = (status: number) => [deliveryState(status, true), deliveryState(status, false)];
+  assert.deepEqual(read(400), ["failed", "failed"], "a refusal: asking again gets the same no");
+  assert.deepEqual(read(403), ["failed", "failed"]);
+  assert.deepEqual(read(500), ["unclear", "unclear"], "the server's own error: it may have happened");
+  assert.deepEqual(read(503), ["unclear", "unclear"]);
+  assert.deepEqual(read(429), ["unclear", "failed"], "asked to wait: tried again later, or told as not done");
+  assert.deepEqual(read(408), ["unclear", "failed"]);
 });

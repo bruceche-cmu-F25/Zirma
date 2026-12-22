@@ -1,5 +1,5 @@
 /** On the grid: a click on an empty hour starts an hour-long event there; with a mouse, dragging sets its length. */
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { HOUR, snap } from "./model.ts";
 
 export interface Stretch {
@@ -11,18 +11,17 @@ export interface Stretch {
     onPointerMove(move: ReactPointerEvent<HTMLDivElement>): void;
     onPointerUp(up: ReactPointerEvent<HTMLDivElement>): void;
     onPointerCancel(): void;
+    onClick(click: ReactMouseEvent<HTMLDivElement>): void;
   };
 }
 
-export function useStretch({ from, to, canPlace, place }: {
-  /** The hours the grid draws. */
-  from: number; to: number;
+export function useStretch({ canPlace, place }: {
   canPlace(day: string): boolean;
   place(day: string, at: number, until: number): void;
 }): Stretch {
   const [stretch, setStretch] = useState<Stretch["now"]>(null);
   const press = useRef<{ day: string; at: number; byMouse: boolean } | null>(null);
-  const minuteAt = (column: HTMLElement, y: number) => Math.max(from * 60, Math.min(to * 60, from * 60 + (y - column.getBoundingClientRect().top) / HOUR * 60));
+  const minuteAt = (column: HTMLElement, y: number) => Math.max(0, Math.min(24 * 60, (y - column.getBoundingClientRect().top) / HOUR * 60));
   const span = (anchor: number, minute: number): [number, number] => Math.abs(snap(minute) - snap(anchor)) < 15
     ? [Math.floor(anchor / 30) * 30, Math.min(24 * 60, Math.floor(anchor / 30) * 30 + 60)]
     : [Math.min(snap(anchor), snap(minute)), Math.max(snap(anchor), snap(minute))];
@@ -43,10 +42,20 @@ export function useStretch({ from, to, canPlace, place }: {
       },
       onPointerUp(up) {
         const held = press.current;
+        if (held && !held.byMouse) return;
         press.current = null;
         setStretch(null);
         if (!held || held.day !== day || up.target !== up.currentTarget) return;
-        const [a, b] = span(held.at, held.byMouse ? minuteAt(up.currentTarget, up.clientY) : held.at);
+        const [a, b] = span(held.at, minuteAt(up.currentTarget, up.clientY));
+        place(day, a, b);
+      },
+      // A finger's tap ends here, not as it lifts: the browser follows the lift with a mouse press at the same place,
+      // which would be on the backdrop of the card just opened, and close it.
+      onClick(click) {
+        const held = press.current;
+        press.current = null;
+        if (!held || held.day !== day || click.target !== click.currentTarget) return;
+        const [a, b] = span(held.at, held.at);
         place(day, a, b);
       },
       onPointerCancel() { press.current = null; setStretch(null); },

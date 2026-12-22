@@ -83,8 +83,8 @@ test("a new folder from a template has the template's bench and pages; the plan 
   op("goal.create", { sentence: "学会线性代数，到能看懂推导" });
   assert.deepEqual(pagesIn("目标/学会线性代数"), ["世界观", "工作台", "目标", "计划"].sort());
   // A folder needs a name or the goal's sentence; a template that is not there makes nothing.
-  assert.deepEqual(op("goal.create", { name: "  ", sentence: " " }).code, "bad_input");
-  assert.deepEqual(op("goal.create", { name: "不存在", template: "nope" }).code, "not_found");
+  assert.throws(() => op("goal.create", { name: "  ", sentence: " " }), { name: "Refused", code: "invalid" });
+  assert.throws(() => op("goal.create", { name: "不存在", template: "nope" }), { name: "Refused", code: "missing" });
   assert.equal(existsSync(join(setup().root, "目标/不存在")), false);
   assert.equal(snapshot().goals.length, 4);
 });
@@ -111,7 +111,7 @@ test("templates are the user's: changed, removed, added to, and set back to the 
   assert.deepEqual(kinds(file("目标/今年的书/工作台")), ["note", "doors"]);
   assert.match(file("目标/今年的书/书单"), /\n---\n- \n$/);
   // The one removed is gone, for a new folder too.
-  assert.equal(op("goal.create", { name: "求职", template: "jobs" }).code, "not_found");
+  assert.throws(() => op("goal.create", { name: "求职", template: "jobs" }), { name: "Refused", code: "missing" });
   // A name is kept once (the later one stands), and there are only so many.
   const many = Array.from({ length: TEMPLATES_MAX + 4 }, (_, index) => ({ id: `m${index}`, name: index < 2 ? "同名" : `第 ${index} 个`, bench: sample[2].bench, pages: [] }));
   const capped = op("goal.templates_set", { list: many }) as unknown as GoalTemplates;
@@ -149,8 +149,8 @@ test("a bench is saved as a template: how it is laid out, not what is on it; the
   assert.deepEqual(snapshot().templates, again);
   // Nothing laid out, or no name: there is nothing to keep.
   write("目标/LeetCode/工作台", "只有字。\n");
-  assert.equal(op("goal.template_save", { id, name: "空的" }).code, "bad_input");
-  assert.equal(op("goal.template_save", { id: "gnone", name: "x" }).code, "not_found");
+  assert.throws(() => op("goal.template_save", { id, name: "空的" }), { name: "Refused", code: "invalid" });
+  assert.throws(() => op("goal.template_save", { id: "gnone", name: "x" }), { name: "Refused", code: "missing" });
   // The pure parts: a template of a bench, and one more in a list.
   assert.equal(templateOfBench("  ", benchText(["widget: note"]), []), null);
   const one = templateOfBench("A", benchText(["widget: note"]), ["计划"])!;

@@ -5,7 +5,7 @@
  * web for its title (fetch.ts, later), filed under at most one topic, and marked unread, seen or to do.
  * One address is one place and one clip at most.
  */
-import { changedFields, isArea, newId, unknownArea, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
+import { changedFields, isArea, newId, unknownArea, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
 import { CLIP_STATES, type Clip, type ClipState, type Place, type PlaceFolder, type Topic } from "./types.ts";
 import { classify, isShortener, nameFromUrl, normalizeUrl, parseShareText, tidyTitle } from "./url.ts";
 import { COVER_MIGRATION, sharedCovers } from "./covers.ts";
@@ -13,8 +13,6 @@ import { MAX_TOPIC_DEPTH, topicDepth, topicPath, topicTree, under } from "./tree
 import { IMPORT_CHUNK, MAX_IMPORT, type ImportEntry } from "./bookmarks.ts";
 import { AUTO_FILE_MIGRATION, FILE_FAIL_MIGRATION, FILE_PASS_MIGRATION, queueFlag, recordFix, type FiledBy } from "./autofile.ts";
 
-export type LinkResult<T> = T | { error: string };
-const failed = (result: object): result is { error: string } => "error" in result;
 
 /** The places every world starts with. They are the user's from then on: renamed, moved or removed like any other. */
 const DEFAULT_PLACES = [["Google", "https://www.google.com"], ["Gmail", "https://mail.google.com"], ["YouTube", "https://www.youtube.com"]];
@@ -254,21 +252,21 @@ const currentTree = (world: World) => topicTree(listTopics(world));
 
 /** The topic of that name, made if there is none. With `parentId` it is looked for (and made) under that topic;
  * with `area`, at the top of that area; with neither, anywhere (an older device names a topic by name alone). */
-export function ensureTopic(world: World, input: { name: string; area?: string; parentId?: string }, by: FiledBy = "user"): LinkResult<Topic> {
+export function ensureTopic(world: World, input: { name: string; area?: string; parentId?: string }, by: FiledBy = "user"): Topic {
   const name = text(input.name, 60);
-  if (!name) return { error: "A topic needs a name." };
+  if (!name) throw new Refused("invalid", "A topic needs a name.");
   return world.tx((db) => {
     let area = input.area?.trim() || null;
     const parentId = input.parentId?.trim() || null;
     if (parentId) {
       const parent = topicRow(world, parentId);
-      if (!parent) return { error: "No such topic to put it under." };
+      if (!parent) throw new Refused("missing", "No such topic to put it under.");
       const found = sibling(world, name, parentId, null);
       if (found) return toTopic(found);
-      if (topicDepth(currentTree(world), parentId) >= MAX_TOPIC_DEPTH) return { error: DEPTH_ERROR };
+      if (topicDepth(currentTree(world), parentId) >= MAX_TOPIC_DEPTH) throw new Refused("invalid", DEPTH_ERROR);
       area = parent.area as string | null;
     } else {
-      if (area && !isArea(world, area)) return { error: unknownArea(world) };
+      if (area && !isArea(world, area)) throw new Refused("missing", unknownArea(world));
       // With no area named, a topic of that name anywhere will do; with one, only its top level.
       const found = sibling(world, name, null, area)
         ?? (area ? undefined : db.prepare("SELECT * FROM link_topics WHERE lower(name) = lower(?) ORDER BY parent_id IS NOT NULL, created_at LIMIT 1").get(name));
@@ -284,29 +282,29 @@ export function ensureTopic(world: World, input: { name: string; area?: string; 
 
 /** Renames a topic, moves it to another area, or puts it under another topic (`parentId`; empty puts it back at the
  * top of its area). What is under it moves with it. */
-export function updateTopic(world: World, id: string, patch: { name?: string; area?: string; parentId?: string }): LinkResult<Topic> {
+export function updateTopic(world: World, id: string, patch: { name?: string; area?: string; parentId?: string }): Topic {
   return world.tx((db) => {
     const found = topicRow(world, id);
-    if (!found) return { error: "No such topic." };
+    if (!found) throw new Refused("missing", "No such topic.");
     const name = patch.name === undefined ? found.name as string : text(patch.name, 60);
-    if (!name) return { error: "A topic needs a name." };
+    if (!name) throw new Refused("invalid", "A topic needs a name.");
     let parentId = found.parent_id as string | null;
     let area = found.area as string | null;
     const tree = currentTree(world);
     if (patch.parentId !== undefined) parentId = patch.parentId.trim() || null;
     if (parentId) {
       const parent = topicRow(world, parentId);
-      if (!parent) return { error: "No such topic to put it under." };
-      if (under(tree, id).has(parentId)) return { error: "A topic cannot go under itself." };
+      if (!parent) throw new Refused("missing", "No such topic to put it under.");
+      if (under(tree, id).has(parentId)) throw new Refused("invalid", "A topic cannot go under itself.");
       const height = (tree.children.get(id)?.length ? 1 : 0) + 1;
-      if (topicDepth(tree, parentId) + height > MAX_TOPIC_DEPTH) return { error: DEPTH_ERROR };
+      if (topicDepth(tree, parentId) + height > MAX_TOPIC_DEPTH) throw new Refused("invalid", DEPTH_ERROR);
       area = parent.area as string | null;
     } else if (patch.area !== undefined) {
       area = patch.area.trim() || null;
-      if (area && area !== found.area && !isArea(world, area)) return { error: unknownArea(world) };
+      if (area && area !== found.area && !isArea(world, area)) throw new Refused("missing", unknownArea(world));
     }
     const taken = sibling(world, name, parentId, area);
-    if (taken && taken.id !== id) return { error: `There is already a category named "${name}" there.` };
+    if (taken && taken.id !== id) throw new Refused("exists", `There is already a category named "${name}" there.`);
     if (name !== found.name || area !== found.area || parentId !== found.parent_id) {
       db.prepare("UPDATE link_topics SET name = ?, area = ?, parent_id = ?, touched = 1 WHERE id = ?").run(name, area, parentId, id);
       if (area !== found.area) {
@@ -322,10 +320,10 @@ export function updateTopic(world: World, id: string, patch: { name?: string; ar
 
 /** Removes a topic and nothing else: what was filed under it, and the topics under it, move up one level (a link
  * at the top of an area is unfiled). A topic that meets one of the same name up there joins it. */
-export function removeTopic(world: World, id: string): LinkResult<{ name: string; moved: number }> {
+export function removeTopic(world: World, id: string): { name: string; moved: number } {
   return world.tx((db) => {
     const found = topicRow(world, id);
-    if (!found) return { error: "No such topic." };
+    if (!found) throw new Refused("missing", "No such topic.");
     const up = found.parent_id as string | null;
     const moved = Number(db.prepare("UPDATE link_items SET topic_id = ? WHERE topic_id = ?").run(up, id).changes);
     for (const child of db.prepare("SELECT * FROM link_topics WHERE parent_id = ?").all(id)) {
@@ -344,12 +342,12 @@ export function removeTopic(world: World, id: string): LinkResult<{ name: string
 
 /** Two topics become one: everything filed under `id`, and under the topics below it, goes to `into`, and `id` and
  * the topics below it are gone. */
-export function mergeTopic(world: World, id: string, into: string): LinkResult<{ name: string; into: string; moved: number }> {
+export function mergeTopic(world: World, id: string, into: string): { name: string; into: string; moved: number } {
   return world.tx((db) => {
     const from = topicRow(world, id), target = topicRow(world, into);
-    if (!from || !target) return { error: "No such topic." };
+    if (!from || !target) throw new Refused("missing", "No such topic.");
     const gone = under(currentTree(world), id);
-    if (gone.has(into)) return { error: "A topic cannot be merged into one under it." };
+    if (gone.has(into)) throw new Refused("invalid", "A topic cannot be merged into one under it.");
     const move = db.prepare("UPDATE link_items SET topic_id = ? WHERE topic_id = ?");
     let moved = 0;
     for (const topic of gone) moved += Number(move.run(into, topic).changes);
@@ -364,9 +362,9 @@ export function mergeTopic(world: World, id: string, into: string): LinkResult<{
 // ---- places ------------------------------------------------------------------------------------------------
 
 /** Pins an address to the places (or answers the one already there). */
-export function pinPlace(world: World, input: { url: string; title?: string }): LinkResult<{ place: Place; existing: boolean }> {
+export function pinPlace(world: World, input: { url: string; title?: string }): { place: Place; existing: boolean } {
   let url: string;
-  try { url = normalizeUrl(input.url); } catch (error) { return { error: (error as Error).message }; }
+  try { url = normalizeUrl(input.url); } catch (error) { throw new Refused("invalid", (error as Error).message); }
   return world.tx((db) => {
     const found = db.prepare("SELECT * FROM link_items WHERE kind = 'place' AND url = ?").get(url);
     if (found && found.pinned === 0) {
@@ -391,13 +389,13 @@ function nextTile(world: World): number {
 }
 
 /** Files a site under a topic (empty: unfiled), or pins it to the top row or takes it off (it stays in the tree). */
-export function updatePlace(world: World, id: string, patch: { topicId?: string; pinned?: boolean }, by: FiledBy = "user"): LinkResult<Place> {
+export function updatePlace(world: World, id: string, patch: { topicId?: string; pinned?: boolean }, by: FiledBy = "user"): Place {
   return world.tx((db) => {
     const found = row(world, id, "place");
-    if (!found) return { error: "No such place." };
+    if (!found) throw new Refused("missing", "No such place.");
     let topicId = found.topic_id as string | null;
     if (patch.topicId !== undefined) {
-      if (patch.topicId && !topicRow(world, patch.topicId)) return { error: "No such topic." };
+      if (patch.topicId && !topicRow(world, patch.topicId)) throw new Refused("missing", "No such topic.");
       topicId = patch.topicId || null;
     }
     if (topicId !== found.topic_id) {
@@ -423,14 +421,14 @@ function siteName(url: string): string {
   return (host.charAt(0).toUpperCase() + host.slice(1)).slice(0, 60);
 }
 
-export function renamePlace(world: World, id: string, title: string): LinkResult<Place | PlaceFolder> {
+export function renamePlace(world: World, id: string, title: string): Place | PlaceFolder {
   const name = text(title, 60);
-  if (!name) return { error: "A place needs a name." };
+  if (!name) throw new Refused("invalid", "A place needs a name.");
   return world.tx((db) => {
     const found = row(world, id, "place");
     if (!found) {
       const folder = db.prepare("SELECT * FROM link_folders WHERE id = ?").get(id);
-      if (!folder) return { error: "No such place." };
+      if (!folder) throw new Refused("missing", "No such place.");
       if (folder.title !== name) {
         db.prepare("UPDATE link_folders SET title = ? WHERE id = ?").run(name, id);
         recordDomainEvent(world, said("renamed", id, { title: name, was: folder.title as string }));
@@ -462,11 +460,11 @@ function removeEmptyFolder(world: World, folderId: string) {
 }
 
 /** Replace a folder in the top-level row with its sites in their displayed order. */
-export function ungroupPlaces(world: World, id: string): LinkResult<{ id: string }> {
+export function ungroupPlaces(world: World, id: string): { id: string } {
   return world.tx((db) => {
     const root = siblings(world);
     const index = root.findIndex((entry) => entry.id === id && entry.isFolder);
-    if (index < 0) return { error: "No such folder." };
+    if (index < 0) throw new Refused("missing", "No such folder.");
     const members = siblings(world, id);
     db.prepare("UPDATE link_items SET folder_id = NULL WHERE folder_id = ?").run(id);
     db.prepare("DELETE FROM link_folders WHERE id = ?").run(id);
@@ -478,18 +476,18 @@ export function ungroupPlaces(world: World, id: string): LinkResult<{ id: string
 }
 
 /** Two sites become a folder in the target site's top-level position. */
-export function groupPlaces(world: World, input: { id: string; targetId: string; title: string }): LinkResult<{ folder: PlaceFolder }> {
+export function groupPlaces(world: World, input: { id: string; targetId: string; title: string }): { folder: PlaceFolder } {
   const title = text(input.title, 60);
-  if (!title) return { error: "A folder needs a name." };
-  if (input.id === input.targetId) return { error: "Choose two different places." };
+  if (!title) throw new Refused("invalid", "A folder needs a name.");
+  if (input.id === input.targetId) throw new Refused("invalid", "Choose two different places.");
   return world.tx((db) => {
     const source = row(world, input.id, "place"), target = row(world, input.targetId, "place");
-    if (!source || !target) return { error: "No such place." };
+    if (!source || !target) throw new Refused("missing", "No such place.");
     if (target.folder_id !== null) {
       if (source.folder_id === target.folder_id) {
         return { folder: toFolder(db.prepare("SELECT * FROM link_folders WHERE id = ?").get(target.folder_id as string)!) };
       }
-      return { error: "The target place is already in a folder." };
+      throw new Refused("state", "The target place is already in a folder.");
     }
     const folder = { id: newId(), title, position: target.position as number };
     db.prepare("INSERT INTO link_folders (id, title, position) VALUES (?, ?, ?)").run(folder.id, title, folder.position);
@@ -503,16 +501,16 @@ export function groupPlaces(world: World, input: { id: string; targetId: string;
 }
 
 /** Move to a folder or the top-level grid. A missing neighbour means append. */
-export function movePlace(world: World, input: { id: string; folderId?: string; beforeId?: string }): LinkResult<{ id: string }> {
+export function movePlace(world: World, input: { id: string; folderId?: string; beforeId?: string }): { id: string } {
   return world.tx((db) => {
     const tile = db.prepare("SELECT * FROM link_place_tiles WHERE id = ?").get(input.id);
-    if (!tile) return { error: "No such place or folder." };
+    if (!tile) throw new Refused("missing", "No such place or folder.");
     if (input.folderId !== undefined) {
-      if (tile.is_folder) return { error: "Folders can only be moved in Places." };
-      if (!db.prepare("SELECT 1 FROM link_folders WHERE id = ?").get(input.folderId)) return { error: "No such folder." };
+      if (tile.is_folder) throw new Refused("invalid", "Folders can only be moved in Places.");
+      if (!db.prepare("SELECT 1 FROM link_folders WHERE id = ?").get(input.folderId)) throw new Refused("missing", "No such folder.");
     }
     const peers = siblings(world, input.folderId);
-    if (input.beforeId !== undefined && !peers.some((peer) => peer.id === input.beforeId)) return { error: "The target is no longer in this grid." };
+    if (input.beforeId !== undefined && !peers.some((peer) => peer.id === input.beforeId)) throw new Refused("changed", "The target is no longer in this grid.");
     if (input.id === input.beforeId) return { id: input.id };
     const next = peers.filter((peer) => peer.id !== input.id);
     const index = input.beforeId === undefined ? next.length : next.findIndex((peer) => peer.id === input.beforeId);
@@ -564,17 +562,16 @@ export interface SaveInput {
 
 /** Saves an address as a clip. The same address again is the same clip: nothing is added, but a note or a topic
  * given this time is put on it if it had none. The page is looked up afterwards (`fetch: pending`). */
-export function saveClip(world: World, input: SaveInput, by: FiledBy = "user"): LinkResult<{ clip: Clip; existing: boolean }> {
+export function saveClip(world: World, input: SaveInput, by: FiledBy = "user"): { clip: Clip; existing: boolean } {
   let url: string;
-  try { url = normalizeUrl(input.url); } catch (error) { return { error: (error as Error).message }; }
+  try { url = normalizeUrl(input.url); } catch (error) { throw new Refused("invalid", (error as Error).message); }
   return world.tx((db) => {
     let topicId: string | null = null;
     if (input.topicId) {
-      if (!db.prepare("SELECT 1 FROM link_topics WHERE id = ?").get(input.topicId)) return { error: "No such topic." };
+      if (!db.prepare("SELECT 1 FROM link_topics WHERE id = ?").get(input.topicId)) throw new Refused("missing", "No such topic.");
       topicId = input.topicId;
     } else if (input.topic?.trim()) {
       const topic = ensureTopic(world, { name: input.topic, area: input.area, parentId: input.parentId }, by);
-      if (failed(topic)) return topic;
       topicId = topic.id;
     }
     const { platform, type, host } = classify(url);
@@ -621,27 +618,26 @@ export interface ClipPatch {
   state?: ClipState;
 }
 
-export function updateClip(world: World, id: string, patch: ClipPatch, by: FiledBy = "user"): LinkResult<Clip> {
+export function updateClip(world: World, id: string, patch: ClipPatch, by: FiledBy = "user"): Clip {
   return world.tx((db) => {
     const found = row(world, id, "clip");
-    if (!found) return { error: `No saved link with id "${id}".` };
+    if (!found) throw new Refused("missing", `No saved link with id "${id}".`);
     const before = toClip(found);
-    if (patch.state !== undefined && !CLIP_STATES.includes(patch.state)) return { error: `state must be one of: ${CLIP_STATES.join(", ")}` };
+    if (patch.state !== undefined && !CLIP_STATES.includes(patch.state)) throw new Refused("invalid", `state must be one of: ${CLIP_STATES.join(", ")}`);
     let topicId = found.topic_id as string | null;
     if (patch.topicId !== undefined) {
-      if (patch.topicId && !db.prepare("SELECT 1 FROM link_topics WHERE id = ?").get(patch.topicId)) return { error: "No such topic." };
+      if (patch.topicId && !db.prepare("SELECT 1 FROM link_topics WHERE id = ?").get(patch.topicId)) throw new Refused("missing", "No such topic.");
       topicId = patch.topicId || null;
     } else if (patch.topic !== undefined) {
       if (!patch.topic.trim()) topicId = null;
       else {
         const topic = ensureTopic(world, { name: patch.topic, area: patch.area, parentId: patch.parentId }, by);
-        if (failed(topic)) return topic;
         topicId = topic.id;
       }
     }
     if (topicId !== found.topic_id) fileItem(world, found, topicId, by);
     const title = patch.title === undefined ? null : text(patch.title, 300);
-    if (patch.title !== undefined && !title) return { error: "A title cannot be empty." };
+    if (patch.title !== undefined && !title) throw new Refused("invalid", "A title cannot be empty.");
     db.prepare(`UPDATE link_items SET title = COALESCE(?, title), title_source = CASE WHEN ? IS NULL THEN title_source ELSE 'given' END,
       note = CASE WHEN ? = 1 THEN ? ELSE note END, topic_id = ?, state = COALESCE(?, state) WHERE id = ?`)
       .run(title, title, patch.note === undefined ? 0 : 1, patch.note === undefined ? null : text(patch.note, 500) || null, topicId, patch.state ?? null, id);
@@ -653,10 +649,10 @@ export function updateClip(world: World, id: string, patch: ClipPatch, by: Filed
 }
 
 /** Removes a place or a clip for good. */
-export function removeLink(world: World, id: string): LinkResult<{ title: string; kind: "place" | "clip" }> {
+export function removeLink(world: World, id: string): { title: string; kind: "place" | "clip" } {
   return world.tx((db) => {
     const found = db.prepare("SELECT kind, title, title_source, shared_title, url, folder_id FROM link_items WHERE id = ?").get(id);
-    if (!found) return { error: `No link with id "${id}".` };
+    if (!found) throw new Refused("missing", `No link with id "${id}".`);
     db.prepare("DELETE FROM link_items WHERE id = ?").run(id);
     if (found.folder_id) removeEmptyFolder(world, found.folder_id as string);
     const { title } = clipTitle(found);
@@ -666,9 +662,9 @@ export function removeLink(world: World, id: string): LinkResult<{ title: string
 }
 
 /** Asks for a clip's page to be looked up again. */
-export function refetchClip(world: World, id: string): LinkResult<Clip> {
+export function refetchClip(world: World, id: string): Clip {
   return world.tx((db) => {
-    if (!row(world, id, "clip")) return { error: `No saved link with id "${id}".` };
+    if (!row(world, id, "clip")) throw new Refused("missing", `No saved link with id "${id}".`);
     db.prepare("UPDATE link_items SET fetch = 'pending', fetch_error = NULL, fetch_tries = 0 WHERE id = ?").run(id);
     recordDomainEvent(world, said("refetch", id, {}));
     return toClip(row(world, id, "clip")!);
@@ -779,15 +775,15 @@ export function moveTopicsOutOfArea(world: World, id: string, moveTo: string | n
 /** Writes one part of an import the user confirmed. Each request names its import, so the parts add up to one thing
  * that can be undone. An address already kept is not added again; if it had no category, it takes this one. Sites
  * go into the tree without being pinned; saved things come in as seen, with the title the browser kept. */
-export function importLinks(world: World, input: { importId: string; entries: readonly ImportEntry[] }): LinkResult<{ added: number; filed: number; skipped: number }> {
-  if (!/^[\w-]{1,64}$/.test(input.importId)) return { error: "An import needs an id." };
-  if (input.entries.length > IMPORT_CHUNK * 2) return { error: `Send at most ${IMPORT_CHUNK * 2} bookmarks at a time.` };
+export function importLinks(world: World, input: { importId: string; entries: readonly ImportEntry[] }): { added: number; filed: number; skipped: number } {
+  if (!/^[\w-]{1,64}$/.test(input.importId)) throw new Refused("invalid", "An import needs an id.");
+  if (input.entries.length > IMPORT_CHUNK * 2) throw new Refused("invalid", `Send at most ${IMPORT_CHUNK * 2} bookmarks at a time.`);
   return world.tx((db) => {
     const now = new Date().toISOString();
     const kept = db.prepare("SELECT * FROM link_imports WHERE id = ?").get(input.importId);
     const itemIds: string[] = kept ? JSON.parse(kept.item_ids as string) : [];
     const topicIds: string[] = kept ? JSON.parse(kept.topic_ids as string) : [];
-    if (itemIds.length + input.entries.length > MAX_IMPORT) return { error: `One import takes at most ${MAX_IMPORT} bookmarks.` };
+    if (itemIds.length + input.entries.length > MAX_IMPORT) throw new Refused("invalid", `One import takes at most ${MAX_IMPORT} bookmarks.`);
     const topics = new Map<string, string | null>();
     const topicFor = (entry: ImportEntry): string | null => {
       const path = (entry.path ?? []).map((name) => text(name, 60)).filter(Boolean).slice(0, MAX_TOPIC_DEPTH);
@@ -843,10 +839,10 @@ export function importLinks(world: World, input: { importId: string; entries: re
 
 /** Takes an import back: what it added is removed, and the categories it made, once they are empty. What it filed
  * that was already there stays where it is now. */
-export function undoImport(world: World, importId: string): LinkResult<{ removed: number }> {
+export function undoImport(world: World, importId: string): { removed: number } {
   return world.tx((db) => {
     const kept = db.prepare("SELECT * FROM link_imports WHERE id = ?").get(importId);
-    if (!kept) return { error: "That import can no longer be undone." };
+    if (!kept) throw new Refused("state", "That import can no longer be undone.");
     const drop = db.prepare("DELETE FROM link_items WHERE id = ?");
     let removed = 0;
     for (const id of JSON.parse(kept.item_ids as string) as string[]) removed += Number(drop.run(id).changes);

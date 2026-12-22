@@ -20,6 +20,7 @@
 | [user-defined.md](user-defined.md) | 去掉写死：领域、早报、放假词等都是你的数据 |
 | [in-control.md](in-control.md) | 人始终在控制：产品、地图、决策 |
 | [errors.md](errors.md) | 出错时界面怎么说 |
+| [refusals.md](refusals.md) | 模块说「不行」只有一种方式：抛带 code 的 `Refused`，界面只有一条读法 |
 | [writing-style.md](writing-style.md) | Zirma 怎么写页：先写一版，在这页上改 |
 
 ## 今天、待办、日历、提醒
@@ -77,6 +78,9 @@
 | [browser.md](browser.md) | Zirma 用你登录过的 Chrome |
 | [engine-seam.md](engine-seam.md) | 引擎接缝：放不放行、运行读了什么、失败原因都回到核心，引擎只报事实，模块交出结构化来源 |
 | [module-host.md](module-host.md) | 模块宿主：模块的后台、模块之间的桥、状态刷新、路由表 |
+| [core-state-rules.md](core-state-rules.md) | 核心的状态规则只写在一处：运行的阶段在 `protocol`，通知只在 `notices.ts` 里结清或撤下，世界有自己的时钟 |
+| [unattended-rules.md](unattended-rules.md) | 没人在时的规矩写在工具身上：要你在的工具自己标出来，executor 一处拿掉；Zirma 的数据文件夹由核心自己知道 |
+| [job-runs.md](job-runs.md) | 后台差事只记一种账：核心的差事单，运行结束单子跟着结，许可只问一处，失败再试的规则写一遍 |
 
 ## 设置、账号、开发
 

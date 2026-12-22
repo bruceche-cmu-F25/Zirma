@@ -11,7 +11,6 @@ import type { MailView } from "./useMailView.ts";
 import type { Notice } from "./useNotice.ts";
 import type { OwnDrafts } from "./useOwnDrafts.ts";
 import type { WritingRuns } from "./useWritingRuns.ts";
-import { opResult } from "../../failure.ts";
 
 /** Drafts saved before versions had ids can already be open in two tabs. Use their original
  * key and creation time so both agree, without putting an address in a request id. */
@@ -46,7 +45,7 @@ export function useDraftActs({ messages, drafts, own, line, view, runs, notice }
 
   const sendOwn = async (draft: OwnDraft, input = draft.input) => {
     const requestId = draft.requestId ?? await legacySendId(draft);
-    opResult(await api.op("mail.send", input, requestId));
+    await api.op("mail.send", input, requestId);
     drop(draft);
     if (!draft.input.replyTo) notice.say(t("mail.sent.queued"));
   };

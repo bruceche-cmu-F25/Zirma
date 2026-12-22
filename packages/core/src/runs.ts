@@ -15,12 +15,12 @@ import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, re
 import { appendEvent, isRunWork, readRunEvents } from "./events.ts";
 import { attachFiles } from "./files.ts";
 import { iso, newId } from "./ids.ts";
-import { createNotice } from "./notices.ts";
-import { resultDestination, retireFailedEditions, retirePreviousEditions } from "./result-delivery.ts";
+import { createNotice, retireNotices, settleNotices, toldAboutRun } from "./notices.ts";
+import { resultDestination } from "./result-delivery.ts";
 import { FAILED_STREAK, failedStreak, heldForRetry, scheduledAttempt } from "./automation-retries.ts";
 import { TEMPLATE_TEXT } from "./automation-templates.ts";
 import { localeOf } from "./settings.ts";
-import { UNFINISHED_RUN_STATES } from "./schema.ts";
+import { inPhase } from "./run-phase.ts";
 import { grantFolder, grantTool } from "./grants.ts";
 import { grantCommand } from "./shell.ts";
 import { localDate } from "./time.ts";
@@ -28,6 +28,7 @@ import type { World } from "./world.ts";
 import type {
   AutomationTemplate, BroughtLink, CoreEvent, Run as WireRun, RunOutcome, RunRequest, RunState, Scope, SelectedAction, Speed, ThinkingLevel, ViewContext,
 } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 
 export const RUN_LEASE_MS = 60_000;
 
@@ -132,15 +133,12 @@ export class RunError extends Error {
   }
 }
 
-const TERMINAL: readonly RunState[] = ["completed", "failed", "cancelled"];
-const WAITING: readonly RunState[] = ["waiting_input", "waiting_permission"];
-/** Held by an executor: working, waiting on the user, or stopping. */
-const LEASED: readonly RunState[] = ["running", "cancelling", ...WAITING];
-const LEASED_SQL = LEASED.map((state) => `'${state}'`).join(", ");
+/** Held by an executor: working (stopping included), or waiting on the user. */
+const LEASED_SQL = inPhase("state", "leased");
 /** Working, with something in flight: only these lose their run when the lease runs out. A run waiting on the user
  * has nothing in flight, so time alone (the machine slept, nobody was there for a day) does not take it from its
  * executor; it ends when the user answers or cancels, or when the home node restarts (interruptOrphanedRuns). */
-const LAPSING_SQL = LEASED.filter((state) => !WAITING.includes(state)).map((state) => `'${state}'`).join(", ");
+const LAPSING_SQL = inPhase("state", "working");
 export const REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const OWNER = /^[A-Za-z0-9._:-]{1,80}$/;
 const PROFILE = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -183,8 +181,7 @@ function receiptsOf(db: DatabaseSync, runId: string): string[] {
 
 /** The question or interrupted attempt is no longer waiting for a decision. */
 function closeWaitingNotices(db: DatabaseSync, runId: string, now: number): void {
-  db.prepare(`UPDATE core_notices SET state = 'acknowledged', claimed_by = NULL, claim_until = NULL, updated_at = ?
-    WHERE kind IN ('run_request', 'run_interrupted') AND state IN ('pending', 'claimed', 'presented') AND json_extract(payload, '$.runId') = ?`).run(iso(now), runId);
+  settleNotices(db, { waitingOn: runId }, { now });
 }
 
 /** What a notice calls a run (`goal`): the user's words, or for an automation's run, the automation's name, which is
@@ -225,18 +222,19 @@ function tellResult(db: DatabaseSync, run: Run, outcome: RunOutcome, eventSeq: n
       ...(outcome.error ? { error: outcome.error } : {}), ...(streak === FAILED_STREAK ? { streak } : {}),
     },
   });
-  if (streak === FAILED_STREAK) retireFailedEditions(db, run.automationId!, run.id);
-  if (destination.keep === "latest" && outcome.status === "completed" && run.automationId) retirePreviousEditions(db, run.automationId, run.id);
+  // Whatever the Inbox held of this automation's that the new notice stands for is taken back.
+  if (streak === FAILED_STREAK) retireNotices(db, { editionsOf: run.automationId!, status: "failed", except: run.id }, { now });
+  if (destination.keep === "latest" && outcome.status === "completed" && run.automationId) retireNotices(db, { editionsOf: run.automationId, status: "completed", except: run.id }, { now });
 }
 
 /** For the automations' clock: says what was held back while a firing could still be tried again, now that no try is
  * coming. Once: a run that already has its notice is left alone. */
 export function releaseHeldRun(world: World, id: string, options: { now?: number } = {}): void {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   world.tx((db) => {
     const run = load(db, id);
     if (run.state !== "failed" && run.state !== "interrupted") return;
-    if (db.prepare("SELECT 1 FROM core_notices WHERE kind IN ('run_result', 'run_interrupted') AND json_extract(payload, '$.runId') = ? LIMIT 1").get(id)) return;
+    if (toldAboutRun(db, id)) return;
     const event = db.prepare("SELECT seq FROM core_events WHERE run_id = ? AND kind = ? ORDER BY seq DESC LIMIT 1").get(id, `run.${run.state}`);
     if (!event) return;
     if (run.state === "interrupted") createNotice(db, { eventSeq: event.seq as number, kind: "run_interrupted", payload: { runId: id, conversationId: run.conversationId, ...said(db, run) }, now });
@@ -284,7 +282,7 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
     ...(input.automationId ? { automationId: input.automationId } : {}), ...(attachments.length ? { attachments } : {}),
     ...(tuned ? { tuning } : {}),
   })).digest("hex");
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   return world.tx((db) => {
     const existing = db.prepare("SELECT * FROM core_runs WHERE request_id = ?").get(input.requestId);
     if (existing) {
@@ -322,9 +320,9 @@ export function submitRun(world: World, input: SubmitRunInput): { run: Run; repl
  * A run waiting on the user is left waiting (see LAPSING_SQL).
  */
 export function sweepRuns(world: World, options: { now?: number } = {}): void {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   world.tx((db) => {
-    for (const row of db.prepare(`SELECT * FROM core_runs WHERE state IN (${LAPSING_SQL}) AND lease_until <= ?`).all(iso(now))) {
+    for (const row of db.prepare(`SELECT * FROM core_runs WHERE ${LAPSING_SQL} AND lease_until <= ?`).all(iso(now))) {
       interrupt(db, toRun(row), now);
     }
   });
@@ -334,9 +332,9 @@ export function sweepRuns(world: World, options: { now?: number } = {}): void {
  * no other executor can be alive, so every leased run belongs to a dead one.
  */
 export function interruptOrphanedRuns(world: World, owner: string, options: { now?: number } = {}): number {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   return world.tx((db) => {
-    const rows = db.prepare(`SELECT * FROM core_runs WHERE state IN (${LEASED_SQL}) AND (lease_owner IS NULL OR lease_owner != ?)`).all(owner);
+    const rows = db.prepare(`SELECT * FROM core_runs WHERE ${LEASED_SQL} AND (lease_owner IS NULL OR lease_owner != ?)`).all(owner);
     for (const row of rows) interrupt(db, toRun(row), now);
     return rows.length;
   });
@@ -347,11 +345,11 @@ export function interruptOrphanedRuns(world: World, owner: string, options: { no
  */
 export function claimNextRun(world: World, owner: string, options: { leaseMs?: number; now?: number } = {}): Run | null {
   if (!OWNER.test(owner)) throw new Error("Invalid run owner");
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   sweepRuns(world, { now });
   return world.tx((db) => {
     const row = db.prepare(`SELECT * FROM core_runs q WHERE q.state = 'queued' AND NOT EXISTS (
-      SELECT 1 FROM core_runs a WHERE a.conversation_id = q.conversation_id AND a.state IN (${LEASED_SQL}))
+      SELECT 1 FROM core_runs a WHERE a.conversation_id = q.conversation_id AND ${inPhase("a.state", "leased")})
       ORDER BY q.created_at, q.rowid LIMIT 1`).get();
     if (!row) return null;
     const run = toRun(row);
@@ -374,14 +372,14 @@ export function attemptDay(world: World, runId: string): { attempt: number; date
 function owned(db: DatabaseSync, id: string, owner: string, now: number): Run {
   const run = load(db, id);
   // A waiting run stays its executor's past the lease's time (see LAPSING_SQL); its next heartbeat renews it.
-  const lapsed = Date.parse(run.leaseUntil!) <= now && !WAITING.includes(run.state);
-  if (run.leaseOwner !== owner || !LEASED.includes(run.state) || lapsed) throw new RunError("lease");
+  const lapsed = Date.parse(run.leaseUntil!) <= now && !runIs(run.state, "waiting");
+  if (run.leaseOwner !== owner || !runIs(run.state, "leased") || lapsed) throw new RunError("lease");
   return run;
 }
 
 /** Extends the lease. Tells the executor whether cancellation was requested. */
 export function heartbeatRun(world: World, id: string, owner: string, options: { leaseMs?: number; now?: number } = {}): { cancelRequested: boolean } {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   return world.tx((db) => {
     const run = owned(db, id, owner, now);
     db.prepare("UPDATE core_runs SET lease_until = ? WHERE id = ?").run(iso(now + (options.leaseMs ?? RUN_LEASE_MS)), id);
@@ -393,8 +391,8 @@ export function heartbeatRun(world: World, id: string, owner: string, options: {
  * a replaced or lapsed executor cannot overwrite a newer attempt.
  */
 export function finishRun(world: World, id: string, owner: string, result: Omit<RunOutcome, "receipts">, options: { now?: number } = {}): Run {
-  if (!TERMINAL.includes(result.status)) throw new Error("Unknown run outcome");
-  const now = options.now ?? Date.now();
+  if (!runIs(result.status, "ended")) throw new Error("Unknown run outcome");
+  const now = options.now ?? world.now();
   return world.tx((db) => {
     const run = owned(db, id, owner, now);
     const receipts = receiptsOf(db, id);
@@ -419,17 +417,17 @@ export function finishRun(world: World, id: string, owner: string, result: Omit<
  * engine actually stops. Already-finished runs are returned unchanged.
  */
 export function requestCancel(world: World, id: string, options: { now?: number } = {}): Run {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   return world.tx((db) => {
     const run = load(db, id);
-    if (TERMINAL.includes(run.state) || run.state === "cancelling") return run;
+    if (runIs(run.state, "ended") || run.state === "cancelling") return run;
     if (run.state === "queued" || run.state === "interrupted") {
       setState(db, run, "cancelled", now, { outcome: JSON.stringify({ status: "cancelled", receipts: receiptsOf(db, id) }) });
       closeWaitingNotices(db, id, now);
       runEvent(db, run, "cancelled", now);
     } else {
       // A waiting executor still owns the run after sleep. Give it time to record the engine's stop.
-      const lapsed = WAITING.includes(run.state) && Date.parse(run.leaseUntil!) <= now;
+      const lapsed = runIs(run.state, "waiting") && Date.parse(run.leaseUntil!) <= now;
       setState(db, run, "cancelling", now, { cancel_requested: 1, request: null, ...(lapsed ? { lease_until: iso(now + RUN_LEASE_MS) } : {}) });
       closeWaitingNotices(db, id, now);
       runEvent(db, run, "cancel_requested", now);
@@ -440,7 +438,7 @@ export function requestCancel(world: World, id: string, options: { now?: number 
 
 /** The user's decision to continue an interrupted run. A new attempt, not a replay. */
 export function resumeRun(world: World, id: string, options: { now?: number } = {}): Run {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   return world.tx((db) => {
     const run = load(db, id);
     if (run.state !== "interrupted" || run.setAside) throw new RunError("state");
@@ -475,7 +473,7 @@ const MAX_GRANT = 1000;
 
 /** The executor stops the run to ask. Only the lease holder of a running run may. */
 export function openRequest(world: World, id: string, owner: string, input: { kind: RunRequest["kind"]; question: string; options?: string[]; detail?: string; detailKind?: RunRequest["detailKind"]; grant?: string; always?: boolean; allowSession?: boolean; now?: number }): RunRequest {
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   const question = input.question.trim().slice(0, MAX_QUESTION);
   if (!question) throw new Error("A request needs a question");
   const grant = input.kind === "permission" && input.always && input.grant && input.grant.length <= MAX_GRANT ? input.grant : undefined;
@@ -509,11 +507,11 @@ export function openRequest(world: World, id: string, owner: string, input: { ki
 /** The user answered. Accepted only for the question currently asked. `by`: who answered, for an answer that
  * outlives the question (`always`): `home`, or a paired device's id. */
 export function answerRequest(world: World, id: string, input: { requestId: string; answer: string; by?: string; now?: number }): Run {
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   const answer = String(input.answer ?? "").trim().slice(0, MAX_ANSWER);
   const run = world.tx((db) => {
     const run = load(db, id);
-    if (!WAITING.includes(run.state) || !run.request) throw new RunError("state", "This run is not waiting for an answer");
+    if (!runIs(run.state, "waiting") || !run.request) throw new RunError("state", "This run is not waiting for an answer");
     if (run.request.id !== input.requestId) throw new RunError("conflict", "That question was already answered or replaced");
     if (run.request.kind === "permission" && !run.request.options.includes(answer)) throw new RunError("state", "Answer allow or deny");
     if (!answer) throw new RunError("state", "An answer is needed");
@@ -575,10 +573,17 @@ export function runState(world: World, id: string): RunState | null {
   return (world.db.prepare("SELECT state FROM core_runs WHERE id = ?").get(id)?.state as RunState | undefined) ?? null;
 }
 
-/** Whether a run is there and not yet ended (UNFINISHED_RUN_STATES). */
+/** The question a run is waiting on the user for; null when it is not waiting for one (or there is no such run). */
+export function waitingRequest(world: World, id: string): RunRequest | null {
+  const row = world.db.prepare("SELECT state, request FROM core_runs WHERE id = ?").get(id);
+  if (!row || !runIs(row.state as string, "waiting") || !row.request) return null;
+  return JSON.parse(row.request as string) as RunRequest;
+}
+
+/** Whether a run is there and not yet ended or interrupted (the protocol's `unfinished`). */
 export function isRunUnfinished(world: World, id: string): boolean {
   const row = world.db.prepare("SELECT state FROM core_runs WHERE id = ?").get(id);
-  return !!row && (UNFINISHED_RUN_STATES as readonly string[]).includes(row.state as string);
+  return !!row && runIs(row.state as string, "unfinished");
 }
 
 export function getRun(world: World, id: string): { run: Run; events: CoreEvent[] } {
@@ -606,7 +611,7 @@ export function conversationRuns(world: World, id: string, options: { before?: s
   const boundary = page.at(-1);
   const nextCursor = rows.length > size && boundary ? String(boundary.id) : null;
   if (!before && nextCursor && boundary) {
-    page.push(...world.db.prepare(`${scope} AND r.state IN (${LEASED_SQL})
+    page.push(...world.db.prepare(`${scope} AND ${inPhase("r.state", "leased")}
       AND (r.created_at, r.rowid) < (?, ?)${order}`)
       .all(id, boundary.created_at, boundary.history_order));
   }
@@ -624,7 +629,7 @@ export function listRuns(world: World, options: {
   const recent = world.db.prepare(`SELECT *, rowid AS position ${scope} ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(...args, limit);
   if (options.includeWaiting && recent.length === limit) {
     const boundary = recent[limit - 1];
-    const active = world.db.prepare(`SELECT * ${scope} AND state IN (${LEASED_SQL}) AND (created_at, rowid) < (?, ?)
+    const active = world.db.prepare(`SELECT * ${scope} AND ${LEASED_SQL} AND (created_at, rowid) < (?, ?)
       ORDER BY created_at DESC, rowid DESC`).all(...args, boundary.created_at, boundary.position);
     return [...recent, ...active].map(toRun);
   }
@@ -634,7 +639,7 @@ export function listRuns(world: World, options: {
 // ---- versions of a turn (docs/design/chat-regenerate.md) ---------------------
 
 /** Not finished yet: a conversation with one of these cannot have a turn done again, nor switch versions. */
-const UNFINISHED_SQL = UNFINISHED_RUN_STATES.map((state) => `'${state}'`).join(", ");
+const UNFINISHED_SQL = inPhase("state", "unfinished");
 
 /** The turn the conversation goes on from now: its newest run in use. */
 function lastInUse(db: DatabaseSync, conversationId: string): Run | null {
@@ -647,7 +652,7 @@ function versionable(db: DatabaseSync, run: Run): void {
   const conversation = db.prepare("SELECT project_id FROM core_conversations WHERE id = ?").get(run.conversationId);
   if (!conversation) throw new ConversationError("missing");
   if (conversation.project_id || run.automationId) throw new RunError("session");
-  if (db.prepare(`SELECT 1 FROM core_runs WHERE conversation_id = ? AND state IN (${UNFINISHED_SQL}) LIMIT 1`).get(run.conversationId)) throw new RunError("busy");
+  if (db.prepare(`SELECT 1 FROM core_runs WHERE conversation_id = ? AND ${UNFINISHED_SQL} LIMIT 1`).get(run.conversationId)) throw new RunError("busy");
   if (lastInUse(db, run.conversationId)?.id !== run.id) throw new RunError("not_last");
 }
 
@@ -666,7 +671,7 @@ export function againRun(world: World, id: string, input: { requestId: string; g
   const edited = input.goal?.trim();
   if (input.goal !== undefined && (!edited || edited.length > MAX_GOAL)) throw new RunError("invalid", `Goal must be 1–${MAX_GOAL} characters`);
   const hash = createHash("sha256").update(JSON.stringify({ again: id, ...(edited ? { goal: edited } : {}) })).digest("hex");
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   return world.tx((db) => {
     const existing = db.prepare("SELECT * FROM core_runs WHERE request_id = ?").get(input.requestId);
     if (existing) {
@@ -710,7 +715,7 @@ export function versionsOf(world: World, runIds: readonly string[]): string[] {
 
 /** Go on from this version of the conversation's last turn; the turn's other versions are set aside. */
 export function useVersion(world: World, id: string, options: { now?: number } = {}): Run {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? world.now();
   return world.tx((db) => {
     const run = load(db, id);
     const root = run.versionOf ?? run.id;
@@ -768,7 +773,7 @@ export function listAutomationRuns(world: World, automationId: string, before: s
 export function conversationBefore(world: World, run: Run, options: { turns?: number; chars?: number } = {}): Array<{ role: "user" | "assistant"; text: string }> {
   const chars = options.chars ?? 1000;
   const rows = world.db.prepare(`SELECT * FROM core_runs WHERE conversation_id = ? AND id != ? AND set_aside = 0
-    AND state IN ('completed', 'failed', 'cancelled') AND created_at <= ?
+    AND ${inPhase("state", "ended")} AND created_at <= ?
     ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(run.conversationId, run.id, run.createdAt, options.turns ?? 6).map(toRun).reverse();
   return rows.flatMap((past) => [
     { role: "user" as const, text: past.goal.slice(0, chars) },

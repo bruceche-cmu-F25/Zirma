@@ -124,11 +124,11 @@ test("what is not there is refused, and nothing is put on", () => {
   const { op, goal, hands, todo } = setup();
   const job = goal("A backend offer by March");
   const one = todo("Update the résumé");
-  assert.equal(op("goal.attach", { id: "nope", part: `todo:${one}` }).code, "not_found");
-  assert.equal(op("goal.attach", { id: job, part: "todo:nope" }).code, "not_found");
-  assert.equal(op("goal.attach", { id: job, part: "automation:nope" }).code, "not_found");
+  assert.throws(() => op("goal.attach", { id: "nope", part: `todo:${one}` }), { name: "Refused", code: "missing" });
+  assert.throws(() => op("goal.attach", { id: job, part: "todo:nope" }), { name: "Refused", code: "missing" });
+  assert.throws(() => op("goal.attach", { id: job, part: "automation:nope" }), { name: "Refused", code: "missing" });
   assert.deepEqual(hands(job).mine, []);
-  assert.equal((hands("nope") as unknown as { code?: string }).code, "not_found");
+  assert.throws(() => hands("nope"), { name: "Refused", code: "missing" });
 });
 
 test("Zirma's hands hold the goal's automations that are on", () => {

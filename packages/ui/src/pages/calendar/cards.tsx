@@ -6,13 +6,14 @@ import { useClient } from "../../client.tsx";
 import { Linked, OutLink } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
 import { calendarName } from "../../calendarName.ts";
-import { calendarRefusal } from "../../shell/calendarRefusal.ts";
+import { alreadyGone, calendarRefusal } from "../../shell/calendarRefusal.ts";
+import { slipReasons, type Slip } from "../../shell/said.ts";
 import { Select } from "../../shell/Select.tsx";
 import { addDays, key, clock, minutesIn, dayDiff, draftWhen, eventWhen, sameWhen, whenText, type Shown, type Draft, type Target } from "./model.ts";
 import { ProposalSteps } from "../../shell/ProposalSteps.tsx";
 import { useDecisionProblem, useProblem } from "../../shell/Problem.tsx";
 
-export function EventCard({ event, proposal, onClose, onEdit, onDelete, onSay }: { event: Shown; proposal?: Proposal; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
+export function EventCard({ event, proposal, slip, onClose, onEdit, onDelete, onSay }: { event: Shown; proposal?: Proposal; slip?: Slip; onClose(): void; onEdit?: () => void; onDelete?: () => void; onSay?: () => void }) {
   const api = useClient();
   const when = whenText(event);
   const [busy, setBusy] = useState(false);
@@ -49,7 +50,7 @@ export function EventCard({ event, proposal, onClose, onEdit, onDelete, onSay }:
       </p>
       {proposal && (
         <>
-          <p className="quiet">{t("cal.proposed")}</p>
+          <p className="quiet">{[t("cal.proposed"), ...(slip ? slipReasons(slip) : [])].join(" · ")}</p>
           <ProposalSteps steps={proposal.steps} />
           <div className="ev-foot">
             <span className={error ? "ev-error" : undefined} role={error ? "alert" : undefined}>{error}</span>
@@ -71,12 +72,13 @@ export function DeleteAsk({ event, onClose, onDeleted }: { event: CalendarEvent;
   const remove = () => {
     setBusy(true);
     setError(null);
-    api.op("calendar.delete", { account: event.account, id: event.id }).then((response) => {
-      const result = response.result as { error?: string };
-      if (result.error && result.error !== "gone") return setError(calendarRefusal(result));
+    const deleted = () => {
       onDeleted({ id: event.id, account: event.account, calendarId: event.calendarId, added: false, removed: true });
       onClose();
-    }).catch((reason: Error) => setError(reason)).finally(() => setBusy(false));
+    };
+    // One that is gone already is as good as deleted.
+    api.op("calendar.delete", { account: event.account, id: event.id }).then(deleted, (reason: unknown) => alreadyGone(reason) ? deleted() : setError(calendarRefusal(reason)))
+      .finally(() => setBusy(false));
   };
   const hint = event.attendees > 1 ? t("cal.tellsGuests", { n: event.attendees - 1 }) : event.recurring ? t("cal.deleteOne") : "";
   return (
@@ -135,11 +137,11 @@ export function EventEditor({ draft, targets, k, range, onChange, onClose, onSav
     setSaving(true);
     setError(null);
     api.op(op, input).then((response) => {
-      const result = response.result as { id?: string; k?: string; error?: string };
-      if (result.error && result.error !== "nothing") return setError(calendarRefusal(result));
-      if (!result.error) onSaved({ ...change, id: result.id ?? change.id, ...(result.k ? { k: result.k } : {}) });
+      const result = response.result as { queued: string | null; id?: string; k?: string };
+      // Nothing to change: nothing was sent.
+      if (result.queued) onSaved({ ...change, id: result.id ?? change.id, ...(result.k ? { k: result.k } : {}) });
       onClose();
-    }).catch((reason: Error) => setError(reason)).finally(() => setSaving(false));
+    }, (reason: unknown) => setError(calendarRefusal(reason))).finally(() => setSaving(false));
   };
 
   const hint = event && event.attendees > 1 ? t("cal.tellsGuests", { n: event.attendees - 1 }) : event?.recurring ? t("cal.onlyThis") : "";

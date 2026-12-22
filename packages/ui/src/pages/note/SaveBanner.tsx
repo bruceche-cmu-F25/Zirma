@@ -3,7 +3,7 @@
  * not read back as shown, or saving failed (try again). A copy is a new page with the editor's words. */
 import { failureKind, failureWhy } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
-import type { SaveState } from "./NoteEditor.tsx";
+import type { SaveState } from "./usePageSave.ts";
 
 export function SaveBanner({ save, gone, title, parent, onTheirs, onCopy, onRecent, onRetry }: {
   save: SaveState;

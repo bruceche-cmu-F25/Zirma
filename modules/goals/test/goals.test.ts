@@ -3,7 +3,7 @@
  * made-up goals. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
@@ -14,9 +14,10 @@ import { createGoalsModule, freeStepId, indexGoals, nameFrom, readGoal, readOutl
 
 function setup(locale: "zh" | "en" = "zh") {
   const root = mkdtempSync(join(tmpdir(), "zirma-goals-test-"));
-  const notes = createNotesModule({ defaultRoot: root });
+  // What is kept by a page's path outside the notes follows through the notes' own `onMoved` (cli.ts).
   const moved: string[] = [];
-  const module = createGoalsModule({ notes, onMoved: (_world, from, to) => { moved.push(`${from} -> ${to}`); } });
+  const notes = createNotesModule({ defaultRoot: root, onMoved: (_world, { from, to }) => { if (!moved.includes(`${from} -> ${to}`)) moved.push(`${from} -> ${to}`); } });
+  const module = createGoalsModule({ notes });
   const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...notes.migrations, ...module.migrations]);
   world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', ?, '2026-01-01T00:00:00Z')").run(JSON.stringify(locale));
   const { library } = notes.library(world);
@@ -152,8 +153,9 @@ test("the user changes the sentence, the why, the deadline, the pace and the nam
   op("goal.update", { id, name: "小产品" });
   assert.ok(existsSync(join(root, "目标/小产品/计划.md")) && !existsSync(join(root, "目标/做一个能收款的小产品")));
   assert.deepEqual([goals()[0].id, goals()[0].name, detail(id).pages.route], [id, "小产品", "目标/小产品/计划"]);
-  assert.deepEqual(moved, ["目标/做一个能收款的小产品 -> 目标/小产品"]);
-  assert.equal(op("goal.update", { id: "nope", pace: 2 }).code, "not_found");
+  // The folder's move comes first, with the pages under it; reading the folder again may tell of them once more.
+  assert.equal(moved[0], "目标/做一个能收款的小产品 -> 目标/小产品");
+  assert.throws(() => op("goal.update", { id: "nope", pace: 2 }), { name: "Refused", code: "missing" });
 });
 
 test("the big picture and the route are read from their pages; a step is done when the user says so", () => {
@@ -187,8 +189,18 @@ test("the big picture and the route are read from their pages; a step is done wh
   assert.deepEqual(goals()[0].stages[0].steps.map((step) => [step.title, step.done]), [["买域名", false], ["先放一页上网", true]]);
   assert.deepEqual(op("goal.step", { id, step: "s1", done: false }), { key: "s1", done: false });
   assert.equal(goals()[0].stages[0].steps[1].done, false);
-  assert.equal(op("goal.step", { id, step: "nope", done: true }).code, "not_found");
-  assert.equal(op("goal.step", { id, step: "#9", done: true }).code, "not_found");
+  assert.throws(() => op("goal.step", { id, step: "nope", done: true }), { name: "Refused", code: "missing" });
+  assert.throws(() => op("goal.step", { id, step: "#9", done: true }), { name: "Refused", code: "missing" });
+});
+
+test("a goal whose file is gone is refused before its folder is renamed: nothing was written", () => {
+  const { op, goals, moved, root } = setup();
+  const { id } = op("goal.create", { sentence: "学会配色" }) as { id: string };
+  const [{ folder }] = goals();
+  rmSync(join(root, `${folder}/目标.md`));
+  assert.throws(() => op("goal.update", { id, name: "配色", pace: 3 }), { name: "Refused", code: "missing" });
+  assert.ok(existsSync(join(root, folder)), "the folder keeps its name");
+  assert.deepEqual(moved, []);
 });
 
 test("a folder made by hand is a goal; a copy gets its own id; a removed goal comes back with its record", () => {

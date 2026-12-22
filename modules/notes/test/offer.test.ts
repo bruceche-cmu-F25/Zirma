@@ -10,15 +10,24 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptProposal, CORE_MIGRATIONS, declineProposal, getProposal, listOpenProposals, openProposal, openWorld, submitRun, withCoreContext, type ProposalStep, type World } from "@zirma/core";
+import { acceptProposal, claimNextRun, CORE_MIGRATIONS, declineProposal, finishRun, getProposal, listOpenProposals, openProposal, openWorld, submitRun, withCoreContext, type ProposalStep, type World } from "@zirma/core";
 import { applyStep, runTools, type ModuleServices } from "@zirma/module-kit";
 import { chatOfLine } from "@zirma/protocol";
 import { createNotesModule, Library } from "../src/index.ts";
-import { appliedEntries, flipHistory, pageDetail } from "../src/domain.ts";
+import { pageDetail } from "../src/page-index.ts";
+import { appliedEntries, flipHistory } from "../src/history.ts";
 import { addressOfLine, offerKey, type BringInput } from "../src/offer.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 
 const PAGE = "# Indexes\n\nB-trees keep keys in order.\n\nHash indexes do not.\n";
+
+/** A conversation the user had before: its one turn taken up and ended, as the executor does it. */
+function talked(world: World, requestId: string, goal: string) {
+  const run = submitRun(world, { requestId, goal, profile: "assistant" }).run;
+  assert.equal(claimNextRun(world, "test")?.id, run.id, "the executor takes up this run");
+  finishRun(world, run.id, "test", { status: "completed" });
+  return run;
+}
 
 async function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "zirma-offer-test-"));
@@ -32,11 +41,11 @@ async function setup(t: TestContext) {
   writeFileSync(join(root, "Already.md"), "Here.\n");
   await module.sync!.run(world, {} as ModuleServices, new AbortController().signal);
   // An earlier conversation of the user's, to be brought as a card.
-  const earlier = submitRun(world, { requestId: "old", goal: "Which index for range queries?", profile: "assistant" }).run;
+  const earlier = talked(world, "old", "Which index for range queries?");
   /** A turn asked on the page `open` with the cursor in the block `at`, running, as the home node leases it. */
   const running = (requestId: string, open: string | null = "Indexes", at?: string) => {
     const run = submitRun(world, { requestId, goal: "x", profile: "assistant", context: { view: "note.list", ...(open ? { open: { id: open, ...(at ? { at } : {}) } } : {}) } }).run;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), run.id);
+    assert.equal(claimNextRun(world, "test")?.id, run.id, "the executor takes up this run");
     return run;
   };
   const tool = (name: string, run: string, params: Record<string, unknown>) =>
@@ -169,11 +178,12 @@ test("another app writes the page in the instant of the save: its version stays,
   Library.prototype.beforeSwap = () => writeFileSync(join(root, "Indexes.md"), theirs);
   let done: ReturnType<typeof accept>;
   try { done = accept(offer.id); } finally { delete Library.prototype.beforeSwap; }
-  assert.equal(done.state, "failed");
-  assert.equal(done.outcome?.error, "Not brought: changed");
+  // The page changed under it: stale, as if seen before anything ran (refusals.md R5).
+  assert.equal(done.state, "stale");
+  assert.deepEqual(done.outcome, { error: "Not brought: changed", code: "changed" });
   assert.equal(text("Indexes"), theirs, "the other app's words are on the page, none of the offer's");
   assert.deepEqual(history("Indexes"), []);
-  // Asked again, the same things can be laid out and go in: a yes that failed was not a no.
+  // Asked again, the same things can be laid out and go in: a yes that went stale was not a no.
   const again = await offered();
   assert.equal(accept(again.id).state, "executed");
   assert.equal(text("Indexes"), `${withLines(A, B)}\nTyped in another app.\n`);
@@ -266,7 +276,7 @@ test("a file changed again before a failed write could be taken out is never wri
 test("a conversation's line is written the way its readers read it, whatever its title holds", async (t) => {
   const { world, running, tool, accept, text, history } = await setup(t);
   const titles = ["C:\\", "a ] b [ c", "two\nlines \\] here"];
-  const chats = titles.map((goal, index) => submitRun(world, { requestId: `titled-${index}`, goal, profile: "assistant" }).run.conversationId);
+  const chats = titles.map((goal, index) => talked(world, `titled-${index}`, goal).conversationId);
   const run = running("ask-1");
   await tool("note_offer", run.id, { items: chats.map((id) => ({ address: `zirma://chat/${id}`, why: "related" })) });
   const [offer] = listOpenProposals(world);

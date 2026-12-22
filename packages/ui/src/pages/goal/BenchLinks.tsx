@@ -18,7 +18,7 @@ import type { Clip } from "@zirma/module-links/types";
 import { asLinks, linksOf, rowsOf, withRows, writeLink, type DeskLink } from "@zirma/module-notes/markdown";
 import type { NoteCard } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
-import { opResult, quietly } from "../../failure.ts";
+import { quietly } from "../../failure.ts";
 import { t, type Key } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -92,14 +92,14 @@ export function BenchLinks({ widget, change }: WidgetProps) {
   const save = async (said: string, name: string) => {
     const paste = parseLinkPaste(said);
     if (!paste) return false;
-    const { clip, existing } = opResult(await api.op("link.save", { url: paste.url, ...(paste.title ? { sharedTitle: paste.title } : {}), ...(paste.note ? { note: paste.note } : {}) })) as { clip: Clip; existing: boolean };
+    const { clip, existing } = (await api.op("link.save", { url: paste.url, ...(paste.title ? { sharedTitle: paste.title } : {}), ...(paste.note ? { note: paste.note } : {}) })).result as { clip: Clip; existing: boolean };
     const added = put([{ url: clip.url, name }]);
     setCard(null);
     if (!added.length) { tell.say({ text: t("bench.links.had") }); return true; }
     tell.say({
       text: t(existing ? "bench.links.put" : "bench.links.saved"),
       // Taken back: its row goes, and the link itself too when it was this press that saved it.
-      undo: act(async () => { unput(added); if (!existing) opResult(await api.op("link.remove", { id: clip.id })); }),
+      undo: act(async () => { unput(added); if (!existing) await api.op("link.remove", { id: clip.id }); }),
     });
     return true;
   };

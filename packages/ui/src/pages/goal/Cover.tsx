@@ -8,24 +8,21 @@
  *
  * A folder with no cover yet offers to set one up; nothing is written into the user's notes before they ask. */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
-import type { GoalDetail, GoalOp, GoalTemplates } from "@zirma/module-goals/types";
-import type { HistoryEntry, NoteOp, NotePage, PageDetail } from "@zirma/module-notes/types";
+import type { GoalDetail, GoalTemplates } from "@zirma/module-goals/types";
+import type { HistoryEntry, NotePage, PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
-import { quietly, refusal } from "../../failure.ts";
+import { quietly, refusedCode } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { useMenu } from "../../shell/useMenu.ts";
-import { useOpAnswer } from "../../shell/useOpAnswer.ts";
 import { HistoryPanel, usePageHistory, type PageHistory } from "../note/History.tsx";
-import { NoteEditor, type EditorHandle, type SaveState } from "../note/NoteEditor.tsx";
+import { NoteEditor, type EditorHandle } from "../note/NoteEditor.tsx";
 import { undoWhy } from "../note/notesModel.ts";
-
-type Answer = { error?: string; code?: string; id?: string; page?: string };
-const useOp = () => useOpAnswer<GoalOp, Answer>();
-
+import type { SaveState } from "../note/usePageSave.ts";
+import { useGoalOp } from "./goalOp.ts";
 
 /* ── The page itself: read, kept in step, saved by the editor ── */
 
@@ -45,7 +42,6 @@ interface CoverPage {
 
 function useCover(bench: string | null, mtime: number | undefined): CoverPage {
   const api = useClient();
-  const noteOp = useOpAnswer<NoteOp, { ok?: boolean; reason?: string }>();
   const tell = useTell();
   const act = useAct();
   const [page, setPage] = useState<PageDetail | null>(null);
@@ -61,9 +57,8 @@ function useCover(bench: string | null, mtime: number | undefined): CoverPage {
     setFailed(null);
     if (!bench) return;
     let live = true;
-    api.query<PageDetail & { error?: string }>("note.page", { id: bench }).then((found) => {
+    api.query<PageDetail>("note.page", { id: bench }).then((found) => {
       if (!live) return;
-      if (found.error) { setFailed(refusal(found)); return; }
       loadedAt.current = found.mtime;
       setPage(found);
     }, (error: unknown) => { if (live) setFailed(error); });
@@ -82,8 +77,8 @@ function useCover(bench: string | null, mtime: number | undefined): CoverPage {
   const flip = act(async (entry: HistoryEntry) => {
     if (!bench) return;
     if (editor.current && !await editor.current.flush()) return;
-    const answer = await noteOp("note.undo", { entry: entry.id, redo: entry.undone });
-    if (answer.ok === false) tell.say({ text: t(undoWhy(answer.reason)) });
+    const why = await api.op("note.undo", { entry: entry.id, redo: entry.undone }).then(() => null, refusedCode);
+    if (why !== null) tell.say({ text: t(undoWhy(why)) });
     const found = await api.query<PageDetail>("note.page", { id: bench });
     editor.current?.load(found.text, found.fp);
     loadedAt.current = found.mtime;
@@ -97,15 +92,14 @@ function useCover(bench: string | null, mtime: number | undefined): CoverPage {
 
 /** Sets a cover up for a folder that has none. */
 function useMakeCover(goal: string, onMade: () => void): { busy: boolean; make(): Promise<void> } {
-  const op = useOp();
-  const tell = useTell();
+  const op = useGoalOp();
   const act = useAct();
   const [busy, setBusy] = useState(false);
   const make = act(async () => {
     setBusy(true);
     try {
-      const made = await op("goal.page", { id: goal, which: "bench" });
-      if (made.error) tell.failed(refusal(made)); else onMade();
+      await op("goal.page", { id: goal, which: "bench" });
+      onMade();
     } finally { setBusy(false); }
   });
   return { busy, make };
@@ -190,9 +184,11 @@ export function Cover({ goal, top, templates, mtime, linked, onPage, onMade }: {
         </span>
       </div>
       <SaveLines save={cover.save} onTheirs={cover.theirs} />
-      <NoteEditor key={`${page.library}:${page.id}`} detail={page} readOnly={false} mode={source ? "page" : "bench"} arranging={arranging} handle={editor} onState={cover.setSave}
-        onLink={(target) => { const to = linked(target); if (to) void editor.current?.flush().then(saved => { if (saved) onPage(to.id); }); }}
-        exists={(target) => !!linked(target)} onError={(message) => tell.say({ text: message })} />
+      <NoteEditor key={`${page.library}:${page.id}`} detail={page} readOnly={false} mode={source ? "page" : "bench"} arranging={arranging} handle={editor} save={{ onState: cover.setSave }}
+        links={{
+          onLink: (target) => { const to = linked(target); if (to) void editor.current?.flush().then(saved => { if (saved) onPage(to.id); }); },
+          exists: (target) => !!linked(target),
+        }} onError={(message) => tell.say({ text: message })} />
       {/* The page as it is written is one press away (「原文」); a tidying's original is not something a cover has. */}
       {history.open && <HistoryPanel history={history} onMarkdown={() => { history.close(); setSource(true); }} onOriginal={() => undefined} onFlip={(entry) => void cover.flip(entry)} />}
       {keeping && <TemplateCard goal={goal} templates={templates} before={() => editor.current?.flush() ?? Promise.resolve(true)} onClose={() => setKeeping(false)} />}
@@ -208,7 +204,7 @@ function TemplateCard({ goal, templates, before, onClose }: {
   before(): Promise<boolean>;
   onClose(): void;
 }) {
-  const op = useOp();
+  const op = useGoalOp();
   const tell = useTell();
   const [name, setName] = useState(goal.name);
   const [busy, setBusy] = useState(false);
@@ -220,8 +216,7 @@ function TemplateCard({ goal, templates, before, onClose }: {
     setBusy(true);
     try {
       if (!await before()) { tell.say({ text: t("notes.failed") }); return; }
-      const answer = await op("goal.template_save", { id: goal.id, name: named });
-      if (answer.error) { tell.failed(refusal(answer)); return; }
+      await op("goal.template_save", { id: goal.id, name: named });
       tell.say({ text: t("bench.saveAs.done", { name: named }) });
       onClose();
     } catch (error) { tell.failed(error); } finally { setBusy(false); }

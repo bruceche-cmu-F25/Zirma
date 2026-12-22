@@ -7,13 +7,21 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { conversationsAbout, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, conversationsAbout, CORE_MIGRATIONS, finishRun, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles, runTools, type ModuleServices } from "@zirma/module-kit";
 import { askConnect, connectFailed, connectStarted, connectStates, createNotesModule } from "../src/index.ts";
 import { movePage } from "../src/domain.ts";
 import { retryConnect, scopeFor } from "../src/connect.ts";
 
 const SCOPE = { title: "规整：机器学习", pages: ["机器学习/第 1 讲", "机器学习/第 2 讲"] };
+
+/** A conversation the user had about the pages: its one turn taken up, answered and ended, as the executor does it. */
+function talked(world: World, requestId: string, goal: string, reply: string) {
+  const run = submitRun(world, { requestId, goal, profile: "assistant", context: { view: "note.list", scope: SCOPE } }).run;
+  assert.equal(claimNextRun(world, "test")?.id, run.id, "the executor takes up this run");
+  finishRun(world, run.id, "test", { status: "completed", reply });
+  return run;
+}
 
 async function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-connect-test-"));
@@ -34,7 +42,7 @@ async function setup() {
   /** A run made and leased the way the home node makes one: in a conversation about the pages, or a save's. */
   const running = (requestId: string, profile: string, context?: unknown) => {
     const run = submitRun(world, { requestId, goal: "x", profile, ...(context ? { context } : {}) }).run;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), run.id);
+    assert.equal(claimNextRun(world, "test")?.id, run.id, "the executor takes up this run");
     return run;
   };
   const chat = (run: string, name: string, params: Record<string, unknown>) => withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } },
@@ -73,8 +81,7 @@ test("in a conversation about some pages, search, read and list stay within them
 
 test("saving a conversation: a line without a source is sent back, the page is written once in the user's layer with the conversation linked", async () => {
   const { world, root, running, job } = await setup();
-  const talk = submitRun(world, { requestId: "talk", goal: "为什么只看支持向量？", profile: "assistant", context: { view: "note.list", scope: SCOPE } }).run;
-  world.db.prepare("INSERT INTO core_run_replies (run_id, reply) VALUES (?, ?)").run(talk.id, "因为别的点的乘子是零。");
+  const talk = talked(world, "talk", "为什么只看支持向量？", "因为别的点的乘子是零。");
 
   assert.deepEqual(askConnect(world, { conversation: "nope", pages: SCOPE.pages, title: "机器学习 · 体系", parent: "机器学习" }, "zh"), { ok: false, reason: "conversation" });
   assert.deepEqual(askConnect(world, { conversation: talk.conversationId, pages: ["没有这页"], title: "x", parent: null }, "zh"), { ok: false, reason: "pages" });
@@ -118,8 +125,7 @@ test("saving a conversation: a line without a source is sent back, the page is w
 
 test("lines that still name no source after being sent back twice are left out, and the count is told", async () => {
   const { world, running, job } = await setup();
-  const talk = submitRun(world, { requestId: "talk", goal: "讲个大概", profile: "assistant", context: { view: "note.list", scope: SCOPE } }).run;
-  world.db.prepare("INSERT INTO core_run_replies (run_id, reply) VALUES (?, ?)").run(talk.id, "两讲。");
+  const talk = talked(world, "talk", "讲个大概", "两讲。");
   const asked = askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "体系", parent: null, ask: "只要公式" }, "zh");
   assert.ok(asked.ok);
   assert.match(asked.goal, /<wanted>\n只要公式\n<\/wanted>/);
@@ -148,8 +154,7 @@ test("a page renamed or moved since the conversation began is still in its scope
 
 test("a save that ended without a page is asked again as it was; the old one is put away", async () => {
   const { world } = await setup();
-  const talk = submitRun(world, { requestId: "talk", goal: "讲个大概", profile: "assistant", context: { view: "note.list", scope: SCOPE } }).run;
-  world.db.prepare("INSERT INTO core_run_replies (run_id, reply) VALUES (?, ?)").run(talk.id, "两讲。");
+  const talk = talked(world, "talk", "讲个大概", "两讲。");
   const first = askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "体系", parent: "机器学习", ask: "只要公式" }, "zh");
   assert.ok(first.ok);
   assert.deepEqual(retryConnect(world, first.id, "zh"), { ok: false, reason: "not_failed" }, "only one that failed");
@@ -163,8 +168,7 @@ test("a save that ended without a page is asked again as it was; the old one is 
 
 test("整理进这一页: the conversation goes at the end of a page that exists, through the one guarded write, the page's words untouched", async () => {
   const { world, root, running, job } = await setup();
-  const talk = submitRun(world, { requestId: "talk-into", goal: "为什么只看支持向量？", profile: "assistant", context: { view: "note.list", scope: SCOPE } }).run;
-  world.db.prepare("INSERT INTO core_run_replies (run_id, reply) VALUES (?, ?)").run(talk.id, "因为别的点的乘子是零。");
+  const talk = talked(world, "talk-into", "为什么只看支持向量？", "因为别的点的乘子是零。");
 
   assert.deepEqual(askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "x", parent: null, into: "zirma_notes/关于你" }, "zh"), { ok: false, reason: "into" });
   assert.deepEqual(askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "x", parent: null, into: "没有这页" }, "zh"), { ok: false, reason: "into" });

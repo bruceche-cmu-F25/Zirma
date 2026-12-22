@@ -17,11 +17,10 @@
  * by that welcome (docs/design/attention.md): it is not said one by one after.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { awayChanges, awayResults } from "./result-delivery.ts";
+import { awayChanges, awayResults } from "./away.ts";
 import { appendEvent } from "./events.ts";
 import { iso } from "./ids.ts";
-import { noticeClass } from "./attention.ts";
-import { createNotice, handNotice, tellInWelcome, type Notice } from "./notices.ts";
+import { createNotice, handNotice, retireNotices, tellInWelcome, waitingOnYou, type Notice } from "./notices.ts";
 import type { World } from "./world.ts";
 import type { AwayDigest } from "@zirma/protocol";
 
@@ -48,15 +47,12 @@ const CLIENT = /^[A-Za-z0-9._:-]{1,80}$/;
 const localDay = (ms: number) => new Date(ms).toDateString();
 
 function digest(db: DatabaseSync, since: { seq: number; at: string }, now: number): AwayDigest {
-  const open = db.prepare(`SELECT kind, payload FROM core_notices WHERE kind != 'welcome'
-    AND state IN ('pending', 'claimed', 'presented') AND (expires_at IS NULL OR expires_at > ?)`).all(iso(now)) as { kind: string; payload: string }[];
-  const waiting = open.filter((row) => noticeClass(row.kind, JSON.parse(row.payload) as Record<string, unknown>) === "needs_you").length;
   return {
     since: since.at,
     awayMs: now - Date.parse(since.at),
     runs: awayResults(db, since.at, iso(now)),
     changes: awayChanges(db, since.seq, cursor(db)),
-    waiting,
+    waiting: waitingOnYou(db, now),
   };
 }
 
@@ -91,7 +87,7 @@ export function isReturn(lastActive: number | null, latest: { kind: string; at: 
 export function reportPresence(world: World, input: { clientId: string; kind: PresenceKind; now?: number } & PresenceOptions): PresenceResult {
   if (!CLIENT.test(input.clientId)) throw new Error("Invalid client id");
   if (!PRESENCE_KINDS.includes(input.kind)) throw new Error("Invalid presence kind");
-  const now = input.now ?? Date.now();
+  const now = input.now ?? world.now();
   const latestOf = (was: Seen) => (was.away ? { kind: "presence.away", at: was.away.at } : was.active ? { kind: "presence.active", at: was.active.at } : null);
   if (input.kind === "active") {
     // "Still here", a moment after the last one: nothing to write down, so not even a transaction.
@@ -116,8 +112,7 @@ export function reportPresence(world: World, input: { clientId: string; kind: Pr
       return { returned: false, notice: null };
     }
     // Only the newest welcome matters; an older one nobody presented is stale.
-    db.prepare(`UPDATE core_notices SET state = 'expired', updated_at = ?, claimed_by = NULL, claim_until = NULL
-      WHERE kind = 'welcome' AND state IN ('pending', 'claimed')`).run(iso(now));
+    retireNotices(db, { unshownWelcomes: true }, { now });
     // Away since the last activity, or since the explicit `away` if that came later.
     const since = was.away ?? was.active;
     const away = digest(db, { seq: since.seq, at: since.iso }, now);

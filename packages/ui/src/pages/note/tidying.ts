@@ -8,6 +8,7 @@ import type { CoreEvent, Run } from "@zirma/protocol";
 import type { TidyState } from "@zirma/module-notes/types";
 import { useTransient } from "../../transient.ts";
 import type { Pasted } from "./Tidy.tsx";
+import type { Material } from "./square.ts";
 
 /** A tidying the open page goes after, and the page it was on when last seen there. */
 export interface Followed { id: string; page: string }
@@ -36,6 +37,64 @@ export function overtaken(tidyAll: readonly TidyState[], starting: Starting | nu
     tidied: [...new Map(tidyAll.map((one) => [one.page, one])).values()]
       .filter((one) => (one.state === "done" || one.state === "held") && offers[one.page] && offers[one.page].after !== one.id).map((one) => one.page),
   };
+}
+
+/** A file's name, from the path it is kept at. */
+export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** An answer Zirma put into a page from here (「放进这一页」, notes-agent.md §3.4), or wrote into it when asked in
+ * words: the change in its history, to take back; the words it added, to tidy the page with; and whether the page
+ * had no words before (it drafted it). */
+export interface PutFor { page: string; entry: string; added?: number; text?: string; drafted?: boolean }
+
+/** The one line at the top of the open page (Tidy.tsx `TidyLine`): which of its kinds, and what that one says. */
+export type TopLine =
+  | { kind: "running"; merging: boolean; explaining?: string }
+  | { kind: "done" | "held" | "failed"; tidy: TidyState }
+  | { kind: "note"; text: string }
+  | { kind: "drafted" | "put"; put: PutFor }
+  | { kind: "keep"; material: Material }
+  | { kind: "found"; id: string; n: number }
+  | { kind: "made"; pasted: boolean }
+  | { kind: "offer"; pasted: Pasted };
+
+/** Which line is at the top of the open page `at`, or none: one at a time. What the home node knows comes first (a
+ * tidying running, done, held for a yes, or failed); then what this window knows, newest kind first (a line said
+ * once, an answer put in, a material dropped to keep, an offer Zirma found and the user set aside, a page Zirma just
+ * made, something pasted to tidy). */
+export function topLine(at: string, now: {
+  tidy: TidyState | null;
+  starting: Starting | null;
+  /** The tidying that renamed the open page: it is followed there, so its start says nothing here. */
+  renamed: TidyState | undefined;
+  offers: Readonly<Record<string, Pasted>>;
+  note: { page: string; text: string } | null;
+  put: PutFor | null;
+  /** Materials dropped on pages, waiting for what to keep of them; asked about only where there is a bar to ask in. */
+  toKeep: Readonly<Record<string, Material>>;
+  bar: boolean;
+  /** What Zirma found to bring into the page (notesModel.ts `proposedOffer`), and whether the user set it aside. */
+  found: { id: string; things: readonly unknown[] } | null;
+  foundAside: { id: string; decided: boolean } | null;
+  madeFor: { page: string; pasted: boolean } | null;
+}): TopLine | null {
+  const { tidy, put, found } = now;
+  const offered = now.offers[at];
+  if (tidy?.state === "running" || (now.starting?.page === at && !now.renamed)) {
+    return {
+      kind: "running", merging: !!(tidy?.material || tidy?.pasted || offered?.file || offered?.added !== undefined),
+      explaining: tidy?.mode === "explain" && tidy.material ? fileName(tidy.material) : !tidy && offered?.explain ? offered.file?.name : undefined,
+    };
+  }
+  if (tidy?.state === "done" || tidy?.state === "held" || tidy?.state === "failed") return { kind: tidy.state, tidy };
+  if (now.note?.page === at) return { kind: "note", text: now.note.text };
+  if (put?.page === at) return { kind: put.drafted ? "drafted" : "put", put };
+  const material = now.toKeep[at];
+  if (material && now.bar) return { kind: "keep", material };
+  if (found && now.foundAside?.id === found.id && !now.foundAside.decided) return { kind: "found", id: found.id, n: found.things.length };
+  if (now.madeFor?.page === at) return { kind: "made", pasted: now.madeFor.pasted };
+  if (offered) return { kind: "offer", pasted: offered };
+  return null;
 }
 
 /** A turn asked from a page that shows the notes: the notes' own page, or another module's page that shows them (a

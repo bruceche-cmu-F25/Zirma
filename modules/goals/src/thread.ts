@@ -7,10 +7,10 @@
  * quietly (`draftPage`): it waits in the thread, under the turn that wrote it, until the user agrees (the proposal's
  * step, `writePage`) or asks for a change (core `proposal.revise`). A draft is not a decision: nothing reads it but
  * the thread, and Zirma never writes the two pages itself. */
-import { newId, proposeChange, sameProposal, withdrawProposals, type World } from "@zirma/module-kit";
+import { newId, proposeChange, Refused, sameProposal, withdrawProposals, type World } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { parsePage } from "@zirma/module-notes/markdown";
-import { ensurePage, findPage, GoalConflictError, GoalError, goalPages, listGoals, pageWords, threadOf, WRITE_OP, type Lang, type ThreadPage } from "./domain.ts";
+import { ensurePage, findPage, goalPages, listGoals, pageWords, threadOf, WRITE_OP, type Lang, type ThreadPage } from "./domain.ts";
 import { readGoal } from "./format.ts";
 import type { GoalSummary } from "./types.ts";
 
@@ -103,15 +103,15 @@ export function writePage(world: World, notes: NotesPages, lang: Lang, input: { 
   const { library } = notes.library(world);
   const { page } = ensurePage(world, notes, lang, input.id, input.page);
   const read = library.read(page);
-  if (!read) throw new GoalError("not_found", "The page is gone");
-  if (input.base !== null && read.fp !== input.base) throw new GoalConflictError("The page changed since this draft was written");
+  if (!read) throw new Refused("missing", "The page is gone");
+  if (input.base !== null && read.fp !== input.base) throw new Refused("changed", "The page changed since this draft was written");
   // Drafted when there was no such page: one the user has written in since is not written over either.
-  if (input.base === null && pageWords(read.text)) throw new GoalConflictError("The page was written since this draft was made");
+  if (input.base === null && pageWords(read.text)) throw new Refused("changed", "The page was written since this draft was made");
   const parsed = parsePage(read.text);
   const front = parsed.front ? parsed.body.slice(0, parsed.front.end).replace(/\s*$/, "\n") : "";
   // The user's yes, as a yes to a suggestion of the notes is: their change, kept under the draft's mark, so the page
   // offers to take it back (`note.applied`, `note.undo`).
   const saved = notes.save(world, { id: page, base: read.fp, text: `${front}${input.text.trim()}\n`, ...(input.mark ? { mark: input.mark } : {}) });
-  if (!saved.ok) throw new GoalConflictError("The page changed; try again");
+  if (!saved.ok) throw new Refused("changed", "The page changed; try again");
   return { page };
 }

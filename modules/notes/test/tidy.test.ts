@@ -8,9 +8,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, listOpenProposals, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, finishRun, listOpenProposals, openWorld, requestCancel, submitRun, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, jobProfiles, moduleGuidance, runQuery, runTools } from "@zirma/module-kit";
-import { createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSnapshot } from "../src/index.ts";
+import { listPages, createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSnapshot } from "../src/index.ts";
 import { askTidy, isUntitled, onlyAddress, TIDY_PROFILE, tidyStarted, type AskTidy } from "../src/tidy.ts";
 import { guideFor, WRITING_GUIDE } from "../src/guide.ts";
 import { SHOWN_BEFORE } from "../src/guide.ts";
@@ -22,7 +22,8 @@ const TIDIED = "## 结论\n\n下周二发。\n\n## 谁说了什么\n\n- 林晓�
 function setup(locale: "zh" | "en" = "zh") {
   const root = mkdtempSync(join(tmpdir(), "zirma-tidy-test-"));
   const moved: string[] = [];
-  const module = createNotesModule({ defaultRoot: root, onMoved: (_world, from, to) => moved.push(`${from}>${to}`) });
+  // A move can be told twice (one made in Zirma is seen again when the folder is read): each is kept once here.
+  const module = createNotesModule({ defaultRoot: root, onMoved: (_world, { from, to }) => { if (!moved.includes(`${from}>${to}`)) moved.push(`${from}>${to}`); } });
   const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
   world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', ?, '2026-01-01T00:00:00Z')").run(JSON.stringify(locale));
   const { library } = module.library(world);
@@ -36,7 +37,7 @@ function setup(locale: "zh" | "en" = "zh") {
   /** A run, as the home node starts one for a permit, taken up by the executor (it holds the run's lease). */
   const newRun = () => {
     const id = submitRun(world, { requestId: `run-${++n}`, goal: "tidy", profile: TIDY_PROFILE }).run.id;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), id);
+    assert.equal(claimNextRun(world, "test")?.id, id, "the executor takes up this run");
     return id;
   };
   /** The user presses "tidy" on a page; the home node starts the run. */
@@ -190,7 +191,7 @@ test("taking back is refused once the user has changed what was written", () => 
   const { run } = press("周三的会");
   tidy(run, { text: TIDIED });
   write("周三的会", "全部重写了\n");
-  assert.deepEqual(op("note.tidy_undo", { id: states()[0].id }), { ok: false, reason: "changed" });
+  assert.throws(() => op("note.tidy_undo", { id: states()[0].id }), { name: "Refused", code: "changed" });
   assert.equal(file("周三的会"), "全部重写了\n");
 });
 
@@ -267,8 +268,9 @@ test("a run that ends without writing shows as failed; one the user stopped show
   write("甲", "一\n二\n");
   write("乙", "一\n二\n");
   const a = press("甲"), b = press("乙");
-  world.db.prepare("UPDATE core_runs SET state = 'completed' WHERE id = ?").run(a.run);
-  world.db.prepare("UPDATE core_runs SET state = 'cancelled' WHERE id = ?").run(b.run);
+  finishRun(world, a.run, "test", { status: "completed" });
+  requestCancel(world, b.run);
+  finishRun(world, b.run, "test", { status: "cancelled" });
   assert.deepEqual(states().map((one) => [one.page, one.state]), [["甲", "failed"]]);
 });
 
@@ -352,6 +354,19 @@ test("note_add records the address a page was made from", () => {
   assert.equal(file("手冲指南"), "---\nsource: \"https://example.com/pour-over\"\n---\n- 要点一\n");
   add.execute({ title: "一句话", text: "只是一句话", source: "不是网址" }, new AbortController().signal);
   assert.equal(file("一句话"), "只是一句话\n");
+});
+
+test("note_add puts a page under the one named, by its path or its name; a name that finds none, and Zirma's own pages, are refused", () => {
+  const { world, module, file } = setup();
+  const add = (params: Record<string, unknown>) => String(runTools(world, [module]).find((one) => one.name === "note_add")!.execute({ text: "words", ...params }, new AbortController().signal));
+  assert.equal(add({ title: "开发日志" }), "Added the page [[开发日志]].");
+  assert.equal(add({ title: "十二月", under: "开发日志" }), "Added the page [[开发日志/十二月]].");
+  assert.equal(add({ title: "调研", under: "[[十二月]]" }), "Added the page [[开发日志/十二月/调研]].", "found by its name alone");
+  assert.equal(file("开发日志/十二月/调研"), "words\n");
+  assert.equal(add({ title: "顶上", under: " " }), "Added the page [[顶上]].");
+  assert.match(add({ title: "丢了", under: "没有这页" }), /^Not added: "没有这页" names no page/);
+  assert.equal(listPages(world).some((page) => page.id.endsWith("丢了")), false);
+  assert.doesNotMatch(add({ title: "丢了", under: "zirma_notes" }), /^Added/);
 });
 
 test("the writing guide shows a conversation's card in the one form a note draws as a card", () => {
