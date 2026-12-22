@@ -10,6 +10,8 @@ import { ApiError } from "../../api.ts";
 import { chatReader, pickChats, type NoteChats } from "./chats.ts";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
+import { query } from "../../reads.ts";
+import { useRead } from "../../useRead.ts";
 import { jumpToTalks } from "../../shell/pageTalks.ts";
 import { TalksMenu } from "../../shell/TalksMenu.tsx";
 import type { PageHeadSlots } from "../../shell/page.ts";
@@ -283,7 +285,6 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     keeper: asSheet?.place, page: shownId, scroller, editor, active: !!asSheet?.active,
     elsewhere: !!focus || (!!shownId && (flash?.page === shownId || asSheet?.flash?.page === shownId)),
   });
-  const loadedAt = useRef<number>(0);
   /** Pages made here, and those of them touched (anything typed). Made and left untouched, a page is not kept. */
   const made = useRef(part?.shared.made ?? new Set<string>());
   const touched = useRef(part?.shared.touched ?? new Set<string>());
@@ -294,11 +295,10 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const pending = useRef<{ page: string; text: string } | null>(null);
 
   const page = at ? pages.find((one) => one.id === at) ?? null : null;
-  const mtime = page?.mtime;
   /** The open page is in a long-term thing's folder (docs/design/workbench.md §3), opened here by its address: its
    * place is that thing's, one press from here. */
   const thing = !scope && detail && detail.id === at ? thingOf?.(detail.id) ?? null : null;
-  const history = usePageHistory(at, mtime);
+  const history = usePageHistory(at);
   // A drop shows its order at once; the page list from the home node takes over once it has it (put down while
   // rendering, so the order never flickers back).
   const [placed, setPlaced] = useState<{ parent: string | null; ids: string[] } | null>(null);
@@ -314,28 +314,45 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     dismissKept();
     const why = await op("note.undo", { entry: kept.entry }).then(() => null, refusedCode);
     if (why !== null) tell.say({ text: t(undoWhy(why)) });
-    else if (at === kept.page) await quietly(reload(kept.page), "refresh");
+    else if (at === kept.page) await reload(kept.page);
   });
 
-  // The page's words, read when it opens. Not read, the page says so where its words would be (errors.md §4.4).
-  const [openFailed, setOpenFailed] = useState<{ page: string; error: unknown } | null>(null);
-  const [openTries, setOpenTries] = useState(0);
+  // The open page as the home node has it (docs/design/reads.md §3.3): read when it opens, and again whenever the notes
+  // change, so who mentions it and what is suggested on it follow. Not read, the page says so where its words would
+  // be (errors.md §4.4).
+  const opened = useRead<PageDetail & { error?: string }>(at ? query("note.page", { id: at }) : null);
+  const openFailed = useMemo(() => opened.failed ?? (opened.data?.error ? new Error(opened.data.error) : null), [opened.failed, opened.data]);
   useEffect(() => {
     setDetail(null);
-    setOpenFailed(null);
     setSave({ kind: "saved" });
     setMenu(null);
-    if (!at) return;
-    let live = true;
-    api.query<PageDetail & { error?: string }>("note.page", { id: at }).then((found) => {
-      if (!live) return;
-      if (found.error) { setOpenFailed({ page: at, error: new Error(found.error) }); return; }
-      setDetail(found);
-      setTitle(found.title);
-      loadedAt.current = found.mtime;
-    }).catch((error: unknown) => { if (live) setOpenFailed({ page: at, error }); });
-    return () => { live = false; };
-  }, [api, at, openTries]);
+  }, [at]);
+  /** Saves of this window's that landed and have not been read past yet: an answer asked before one of them holds the
+   * words as they were before it. */
+  const writes = useRef(0);
+  const writing = useRef(false);
+  const onSave = (next: SaveState) => {
+    setSave(next);
+    if (next.kind === "saving") { writing.current = true; return; }
+    if (!writing.current) return;
+    writing.current = false;
+    writes.current++;
+    void opened.again().finally(() => { writes.current--; });
+  };
+  // What comes back is taken in: what is around the words every time; the words only when they are not the editor's,
+  // nothing here waits to be saved, and no save of this window's landed since the answer was asked.
+  const take = useEffectEvent((found: PageDetail) => {
+    const current = editor.current;
+    if (!detail || detail.id !== found.id) { setDetail(found); setTitle(found.title); return; }
+    if (!current || current.id !== found.id || found.fp === current.fp()) { setDetail(found); return; }
+    if (current.dirty() || writes.current) { setDetail({ ...found, text: detail.text, fp: detail.fp, mtime: detail.mtime }); return; }
+    current.load(found.text, found.fp);
+    setDetail(found);
+  });
+  useEffect(() => {
+    const found = opened.data;
+    if (at && found && !found.error) take(found);
+  }, [at, opened.data]);
   const hold = asSheet?.hold;
   useEffect(() => hold?.(async () => { await editor.current?.flush(); }), [hold]);
   // A blur and the action that follows it may share one save. Only act on the same, saved editor.
@@ -393,26 +410,6 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     else openNew(id);
   });
 
-  // Changed elsewhere (another app, an undo): taken in while nothing here is waiting to be saved.
-  useEffect(() => {
-    if (!at || mtime === undefined || !detail || mtime <= loadedAt.current) return;
-    loadedAt.current = mtime;
-    void quietly(api.query<PageDetail>("note.page", { id: at }).then((found) => {
-      if (editor.current?.id !== at || found.fp === editor.current.fp() || editor.current.dirty()) return;
-      editor.current?.load(found.text, found.fp);
-      setDetail(found);
-    }), "refresh");
-  }, [api, at, mtime, detail]);
-
-  // A suggestion made on the open page after it was read (a tidying suggests where the page belongs once it has
-  // written it): the page's suggestions are read again.
-  const waiting = suggestions.filter((one) => one.page === at).map((one) => one.id).sort().join(",");
-  const shown = detail && detail.id === at ? (detail.suggestions ?? []).map((one) => one.id).sort().join(",") : null;
-  useEffect(() => {
-    if (!at || shown === null || shown === waiting) return;
-    void quietly(api.query<PageDetail>("note.page", { id: at }).then((found) => setDetail((was) => (was && was.id === found.id ? { ...was, suggestions: found.suggestions } : was))), "refresh");
-  }, [api, at, shown, waiting]);
-
   // 「放进这一页」 (notes-agent.md §3.4): an answer in Zirma's panel goes into the user's page open here, where the
   // cursor was, else under the part the question named, else at the end; it is Zirma's, marked, and can be taken back.
   const putNow = useRef<(reply: PutReply) => Promise<boolean>>(async () => false);
@@ -426,7 +423,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     const why = await op("note.undo", { entry: put.entry }).then(() => null, refusedCode);
     if (why !== null) tell.say({ text: t(undoWhy(why)) });
     setPutFor(null);
-    await quietly(reload(put.page), "refresh");
+    await reload(put.page);
     history.refresh();
   });
   putNow.current = async (reply) => {
@@ -439,7 +436,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
         .catch((error: unknown) => ({ refused: refusedCode(error) }));
       if ("refused" in answer) { tell.say({ text: t(putWhy(answer.refused)) }); return false; }
       if (!answer.entry) { tell.say({ text: t("notes.put.same") }); return false; }
-      await quietly(reload(id), "refresh");
+      await reload(id);
       history.refresh();
       // Said at the top of the page, with what else can be done with it there (§3.4).
       setPutFor({ page: id, entry: answer.entry, added: answer.added ?? 0, text: reply.text });
@@ -473,13 +470,9 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (id) go("note.list", id); else go("note.list");
   };
 
-  const reload = async (id: string) => {
-    const found = await api.query<PageDetail>("note.page", { id });
-    if (editor.current && (editor.current.id !== id || editor.current.dirty())) return;
-    editor.current?.load(found.text, found.fp);
-    setDetail(found);
-    loadedAt.current = found.mtime;
-  };
+  /** After something done here to the open page: settles once it is read again, its words taken in as any answer's
+   * are. Another page is not read: it is read when it is opened. */
+  const reload = (id: string) => (id === at ? opened.again() : Promise.resolve());
 
   const madeHere = made;
   const newPage = act(async (under: string | null, text?: string, name?: string) => {
@@ -688,7 +681,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     const was = tidying.pasted(detail.id);
     if (name === "note.tidy_undo" && was) offer(answer.id, was);
     if (answer.id !== detail.id) openMoved(detail.id, answer.id);
-    else await quietly(reload(detail.id), "refresh");
+    else await reload(detail.id);
     history.refresh();
   });
 
@@ -726,7 +719,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     setMenu(null);
     if (!await saved()) return;
     await op("note.icon", { id: detail.id, icon });
-    await quietly(reload(detail.id), "refresh");
+    await reload(detail.id);
   });
 
   const remove = act(async () => {
@@ -758,7 +751,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       return;
     }
     if (entry.kind === "create" && why === null && !entry.undone) { go("note.list"); return; }
-    await quietly(reload(detail.id), "refresh");
+    await reload(detail.id);
     history.refresh();
   });
 
@@ -835,7 +828,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     const receipt = await receiptOf(marksOf(proposal), applied);
     const undo = act(async () => {
       const back = await takeBack(receipt, { applied, undo: (entry) => op("note.undo", { entry }) });
-      if (page) await quietly(reload(page), "refresh");
+      if (page) await reload(page);
       history.refresh();
       if (back.error !== undefined) tell.failed(back.error, { retry: () => void undo() });
       else if (back.kept.length) tell.say({ text: back.undone ? t("notes.undo.some", { n: back.kept.length }) : t(undoWhy(back.kept[0].reason)) });
@@ -869,7 +862,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
       if (error instanceof ApiError && failureKind(error) === "refused") tell.say({ text: t("notes.offer.failed") });
       else tell.failed(error);
     });
-    await quietly(reload(page), "refresh");
+    await reload(page);
     history.refresh();
   });
   /** 「找相关的」 in the + list: said to Zirma as if typed, the page saved first so the cursor's line is in it. */
@@ -904,27 +897,27 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
         if (error instanceof ApiError && failureKind(error) === "refused") tell.say({ text: t("notes.sug.stale") });
         else tell.failed(error);
       }
-      if (detail) await quietly(reload(detail.id), "refresh");
+      if (detail) await reload(detail.id);
       return;
     }
     const answer = await op("note.suggestion", { id: suggestion.id, accept }).catch((error: unknown) => ({ refused: refusedCode(error) }));
     // Refused (gone, or the page changed), or no longer fitting the page and put away: said the same.
     if ("refused" in answer || answer.stale) tell.say({ text: t("notes.sug.stale") });
-    else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); if (detail) await quietly(reload(answer.id ?? detail.id), "refresh"); }) } : {}) });
+    else if (accept) tell.say({ text: t("notes.sug.done"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); if (detail) await reload(answer.id ?? detail.id); }) } : {}) });
     if (!("refused" in answer) && !answer.stale && accept && suggestion.kind === "move" && answer.id && answer.id !== detail?.id) {
       if (detail) openMoved(detail.id, answer.id);
       else openNew(answer.id);
       return;
     }
-    if (detail) await quietly(reload(detail.id), "refresh");
+    if (detail) await reload(detail.id);
   });
 
   const rejectLine = act(async (index: number, words: string) => {
     if (!detail) return;
     const answer = await op("note.reject", { id: detail.id, index, words }).catch((error: unknown) => ({ refused: refusedCode(error) }));
     if ("refused" in answer) tell.say({ text: t("notes.undo.changed") });
-    else tell.say({ text: t("notes.kept.removed"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); await quietly(reload(detail.id), "refresh"); }) } : {}) });
-    await quietly(reload(detail.id), "refresh");
+    else tell.say({ text: t("notes.kept.removed"), ...(answer.entry ? { undo: act(async () => { await op("note.undo", { entry: answer.entry }); await reload(detail.id); }) } : {}) });
+    await reload(detail.id);
   });
 
   const adopt = act(async () => {
@@ -940,7 +933,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
     if (!detail) return;
     const answer = await op("note.return", { id: detail.id });
     tell.say({ text: t("notes.kept.returned") });
-    if (answer.id) await quietly(reload(detail.id), "refresh"); else go("note.list");
+    if (answer.id) await reload(detail.id); else go("note.list");
   });
 
   const toggle = (id: string) => setOpen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
@@ -1143,8 +1136,8 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
             onMore={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })} />}
           {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
               page before is not shown under the new page's path. */}
-          {at && detail?.id !== at && openFailed?.page === at && (
-            <div className="nt-doc-wrap"><ReadFailed error={openFailed.error} retry={() => setOpenTries((n) => n + 1)} /></div>
+          {at && detail?.id !== at && openFailed && (
+            <div className="nt-doc-wrap"><ReadFailed error={openFailed} retry={() => void opened.again()} /></div>
           )}
           {at && detail?.id === at && (
             <div className="nt-doc-wrap">
@@ -1211,7 +1204,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
               <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}
                 style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
               <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor}
-                save={{ onState: setSave, onMerged: () => tell.say({ text: t("notes.merged") }) }}
+                save={{ onState: onSave, onMerged: () => tell.say({ text: t("notes.merged") }) }}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
                 onBlank={(empty) => setBlank(empty ? detail.id : null)}
                 onError={(message) => tell.say({ text: message })}
