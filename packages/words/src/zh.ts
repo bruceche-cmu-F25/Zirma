@@ -2282,7 +2282,7 @@ export const zh = {
   "notes.hint.shorter": "把我写的这段改短一点",
   "notes.hint.drop": "丢进 PDF、图片或链接，说「记成笔记」",
   "notes.starters.title": "开始一页时的建议",
-  "notes.starters.note": "空白页上和丢进东西以后出现，点一下就照它写；只丢东西不说话，按第一个做。",
+  "notes.starters.note": "空白页上和丢进东西以后出现，点一下就照它写。空白页上只丢东西不说话，按第一个做。",
   "notes.starters.one": "一种开头",
   "notes.starters.new": "加一个，比如「列成时间线」",
   "notes.starters.remove": "删除「{text}」",

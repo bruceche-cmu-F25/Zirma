@@ -284,8 +284,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const send = (text = draft, timing: "default" | "afterTurn" = "default") => {
     // Files alone are a message too: they go with a few words of their own.
     const files = attachments.ids;
-    // Files alone on a page that offers ways to start one: the first of them (notes-agent.md §3.3b #2).
-    const goal = text.trim() || (files.length ? pick?.offer?.begin[0] ?? t("attach.look") : brought.length ? t("bring.look") : "");
+    // Files alone on an empty page of the notes: the first way to start one (notes-agent.md §3.3b #2).
+    const goal = text.trim() || (files.length ? pick?.offer?.alone ?? t("attach.look") : brought.length ? t("bring.look") : "");
     const links = [...brought];
     if (!goal || attachments.busy) return;
     // With the page's door open, plain words are the page's to put down, as they are from the bar under it.
