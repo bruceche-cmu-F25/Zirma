@@ -20,7 +20,8 @@ import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { holdCard } from "../../shell/inUse.ts";
-import { NoteEditor, type EditorHandle, type SaveState } from "./NoteEditor.tsx";
+import { NoteEditor, type EditorHandle } from "./NoteEditor.tsx";
+import type { SaveState } from "./usePageSave.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 import { CheatSheet } from "./CheatSheet.tsx";
 import { KeptView } from "./KeptView.tsx";
@@ -1197,28 +1198,30 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
               {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
               <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}
                 style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
-              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor} onState={setSave} onBlank={(empty) => setBlank(empty ? detail.id : null)}
-                flash={flash?.page === detail.id ? flash.words : asSheet?.flash?.page === detail.id ? asSheet.flash.words : null}
-                pages={linkable} savedLinks={savedLinks} chats={chats} onFindRelated={findRelated}
-                suggestions={detail.zirma ? undefined : edits}
-                onDecide={(one, accept) => void decide(one, accept)}
+              <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor}
+                save={{ onState: setSave, onMerged: () => tell.say({ text: t("notes.merged") }) }}
                 onEdit={() => { touched.current.add(detail.id); answer.edited(); }}
-                onMerged={() => tell.say({ text: t("notes.merged") })}
-                paste={pending.current?.page === detail.id ? pending.current.text : null}
-                onPasted={(text) => { pending.current = null; offer(detail.id, worthTidying(text)); }}
-                onAdded={study.onAdded} onFiled={study.onFiled} onSource={(target) => void study.onSource(target)}
-                onSquare={detail.zirma || !line ? undefined : (square, material) => setSquareAt({ at: square, material })}
-                onBatch={detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all }))}
-                marks={detail.zirma ? undefined : detail.marks} lit={pointed} onMark={onMark}
-                onAsk={line ? answer.ask : undefined} onAskPage={line ? () => line.focus() : undefined} asked={askingHere} answer={answer.host} onLetGo={answer.close}
-                onSubpage={async () => {
-                  const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
-                  if (!made) return null;
-                  if (!made.id) { tell.failed(refusal(made)); return null; }
-                  setOpen((was) => new Set(was).add(detail.id));
-                  return made.id;
+                onBlank={(empty) => setBlank(empty ? detail.id : null)}
+                onError={(message) => tell.say({ text: message })}
+                opening={{ focus, flash: flash?.page === detail.id ? flash.words : asSheet?.flash?.page === detail.id ? asSheet.flash.words : null }}
+                menu={{
+                  pages: linkable, savedLinks, chats, onFindRelated: findRelated,
+                  onSubpage: async () => {
+                    const made = await op("note.create", { parent: detail.id, title: t("notes.untitled") }).catch((error: unknown) => { tell.failed(error); return null; });
+                    if (!made) return null;
+                    if (!made.id) { tell.failed(refusal(made)); return null; }
+                    setOpen((was) => new Set(was).add(detail.id));
+                    return made.id;
+                  },
                 }}
-                exists={exists} focus={focus} onError={(message) => tell.say({ text: message })}
+                input={{
+                  paste: pending.current?.page === detail.id ? pending.current.text : null,
+                  onPasted: (text) => { pending.current = null; offer(detail.id, worthTidying(text)); },
+                  onAdded: study.onAdded, onFiled: study.onFiled,
+                  onBatch: detail.zirma ? undefined : (files) => void files.then((all) => batch.open({ parent: detail.id, files: all })),
+                }}
+                ask={{ asked: askingHere, answer: answer.host, onLetGo: answer.close, ...(line ? { onAsk: answer.ask, onAskPage: () => line.focus() } : {}) }}
+                zirma={{ lit: pointed, onMark, ...(detail.zirma ? {} : { marks: detail.marks, suggestions: edits, onDecide: (one: Suggestion, accept: boolean) => void decide(one, accept) }) }}
                 tasks={{
                   listed,
                   put: (ref, words) => {
@@ -1226,15 +1229,20 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
                       .then(opResult).then(() => tell.say({ text: t("notes.putInTodo") }), (error: unknown) => tell.failed(error));
                   },
                 }}
-                onLink={(target) => {
-                  const to = linkTarget(target, pages, detail);
-                  // A heading after the `#`: `[[#小标题]]` is this page's own, scrolled to; `[[页#小标题]]` opens there.
-                  if (to.kind === "here") { if (!editor.current?.reveal(to.heading)) tell.say({ text: t("notes.noHeading", { heading: to.heading }) }); }
-                  // On a desk what a page links to opens beside it: the page being written stays where it is.
-                  else if (to.kind === "open" && asSheet) asSheet.beside(to.id, to.heading ? { heading: to.heading } : undefined);
-                  else if (to.kind === "open") void openPage(to.id, to.heading ? { heading: to.heading } : undefined);
-                  else if (to.kind === "choose") setChoose({ name: to.name, pages: to.pages });
-                  else if (to.kind === "make") void newPage(null, undefined, to.name);
+                links={{
+                  exists,
+                  onSource: (target) => void study.onSource(target),
+                  onSquare: detail.zirma || !line ? undefined : (square, material) => setSquareAt({ at: square, material }),
+                  onLink: (target) => {
+                    const to = linkTarget(target, pages, detail);
+                    // A heading after the `#`: `[[#小标题]]` is this page's own, scrolled to; `[[页#小标题]]` opens there.
+                    if (to.kind === "here") { if (!editor.current?.reveal(to.heading)) tell.say({ text: t("notes.noHeading", { heading: to.heading }) }); }
+                    // On a desk what a page links to opens beside it: the page being written stays where it is.
+                    else if (to.kind === "open" && asSheet) asSheet.beside(to.id, to.heading ? { heading: to.heading } : undefined);
+                    else if (to.kind === "open") void openPage(to.id, to.heading ? { heading: to.heading } : undefined);
+                    else if (to.kind === "choose") setChoose({ name: to.name, pages: to.pages });
+                    else if (to.kind === "make") void newPage(null, undefined, to.name);
+                  },
                 }} />
               </div>
               {startsHere && <StartPage starters={starters} bring={(input) => { touched.current.add(detail.id); line!.bring(input); }} onLinks={savedLinks ? () => setLinkPick("here") : undefined} />}
