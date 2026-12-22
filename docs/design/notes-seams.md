@@ -255,6 +255,7 @@ export interface ModuleOp<P extends TSchema = TSchema> {
   - 拆的时候：索引是 `page-index.ts`（连同按页名找页、从索引里读页），搜索单独成 `search.ts`（它也搜材料的表），历史和撤回是 `history.ts`，待办是 `tasks.ts`；`domain.ts` 只留打开哪个库和改页。
 - `Notes.tsx`：整理那一行拆成自己的组件，替掉十几个分支的嵌套三元式。打开、移动、跟随（`openMoved`、`followed`）收成一个 hook。
 - `NoteEditor.tsx`：保存、斜杠菜单、几个选择器各拆成自己的 hook 或组件。props 按这几块分组传进来。
+  - 拆的时候：保存（站在哪一版、防抖、合进别处的改动、关页时托住没存的字）是 `usePageSave.ts`，斜杠菜单是 `useSlashMenu.ts`，从链接里选、从对话里选和三个选文件的入口是 `Pickers.tsx`；按键和边打边转的 Markdown 是 `editorKeys.ts`，列表项是 `itemView.ts`。props 分成 `save`、`links`、`menu`、`input`、`ask`、`zirma`、`opening` 几组。两个强制刷新的计数器合成一个。
 
 **顺手清掉审查里列的小毛病：**
 
