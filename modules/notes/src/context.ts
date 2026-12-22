@@ -5,6 +5,7 @@ import { orElse, savedLocale, type World } from "@zirma/module-kit";
 import { libraryRow, type LibraryRow } from "./domain.ts";
 import { Library, LibraryError } from "./library.ts";
 import { clearSubjectPages, ensureAbout, mergeAbout } from "./layer.ts";
+import { followOutside, type Move } from "./follow.ts";
 import type { ReadPdf, ReadWeb } from "./material.ts";
 import type { ReadCard } from "./cards.ts";
 
@@ -12,8 +13,11 @@ export interface NotesOptions {
   /** Where a new install keeps its notes: `~/Documents/notes` for the installed app; a development or trial node
    * keeps its own, next to its world, so it never writes into the user's real notes. */
   defaultRoot: string;
-  /** A page moved or was renamed (and the pages under it): the home node lets the todo list follow (todo sources). */
-  onMoved?(world: World, from: string, to: string): void;
+  /** A page moved or was renamed (with the pages under it when `under`), in any way, inside that transaction: the
+   * home node lets the todo list follow (todo sources). The same move can be told more than once (one made in Zirma
+   * is seen again when the folder is read), so following it twice must change nothing. A throw takes back only
+   * what it changed: the page still moves (follow.ts). */
+  onMoved?(world: World, move: Move): void;
   /** Opens a PDF and gives its text page by page: the PDFs put in pages are read with it, so Zirma can search and
    * read them (notes-study.md 6). Without one, only text files are read. */
   readPdf?: ReadPdf;
@@ -59,6 +63,8 @@ export function notesContext(options: NotesOptions): NotesContext {
   /** Each world's library looked at for Zirma's old pages on subjects (clearSubjectPages): once per start. */
   const cleared = new WeakMap<World, string>();
   const ready = (world: World): OpenLibrary => {
+    // Every way to move a page starts here, with the library: from now on each move in this world reaches `onMoved`.
+    if (options.onMoved) followOutside(world, options.onMoved);
     const found = open(world);
     if (found.row.root === options.defaultRoot && made.get(world) !== found.row.root) {
       found.library.ensure();

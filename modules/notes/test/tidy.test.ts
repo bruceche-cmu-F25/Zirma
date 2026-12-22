@@ -22,7 +22,8 @@ const TIDIED = "## 结论\n\n下周二发。\n\n## 谁说了什么\n\n- 林晓�
 function setup(locale: "zh" | "en" = "zh") {
   const root = mkdtempSync(join(tmpdir(), "zirma-tidy-test-"));
   const moved: string[] = [];
-  const module = createNotesModule({ defaultRoot: root, onMoved: (_world, from, to) => moved.push(`${from}>${to}`) });
+  // A move can be told twice (one made in Zirma is seen again when the folder is read): each is kept once here.
+  const module = createNotesModule({ defaultRoot: root, onMoved: (_world, { from, to }) => { if (!moved.includes(`${from}>${to}`)) moved.push(`${from}>${to}`); } });
   const world: World = openWorld(":memory:", [...CORE_MIGRATIONS, ...module.migrations]);
   world.db.prepare("INSERT INTO core_settings (key, value, updated_at) VALUES ('locale', ?, '2026-01-01T00:00:00Z')").run(JSON.stringify(locale));
   const { library } = module.library(world);

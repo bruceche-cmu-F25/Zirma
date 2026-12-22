@@ -94,7 +94,7 @@ export interface NotesTools {
 }
 
 export function notesTools(context: NotesContext): NotesTools {
-  const { options, open, ready } = context;
+  const { open, ready } = context;
   /** Searching and reading the notes. With `files`, also the words of the PDFs and text files put in pages
    * (material.ts): chats and the compile pass have that; the tidy task reads only the pages (its permit says which
    * file it may read, notes-study.md 3.4). */
@@ -250,7 +250,7 @@ export function notesTools(context: NotesContext): NotesTools {
       describe: (_world, params) => params.title ?? "",
       execute: (world, params) => {
         const { library, id } = ready(world);
-        return tidyWrite(world, library, id, actingRun(), params, (from, to) => options.onMoved?.(world, from, to));
+        return tidyWrite(world, library, id, actingRun(), params);
       },
     }),
     // The one file the user asked to merge into the page (notes-study.md 3.4): its permit names it, and no other file

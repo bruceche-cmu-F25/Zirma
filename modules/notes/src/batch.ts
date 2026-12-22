@@ -235,12 +235,12 @@ export function resumeBatch(world: World, id: string): { ok: boolean } {
 }
 
 /** Undo one item. Only trash a page that is still the batch's, at the version it left. */
-function undoItem(world: World, library: Library, item: Item, onMoved?: (from: string, to: string) => void): "done" | "trashed" | "conflict" {
+function undoItem(world: World, library: Library, item: Item): "done" | "trashed" | "conflict" {
   const permit = item.permit ? world.db.prepare("SELECT state, entry, renamed, fp, at FROM note_tidy WHERE id = ?").get(item.permit) : undefined;
   if (permit?.state === "held" && item.permit) closeTidy(world, item.permit);
   if (item.into) {
     if (item.permit && (permit?.state === "done" || permit?.entry || permit?.renamed)) {
-      return undoTidy(world, library, item.permit, onMoved, { includeClosed: true }).ok ? "done" : "conflict";
+      return undoTidy(world, library, item.permit, { includeClosed: true }).ok ? "done" : "conflict";
     }
     return !permit && (item.status === "done" || item.status === "held") ? "conflict" : "done";
   }
@@ -261,7 +261,7 @@ function undoItem(world: World, library: Library, item: Item, onMoved?: (from: s
 }
 
 /** Retry only the items that could not be undone; earlier successes are kept even after a restart. */
-export function undoBatch(world: World, library: Library, id: string, onMoved?: (from: string, to: string) => void): UndoBatchAnswer {
+export function undoBatch(world: World, library: Library, id: string): UndoBatchAnswer {
   const batch = read(world, id);
   if (!batch || batch.state === "undone" || batch.state === "closed" || batch.state === "running") return { ok: false };
   // A stopped queue cannot resume once undo has begun, even if the node stops between items.
@@ -271,7 +271,7 @@ export function undoBatch(world: World, library: Library, id: string, onMoved?: 
   for (const item of [...batch.items].reverse()) {
     if (item.undo === "done") continue;
     try {
-      const answer = undoItem(world, library, item, onMoved);
+      const answer = undoItem(world, library, item);
       if (answer === "trashed") pages++;
       item.undo = answer === "conflict" ? "conflict" : "done";
     } catch (error) {
