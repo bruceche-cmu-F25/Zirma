@@ -6,8 +6,9 @@ import { localDate } from "../time.ts";
 
 export const same = (a: Pick<CalendarEvent, "account" | "id">, b: Pick<CalendarEvent, "account" | "id">) => a.account === b.account && a.id === b.id;
 
-/** An event as the page draws it: one of the mirror's, one on its way to Google, or the one being typed. */
-export type Shown = CalendarEvent & { pending?: boolean; draft?: boolean; proposed?: { id: string; step: number; steps: number } };
+/** An event as the page draws it: one of the mirror's, one on its way to Google, the one being typed, or
+ * words typed in the line under the page that Zirma is still reading (`reading`: at the top of today). */
+export type Shown = CalendarEvent & { pending?: boolean; draft?: boolean; reading?: boolean; proposed?: { id: string; step: number; steps: number } };
 
 /** When an event is, as the fields of an event. */
 export const whenFields = (when: CalendarWhen) => "date" in when

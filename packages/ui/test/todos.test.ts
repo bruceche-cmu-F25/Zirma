@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
 import { setLocale } from "@zirma/words/dict";
-import { dayWord } from "../src/pages/todo/days.ts";
+import { dayWord } from "../src/shell/days.ts";
 import {
   areaChips, dayGroups, daysOffIn, dueLabel, dueTime, fillLanes, laneDaysOff, lanesFor, notYet, quickDays, restOfToday, streakOf, waited, type Item,
 } from "../src/pages/todo/model.ts";

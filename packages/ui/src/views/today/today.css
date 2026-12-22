@@ -94,6 +94,8 @@
 /* Two lines at most, so a long summary cannot make one row a paragraph. */
 .today-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .9375rem; line-height: 1.6; overflow-wrap: anywhere; }
 .today-text b { font-weight: 500; }
+/* Under a row's words: an event's yes and no, over the button that is the whole row. */
+.today-below { position: relative; grid-column: 3 / -1; min-width: 0; }
 .today-text span { color: var(--muted); font-size: .875rem; }
 .today-text b + span::before { content: "  "; white-space: pre; }
 .today-go { color: var(--alf); font-size: .8125rem; white-space: nowrap; text-decoration: none; }
@@ -191,6 +193,7 @@
   .today-side .today-text span { display: inline-block; }
   .today-side .today-text b + span::before { content: none; }
   .today-side .today-go { grid-column: 2; justify-self: start; }
+  .today-side .today-below { grid-column: 2; }
 }
 @container page (max-width: 560px) {
   .today-col { padding: 16px 16px 96px; }

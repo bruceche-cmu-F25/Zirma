@@ -1735,6 +1735,7 @@ export const zh = {
   "said.put.n": "记下 {n} 件",
   "said.checkCalendar": "待办已保存，请核对日历。",
   "said.written": "{put}，也进了日历",
+  "said.inTodos": "{put}，在待办里",
   // A few words about one thing, in the bar (shell/say.ts)
   "say.open": "说一句…",
   "say.placeholder": "改这件事：明天、下午3点…",

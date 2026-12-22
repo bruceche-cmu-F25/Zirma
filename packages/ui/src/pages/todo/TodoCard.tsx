@@ -9,7 +9,7 @@ import { OutLink } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import { useRun } from "../../shell/useRun.ts";
-import { addDays, between, md, span, weekdayName } from "./days.ts";
+import { addDays, between, md, span, weekdayName } from "../../shell/days.ts";
 import { addedDay, dueLabel, dueTime, notYet, noteItem, originLong, originOf, quickDays, repeatLabel, streakOf, type Item, type OnError } from "./model.ts";
 import { Icon, KeepDrop, Lead } from "./parts.tsx";
 

@@ -3,8 +3,8 @@
  * (useStretch), and an event made in Zirma can be carried elsewhere (useCarry). */
 import { useEffect, useRef } from "react";
 import { t } from "../../i18n/index.ts";
-import { timeOnDay } from "./agenda.tsx";
-import { HOUR, clock, dayLabel, lanes, mondayOf, movable, parse, same, type Shown, type Timeline } from "./model.ts";
+import { ReadingChip, timeOnDay } from "./agenda.tsx";
+import { HOUR, clock, dayLabel, lanes, mondayOf, movable, noticeItem, parse, same, type Shown, type Timeline } from "./model.ts";
 import { localTime, pad2 } from "../../time.ts";
 import type { Carry } from "./useCarry.ts";
 import type { Period } from "./usePeriod.ts";
@@ -39,7 +39,7 @@ export function WeekGrid({ period, single, today, now, timeline, empty, canPlace
   const nowTop = top(nowDate.getHours() * 60 + nowDate.getMinutes());
   const chipProps = (event: Shown) => ({
     "data-k": event.k, "data-declined": event.response === "declined" || undefined, "data-pending": event.pending || undefined,
-    "data-draft": event.draft || undefined, "data-proposed": !!event.proposed || undefined,
+    "data-draft": event.draft || undefined, "data-proposed": !!event.proposed || undefined, "data-notice-item": noticeItem(event),
   });
 
   return (
@@ -59,7 +59,7 @@ export function WeekGrid({ period, single, today, now, timeline, empty, canPlace
             <span>{t("cal.allDay")}</span>
             {visible.map((day) => (
               <div key={day}>
-                {banner.filter((event) => event.startDate <= day && event.endDate >= day).map((event) => (
+                {banner.filter((event) => event.startDate <= day && event.endDate >= day).map((event) => event.reading ? <ReadingChip key={event.id} event={event} /> : (
                   <button type="button" key={eventKey(event)} className="ev ev-chip" {...chipProps(event)} onClick={() => onOpen(event)}>{event.title}</button>
                 ))}
               </div>

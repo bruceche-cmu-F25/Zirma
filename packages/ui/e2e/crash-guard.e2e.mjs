@@ -12,11 +12,11 @@ async function serve(page, state) {
   await withoutNode(page, state);
 }
 
-const stateFor = (locale, todo) => ({
+const stateFor = (locale, todo, sources = []) => ({
   protocol: 1, cursor: 0, areas: [], receipts: {}, conversations: [], projects: [], proposals: [],
   settings: { locale, pages: { order: [] } }, automations: [], runs: [], notices: [],
   views: { calendar: [{ id: "week", title: "Calendar" }], todo: [{ id: "list", title: "Todos" }] },
-  modules: { calendar: { today: "2026-11-27", from: "2026-11-01", to: "2026-12-31", events: [], pending: [], sources: [] }, todo },
+  modules: { calendar: { today: "2026-11-27", from: "2026-11-01", to: "2026-12-31", events: [], pending: [], sources }, todo },
 });
 
 /** Text boxes inside `selector` that overlap one another. */
@@ -36,8 +36,9 @@ for (const locale of ["en", "zh"]) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(5000);
     const zh = locale === "zh";
-    // The todo page's snapshot is broken: its list is not a list.
-    await serve(page, stateFor(locale, { today: "2026-11-27", todos: { broken: true } }));
+    // The todo page's snapshot is broken: its list is not a list. The calendar is connected, so it follows the todos
+    // typed under it (one-line.md 2.8), and still draws.
+    await serve(page, stateFor(locale, { today: "2026-11-27", todos: { broken: true } }, [{ account: "me@example.com", syncedAt: "2026-11-27T08:00:00Z", error: null, reconnect: false, canWrite: true, calendars: [] }]));
 
     await page.goto("https://zirma.test/#p=todo.list");
     const crash = page.locator(".page-body .crash");

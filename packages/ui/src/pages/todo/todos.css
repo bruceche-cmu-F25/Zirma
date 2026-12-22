@@ -44,15 +44,6 @@
 .todo-meta .tag { height: 20px; padding: 0 7px; }
 .ti { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .todo .by, .todo-tile .by { color: var(--alf); }
-/* The event Zirma proposes for a todo typed in the line under the page (parts.tsx Slip): dashed, because it is not
-   in the calendar until tapped. It wraps as the row narrows; its buttons never shrink. */
-.todo-slip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: fit-content; max-width: 100%; margin-top: 5px; padding: 5px 6px 5px 10px; border: 1px dashed var(--line); border-radius: 10px; color: var(--copy); font-size: .75rem; line-height: 1.5; }
-.todo-slip-what { min-width: 0; overflow-wrap: anywhere; }
-.todo-slip-what .ti { display: inline-block; margin-right: 5px; vertical-align: -2px; }
-.todo-slip-clash { margin-left: 6px; color: var(--muted); }
-/* Every step of a proposal that is more than one event, one to a line; its buttons go under them. */
-.todo-slip-all { flex: 1 1 100%; min-width: 0; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-.todo-slip .keep-drop { flex: none; margin: 0; padding: 0; }
 /* A board's tile is narrow: the slip takes its whole width, under the check too. */
 .todo-tile .todo-slip { width: auto; margin-top: 2px; }
 
@@ -61,10 +52,6 @@
 .left i { width: 6px; height: 6px; border-radius: 50%; background: var(--k-solid); }
 
 .ctx .ti { width: 12px; height: 12px; }
-.keep-drop { display: inline-flex; gap: 6px; }
-.keep-drop button { min-height: 26px; padding: 0 11px; border-radius: 999px; font-size: .75rem; white-space: nowrap; }
-.keep-drop .keep { background: var(--alf-solid); color: var(--on-alf); }
-.keep-drop .drop { color: var(--copy); box-shadow: inset 0 0 0 1px var(--line); }
 .todo[data-suggested], .todo-tile[data-suggested] { outline: 1px dashed color-mix(in oklch, var(--alf) 45%, transparent); outline-offset: -1px; }
 .todo[data-suggested] .todo-title { color: var(--copy); }
 

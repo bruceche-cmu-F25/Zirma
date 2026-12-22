@@ -6,7 +6,7 @@ import type { TodoOp } from "@zirma/module-todo/types";
 import { Linked } from "../../markdown/Linked.tsx";
 import { t } from "../../i18n/index.ts";
 import { useRun } from "../../shell/useRun.ts";
-import { md } from "./days.ts";
+import { md } from "../../shell/days.ts";
 import { dueLabel, fillLanes, laneDaysOff, lanesFor, type Lane } from "./model.ts";
 import { Countdown, Icon, KeepDrop, Slip, Lead, Meta, type TodayHeading, type ViewProps } from "./parts.tsx";
 
