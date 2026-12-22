@@ -1,7 +1,7 @@
 /** What a turn's record says, read without drawing: whether its run is still going, what it spent (tokens, cache,
  * cost) and in what words, where its reply stands (the dot beside it and its one working line), and its steps (one a
  * tool call, a command with how it ended). Turn.tsx and SessionBar.tsx draw them. */
-import type { CoreEvent, Run, RunDoing } from "@zirma/protocol";
+import type { CoreEvent, HandOff, Run, RunDoing } from "@zirma/protocol";
 import { t } from "../i18n/index.ts";
 
 
@@ -59,7 +59,23 @@ export interface Step {
   command: boolean; exit?: number | null; ms?: number; output?: string;
 }
 
-/** Steps of a run, one line per tool call, at its latest status. */
+/** The work an event handed to a development session, and the event's id; null for any other. */
+export function handOffOf(event: CoreEvent): (HandOff & { id: string }) | null {
+  const { project, name, brief } = event.payload;
+  if (event.kind !== "run.handoff" || typeof brief !== "string" || !brief) return null;
+  return { id: event.id, project: typeof project === "string" ? project : null, name: typeof name === "string" ? name : null, brief };
+}
+
+/** What a run handed over: one a project, the last it wrote (a second brief for the same project puts the first right). */
+export function handOffs(activity: CoreEvent[]): Array<HandOff & { id: string }> {
+  const last = new Map<string | null, HandOff & { id: string }>();
+  for (const event of activity) {
+    const hand = handOffOf(event);
+    if (hand) last.set(hand.project, hand);
+  }
+  return [...last.values()];
+}
+
 /** The pages a run put a link to (`show_view`), each once, in the order it did. */
 export function shownViews(activity: CoreEvent[]): Array<{ key: string; module: string; view: string }> {
   const seen = new Map<string, { key: string; module: string; view: string }>();
@@ -71,6 +87,7 @@ export function shownViews(activity: CoreEvent[]): Array<{ key: string; module: 
   return [...seen.values()];
 }
 
+/** Steps of a run, one line per tool call, at its latest status. */
 export function steps(activity: CoreEvent[]): Step[] {
   const byStep = new Map<string, Step>();
   for (const event of activity) {

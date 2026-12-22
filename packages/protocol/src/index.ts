@@ -363,6 +363,11 @@ export interface CreateProjectRequest { requestId?: string; parent?: string; nam
 export interface NewProjectDefaults { parent: string }
 /** Local branch names for a trusted repository. Paths to other worktrees stay on the home node. */
 export interface ProjectBranches { current: string | null; branches: Array<{ name: string; checkedOut: boolean }> }
+/** Work an everyday run handed to a development session, for the user to open and send (dev-mode.md §4.6): the
+ * payload of its `run.handoff`. No project: the user picks it. */
+export interface HandOff { project: string | null; name: string | null; brief: string }
+/** The longest brief handed over. */
+export const MAX_HANDOFF = 6000;
 export interface StartSessionRequest {
   requestId?: string;
   projectId: string;
@@ -407,7 +412,7 @@ export interface ConversationDetail {
   files?: Record<string, FileInfo[]>;
   /** Per run: its receipts (the events it wrote). */
   receipts: Record<string, CoreEvent[]>;
-  /** Per run: how it went (`run.step`, `run.view`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
+  /** Per run: how it went (`run.step`, `run.view`, `run.handoff`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
   activity: Record<string, CoreEvent[]>;
   /** The last turn's run id when it can be regenerated or edited right now (POST /api/runs/:id/again); null when it
    * cannot. Absent from an older home node. */

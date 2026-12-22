@@ -56,7 +56,7 @@ export function Dev(props: DevProps) {
       {!session && <div className="dev-drag" aria-hidden="true" />}
       {session
         ? setup ?? <Session key={session} {...props} id={session} conversation={open} />
-        : <NewSession key={props.newSession?.key ?? 0} initialProjectId={props.newSession?.projectId}
+        : <NewSession key={props.newSession?.key ?? 0} initialProjectId={props.newSession?.projectId} handedOver={props.newSession?.draft}
             state={state} onSession={props.onSession} setup={setup} />}
     </div>
   );
@@ -241,10 +241,15 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   );
 }
 
-function NewSession({ state, onSession, setup, initialProjectId }: { state: StateResponse; onSession(id: string): void; setup: ReactElement | null; initialProjectId?: string }) {
+/** The new-session screen's most rows of input: work handed over is there to be read before it is sent. */
+const ROWS = 6, ROWS_HANDED_OVER = 14;
+
+/** `handedOver`: the key of a draft an everyday conversation put here (useConversations `openHandOff`). It stays the
+ * draft whichever project the user picks for it. */
+function NewSession({ state, onSession, setup, initialProjectId, handedOver }: { state: StateResponse; onSession(id: string): void; setup: ReactElement | null; initialProjectId?: string; handedOver?: string }) {
   const api = useClient();
   const projects = state.projects ?? [];
-  const [chosen, setChosen] = useState<string | null>(() => initialProjectId ?? projects.find((project) => project.trustedAt)?.id ?? null);
+  const [chosen, setChosen] = useState<string | null>(() => initialProjectId ?? (handedOver ? undefined : projects.find((project) => project.trustedAt)?.id) ?? null);
   const [chosenMode, setChosenMode] = useState<SessionMode | undefined>();
   const [model, setModel] = useState<string | null>(null);
   // How hard the session thinks and how fast it writes, as a session's own settings offer them later.
@@ -263,9 +268,17 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
   const [picking, setPicking] = useState(false);
   const [error, setError] = useProblem();
   // Reopening a project from its sidebar button restores that project's unsent text and files.
-  const { store, text: draft, sending: busy, attachments } = useComposer(initialProjectId && chosen ? `new-project:${chosen}` : undefined);
+  const { store, text: draft, sending: busy, attachments } = useComposer(handedOver ?? (initialProjectId && chosen ? `new-project:${chosen}` : undefined));
   const setDraft = store.setText;
   const form = useRef<HTMLFormElement>(null);
+  // Work handed over is read from its top, and what the user types goes after it.
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const input = field.current;
+    if (!handedOver || !input) return;
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollTop = 0;
+  }, [handedOver]);
   // Keep the draft and project choices if the Mac changes access while the user is composing.
   if (setup) return setup;
   const fail = (reason: unknown) => setError(reason instanceof ApiError && reason.code === "local_only" ? t("dev.addLocal")
@@ -282,7 +295,8 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
     if (!text || !project?.trustedAt || attachments.busy || !store.beginSend()) return;
     setError(null);
     const branchTarget = project.gitRoot === false ? "project" : target;
-    api.startSession({ projectId: project.id, title: text, mode: chosenMode, model, thinking: tuning.thinking, speed: tuning.speed,
+    // A brief's first line is the task, on its own (packages/server/src/handoff.ts).
+    api.startSession({ projectId: project.id, title: handedOver ? text.split("\n")[0]! : text, mode: chosenMode, model, thinking: tuning.thinking, speed: tuning.speed,
       branch: branchNameOf(branchTarget), worktree: branchTarget === "new" || undefined })
       .then(async (conversation) => {
         await api.submit(text, conversation.id, undefined, files);
@@ -307,10 +321,10 @@ function NewSession({ state, onSession, setup, initialProjectId }: { state: Stat
           <h2>{t("dev.new")}</h2>
         </header>
 
-        <form ref={form} className="composer dev-composer" onSubmit={start} onPaste={attachments.onPaste} onDrop={attachments.onDrop} onDragOver={attachments.onDragOver}>
+        <form ref={form} className="composer dev-composer" data-handed-over={handedOver ? "" : undefined} onSubmit={start} onPaste={attachments.onPaste} onDrop={attachments.onDrop} onDragOver={attachments.onDragOver}>
           <AttachChips attachments={attachments} />
-          <SkillInput autoFocus={!!initialProjectId} value={draft} onValueChange={setDraft} onKeyDown={onKey}
-            rows={Math.min(6, Math.max(2, draft.split("\n").length))} maxLength={8000} aria-label={t("composer.label")}
+          <SkillInput field={field} autoFocus={!!initialProjectId || !!handedOver} value={draft} onValueChange={setDraft} onKeyDown={onKey}
+            rows={Math.min(handedOver ? ROWS_HANDED_OVER : ROWS, Math.max(2, draft.split("\n").length))} maxLength={8000} aria-label={t("composer.label")}
             placeholder={project?.trustedAt ? t("dev.ask", { name: project.name }) : t("dev.pick")} disabled={!project?.trustedAt} />
           <div className="composer-bar">
             <ModelPicker model={model} preferred={state.settings?.model} onChange={setModel} disabled={busy} />

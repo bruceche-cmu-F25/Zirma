@@ -1044,6 +1044,9 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .dev-actions { display: flex; gap: 8px; }
 .dev-composer { width: 100%; margin: 0; }
 .dev-composer textarea:disabled { cursor: not-allowed; }
+/* Work handed over by an everyday conversation is there to be read before it is sent: as tall as its words, wrapped
+   lines too. Where the browser cannot size it so, its rows do (Dev.tsx). */
+.dev-composer[data-handed-over] textarea { field-sizing: content; min-height: 3.6em; max-height: 46vh; }
 .project-trigger { max-width: 180px; }
 .project-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-trigger svg:last-child { width: 11px; height: 11px; }

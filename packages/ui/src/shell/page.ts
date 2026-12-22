@@ -30,8 +30,9 @@ export interface DevProps {
   state: StateResponse;
   /** The open session, or null for the new-session screen. */
   session: string | null;
-  /** A fresh composer opened with the + beside a project in the sidebar. */
-  newSession: { projectId: string; key: number } | null;
+  /** A fresh composer: opened with the + beside a project in the sidebar, or with work an everyday conversation handed
+   * over in it (`draft`, the key its words are kept under; with no project when the user is to pick one). */
+  newSession: { projectId?: string; draft?: string; key: number } | null;
   onSession(id: string | null): void;
   refresh(): void;
   highlighted: ReadonlySet<string>;
