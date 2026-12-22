@@ -20,7 +20,7 @@ const WORDS = {
   en: {
     page: "Indexes", other: "Postgres", line: "B-trees keep keys in order.", tail: "Hash indexes do not.", filter: "related",
     say: "Find links, conversations and notes related to this page", title: "Zirma found", groups: ["Links", "Conversations", "Notes"],
-    put: (n) => `Put in · ${n}`, none: "None of these", waiting: "Zirma found 3", look: "Look", done: "Put in 2", undo: "Undo",
+    put: (n) => `Put in · ${n}`, none: "None of these", waiting: "Found 3 for this page", look: "Look", done: "Put in 2", undo: "Undo",
     why: ["The same structure", "You asked about range queries", "It uses B-trees"],
     all: "Put in 3", already: "Already on the page", changed: "The page changed there since; can’t undo this", typed: "Typed in another app.", unread: "Put in",
     offline: "Not connected",
@@ -28,7 +28,7 @@ const WORDS = {
   zh: {
     page: "索引", other: "Postgres", line: "B 树让键保持有序。", tail: "哈希索引不行。", filter: "相关",
     say: "找找和这一页有关的链接、对话、笔记", title: "Zirma 找来的", groups: ["链接", "对话", "笔记"],
-    put: (n) => `放进来 · ${n}`, none: "都不要", waiting: "Zirma 找来了 3 条", look: "看看", done: "放进来了 2 条", undo: "撤销",
+    put: (n) => `放进来 · ${n}`, none: "都不要", waiting: "找来了 3 条", look: "看看", done: "放进来了 2 条", undo: "撤销",
     why: ["讲的是同一个结构", "你问过范围查询", "它用的就是 B 树"],
     all: "放进来了 3 条", already: "页上已经有了", changed: "这一页后来又改过，撤不回了", typed: "在别的 App 里写的。", unread: "放进来了",
     offline: "没连上",

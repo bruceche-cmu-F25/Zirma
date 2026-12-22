@@ -1200,11 +1200,14 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
               {!detail.zirma && tidyLine}
               {!detail.zirma && [...(detail.suggestions ?? []).filter((one) => one.kind === "move"), ...proposedMoves(proposals ?? [], detail)].map((one) => (
                 <div key={one.id} className="nt-sug nt-sug-card nt-sug-move" role="group" aria-label={t("notes.sug.label")}>
+                  <Icon name="zirma" />
                   <p className="nt-sug-fact">{one.under ? t("notes.sug.move", { to: one.under.split("/").pop()! }) : t("notes.sug.moveTop")}</p>
-                  <p className="nt-sug-why">{one.reason}</p>
-                  <div className="nt-sug-acts">
-                    <button type="button" className="nt-btn" onClick={() => void decide(one, false)}>{t("notes.sug.no")}</button>
-                    <button type="button" className="nt-btn nt-pri" onClick={() => void decide(one, true)}>{t("notes.sug.yes")}</button>
+                  <div className="nt-tidy-line">
+                    <p className="nt-sug-why">{one.reason}</p>
+                    <div className="nt-tidy-acts">
+                      <button type="button" className="nt-btn" onClick={() => void decide(one, false)}>{t("notes.sug.no")}</button>
+                      <button type="button" className="nt-btn nt-pri" onClick={() => void decide(one, true)}>{t("notes.sug.yes")}</button>
+                    </div>
                   </div>
                 </div>
               ))}

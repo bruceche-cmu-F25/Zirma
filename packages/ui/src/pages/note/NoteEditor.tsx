@@ -18,6 +18,7 @@ import { assignSources, blanksBefore, compose, isImageName, newWidget, opensSafe
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
 import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
 import { Fragment, Slice } from "prosemirror-model";
+import { iconMarkup } from "../../shell/icons.tsx";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import type { AskOn, Material } from "./square.ts";
 import { carriesOwnPicture } from "./ownPicture.ts";
@@ -531,7 +532,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
   const keep = useKeepLink();
   const latest = useRef({ exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, keep, here: detail.id });
   latest.current = { exists, tasks, onError, onEdit, onMerged, onSubpage, suggestions, onDecide, onPasted, onAdded, onFiled, onSource, onSquare, onBatch, onAsk, onAskPage, answer, onLetGo, marks, lit, onMark, onBlank, pages, chats, keep, here: detail.id };
-  const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept) };
+  const hooks = { list: () => latest.current.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.onDecide?.(one, accept), mark: iconMarkup("zirma") };
   const context = (): PageContext => ({
     page: detail.id, library: detail.library, exists: (target) => latest.current.exists(target),
     ...(latest.current.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.onSquare?.(at, material) } : {}),
@@ -992,7 +993,7 @@ export function NoteEditor({ detail, readOnly, mode = "page", arranging = false,
       {unplaced.map((one) => (
         <div key={one.id} className="nt-sug-loose">
           <p><del>{one.find}</del> → <ins>{one.replace}</ins></p>
-          <div ref={(node) => { if (node && !node.firstChild) node.append(suggestionCard(one, hooks.decide)); }} />
+          <div ref={(node) => { if (node && !node.firstChild) node.append(suggestionCard(one, hooks)); }} />
         </div>
       ))}
       <div className="nt-editor" ref={host} data-readonly={readOnly || undefined} data-mode={mode} />

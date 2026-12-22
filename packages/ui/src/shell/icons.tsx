@@ -120,6 +120,20 @@ export function iconMarkup(name: IconName): string {
   return `<svg viewBox="0 0 ${box} ${box}" data-icon="${name}"${box === 20 ? "" : ` data-box="${box}"`} aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
 }
 
+/** The mark's outer diamond: the first shape of its path. */
+const MARK_EDGE = PATHS.zirma.slice(0, PATHS.zirma.indexOf("Z") + 1);
+
+/** Zirma's mark beside something it does or did. While `busy` its lines are faint and a light goes round its edge;
+ * done, they come back to full (styles.css .mark-lines, .mark-light). */
+export function ZirmaMark({ busy, label }: { busy?: boolean; label?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" data-icon="zirma" data-busy={busy || undefined} aria-hidden={label ? undefined : true} aria-label={label} role={label ? "img" : undefined}>
+      <path className="mark-lines" d={PATHS.zirma} />
+      {busy && <path className="mark-light" d={MARK_EDGE} pathLength={100} />}
+    </svg>
+  );
+}
+
 export function Icon({ name, label }: { name: IconName; label?: string }) {
   const box = BOX[name] ?? 20;
   return (
