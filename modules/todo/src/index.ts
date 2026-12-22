@@ -1,4 +1,4 @@
-import { ASSISTANT_ACTOR, areaName, askedWith, describeAreas, lastChangesOf, listAreas, localDate, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, areaName, askedWith, describeAreas, lastChangesOf, listAreas, localDate, Refused, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
 import {
   acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
   takeBackTodo, updateTodo, type Todo, MAX_WAITING_ON,
@@ -81,14 +81,10 @@ function named(world: World, params: { id?: string; title?: string }): string {
   return todo?.title ?? params.title ?? params.id ?? "";
 }
 
-function failed(result: { error: string } | object): result is { error: string } {
-  return "error" in result;
-}
-
-/** For proposals: the todo a call names, pinned by id and revision, as the subject it touches. */
+/** For proposals: the todo a call names, pinned by id and revision, as the subject it touches. Refused when the call
+ * names none, or more than one. */
 function pinned(world: World, params: { id?: string; title?: string }, make: (todo: Todo, revision: string) => { op: string; input: unknown; preview: string }) {
   const todo = resolveTodo(world, params);
-  if (failed(todo)) return todo;
   return { ...make(todo, todoRevision(todo)), subjects: [`todo:${todo.id}`] };
 }
 
@@ -240,7 +236,7 @@ export const todoModule = defineModule({
       pin: (world, { again, ...params }) => {
         // The same check as adding at once: a proposal accepted adds exactly its steps, so what the list has is caught here.
         const twin = again ? undefined : sameTodo(world, params);
-        if (twin) return { error: `Not proposed: the list already has ${formatTodo(twin)}. Tell the user it is there (todo_update changes it). Only if they want a second one, propose todo_add again with again: true.` };
+        if (twin) throw new Refused("exists", `Not proposed: the list already has ${formatTodo(twin)}. Tell the user it is there (todo_update changes it). Only if they want a second one, propose todo_add again with again: true.`);
         return { op: "todo.add", input: params, preview: say(world).add(params.title, params.due) };
       },
       execute(world, { again, ...params }) {
@@ -276,7 +272,7 @@ export const todoModule = defineModule({
             title: params.title, due: params.due, area: params.area,
             source: { kind: "mail", ref: `mail:${params.mailId}`, label: params.subject || params.title },
           });
-          return failed(result) ? result.error : `Suggested ${formatTodo(result)}`;
+          return `Suggested ${formatTodo(result)}`;
         } catch (error) {
           return message(error);
         }
@@ -300,7 +296,7 @@ export const todoModule = defineModule({
       pin: (world, params) => {
         const { id, title, newTitle, ...rest } = params;
         const patch = Object.fromEntries(Object.entries({ ...rest, ...(newTitle !== undefined ? { title: newTitle } : {}) }).filter(([, value]) => value !== undefined));
-        if (!Object.keys(patch).length) return { error: "Nothing to change." };
+        if (!Object.keys(patch).length) throw new Refused("invalid", "Nothing to change.");
         const text = say(world), locale = userLocale(world), said: string[] = [];
         if (patch.title !== undefined) said.push(text.rename(String(patch.title)));
         if (patch.due !== undefined) said.push(text.due(String(patch.due)));
@@ -317,7 +313,7 @@ export const todoModule = defineModule({
         if (newTitle === undefined && Object.values(rest).every((value) => value === undefined)) return "Provide a newTitle, due, at, startDate, url, area, waitingOn or status to update.";
         try {
           const result = updateTodo(world, { id, title }, { ...rest, ...(newTitle !== undefined ? { title: newTitle } : {}) });
-          return failed(result) ? result.error : `Updated ${formatTodo(result)}`;
+          return `Updated ${formatTodo(result)}`;
         } catch (error) {
           return message(error);
         }
@@ -334,7 +330,7 @@ export const todoModule = defineModule({
         if (id !== landedTodo(world)) return `"${named(world, { id })}" is not the todo this message was put down as, so it cannot be taken back. Deleting a todo needs the user's yes (todo_delete).`;
         const result = takeBackTodo(world, id);
         // Taking it back is not what was asked: the words still are.
-        return failed(result) ? result.error : `Taken back "${result.title}": it is no longer on the list. Nothing the words ask has been done yet: do it now (something reported done: find its todo with todo_list and finish it with todo_complete; a change: make it; a question: answer).`;
+        return `Taken back "${result.title}": it is no longer on the list. Nothing the words ask has been done yet: do it now (something reported done: find its todo with todo_list and finish it with todo_complete; a change: make it; a question: answer).`;
       },
     }),
     defineTool({
@@ -345,7 +341,6 @@ export const todoModule = defineModule({
       pin: (world, params) => pinned(world, params, (todo, revision) => ({ op: "todo.complete", input: { id: todo.id, revision }, preview: say(world).complete(todo.title) })),
       execute(world, params) {
         const result = completeTodo(world, params);
-        if (failed(result)) return result.error;
         return `${result.alreadyDone ? "Already done" : "Completed"} ${formatTodo(result.todo)}`;
       },
     }),
@@ -358,7 +353,7 @@ export const todoModule = defineModule({
       pin: (world, params) => pinned(world, params, (todo, revision) => ({ op: "todo.delete", input: { id: todo.id, revision }, preview: say(world).remove(todo.title) })),
       execute(world, params) {
         const result = deleteTodo(world, params);
-        return failed(result) ? result.error : `Deleted "${result.title}".`;
+        return `Deleted "${result.title}".`;
       },
     }),
   ],

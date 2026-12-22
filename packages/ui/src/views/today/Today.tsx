@@ -18,7 +18,7 @@ import { plainText } from "@zirma/words/markdown";
 import "./today.css";
 import { snapshotOf } from "../../modules.ts";
 import { openSettings } from "../../shell/settingsTab.ts";
-import { failureText, refusal } from "../../failure.ts";
+import { failureText } from "../../failure.ts";
 import { calendarRefusal } from "../../shell/calendarRefusal.ts";
 import { useNow } from "../../shell/useNow.ts";
 import { siteOf } from "../../site.ts";
@@ -388,10 +388,7 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
       setTicked((current) => { const next = new Set(current); next.delete(id); return next; });
       setSaid({ text: failureText(why).text, problem: true });
     };
-    api.op("todo.complete", { id }).then(({ result }) => {
-      const answer = result as { error?: string; code?: string } | null;
-      if (answer?.error) untick(refusal(answer));
-    }, untick);
+    api.op("todo.complete", { id }).catch(untick);
   };
   // The thing open in its card over the page; one the page was asked to open comes up in it.
   const [open, setOpen] = useState<string | null>(null);

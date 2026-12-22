@@ -41,8 +41,6 @@ const ALLOWED: Record<string, number> = {
   "modules/notes/src/tidy.ts": 10,
   "modules/notes/src/tools.ts": 5,
   "modules/notes/src/types.ts": 1,
-  "modules/todo/src/domain.ts": 7,
-  "modules/todo/src/index.ts": 2,
 };
 
 function sources(dir: string): string[] {

@@ -33,7 +33,7 @@ test("a refusal is said as a status by its name and code, whichever address it c
   // Operations.
   assert.deepEqual(said(new UnknownOpError("todo.nope")), [404, undefined]);
   assert.deepEqual(said(new OpInputError("title is required")), [400, undefined]);
-  assert.deepEqual(said(Object.assign(new Error("It changed"), { name: "TodoConflictError" })), [409, "conflict"]);
+  assert.deepEqual(said(Object.assign(new Error("It changed"), { name: "CommandConflictError" })), [409, "conflict"]);
   // The home node's services and the engine's, each code spelled its own way.
   assert.deepEqual(said(new TerminalError("unavailable", "No shell")), [503, "terminal_unavailable"]);
   assert.deepEqual(said(new VoiceError("busy", "One at a time")), [429, "voice_busy"]);

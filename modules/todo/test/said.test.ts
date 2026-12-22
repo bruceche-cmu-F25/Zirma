@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claimNextRun, CORE_MIGRATIONS, finishRun, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
-import { invokeOp, moduleMigrations, runTools } from "@zirma/module-kit";
+import { invokeOp, moduleMigrations, Refused, runTools } from "@zirma/module-kit";
 import { addTodo, asTyped, listTodos, takeBackTodo, todoModule, updateTodo } from "../src/index.ts";
 
 function world(): World {
@@ -59,10 +59,11 @@ test("a todo is taken back only while it is still as typed, untouched, and was p
   const moved = addTodo(w, { title: "报告交了", said: "报告交了", due: "2026-12-18" }).todo;
   updateTodo(w, { id: moved.id }, { due: "2026-12-23", at: "17:00" });
 
-  assert.match((takeBackTodo(w, plain.id) as { error: string }).error, /not a todo just put down as typed/);
-  assert.match((takeBackTodo(w, fixed.id) as { error: string }).error, /not a todo just put down as typed/, "one Zirma or the user has changed stays");
-  assert.match((takeBackTodo(w, moved.id) as { error: string }).error, /not a todo just put down as typed/, "also one whose title was left alone");
-  assert.match((takeBackTodo(w, typed.id, Date.now() + 11 * 60_000) as { error: string }).error, /todo_delete/, "one the user has had for a while is theirs");
+  const refused = (pattern: RegExp) => (error: unknown) => error instanceof Refused && error.code === "state" && pattern.test(error.message);
+  assert.throws(() => takeBackTodo(w, plain.id), refused(/not a todo just put down as typed/));
+  assert.throws(() => takeBackTodo(w, fixed.id), refused(/not a todo just put down as typed/), "one Zirma or the user has changed stays");
+  assert.throws(() => takeBackTodo(w, moved.id), refused(/not a todo just put down as typed/), "also one whose title was left alone");
+  assert.throws(() => takeBackTodo(w, typed.id, Date.now() + 11 * 60_000), refused(/todo_delete/), "one the user has had for a while is theirs");
   assert.equal(listTodos(w).length, 4);
 
   // As the run calls it, with the id as the message names it.

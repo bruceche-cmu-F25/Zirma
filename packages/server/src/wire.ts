@@ -225,7 +225,7 @@ export function statusOf(error: unknown): { status: number; body: ErrorResponse 
     const state = (error as { state?: string }).state;
     return { status: state === "missing" ? 404 : 409, body: { error: message, code: state ?? "state" } };
   }
-  // A module's own "it changed under you" (TodoConflictError), and a request id used for two different commands.
+  // A request id used for two different commands (core CommandConflictError), or anything else that changed under it.
   if (name.endsWith("ConflictError")) return { status: 409, body: { error: message, code: "conflict" } };
   // What core and the modules throw without a name is about what they were given.
   if (name === "Error") return { status: 400, body: { error: message } };
