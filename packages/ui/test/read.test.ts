@@ -91,3 +91,14 @@ test("the rules check an event's start against the words: said outright, a guess
   assert.equal(stands("和李雷开个会", "2026-11-21", "15:00"), "unsure");
   assert.equal(stands("周六去爬山", "2026-11-21", null), "unsure");
 });
+
+test("the line's own sayings go where they say: the ones that put something in land, the questions and requests go to Zirma", async () => {
+  const { setLocale, t } = await import("@zirma/words/dict");
+  for (const locale of ["zh", "en"] as const) {
+    setLocale(locale);
+    // The todo page puts down what lands (pages/todo/useSaid.ts): its two examples must, and its third must not.
+    for (const key of ["sug.todo.add", "sug.todos.brunch"] as const) assert.ok(lands(t(key)), `${locale} ${key}`);
+    for (const key of ["sug.todos.late", "sug.todos.first", "sug.cal.freeDay", "sug.notes.about"] as const) assert.ok(!lands(t(key)), `${locale} ${key}`);
+  }
+  setLocale("zh");
+});

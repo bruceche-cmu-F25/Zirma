@@ -189,7 +189,8 @@ export async function syncMail(world: World, services: ModuleServices, signal?: 
   return { retrySoon };
 }
 
-const gmailLink = (account: string, threadId: string) => `https://mail.google.com/mail/u/${encodeURIComponent(account)}/#all/${encodeURIComponent(threadId)}`;
+/** The account goes in `authuser`: Gmail answers 404 to an address in the path (`/mail/u/<address>/`). */
+const gmailLink = (account: string, threadId: string) => `https://mail.google.com/mail/?authuser=${encodeURIComponent(account)}#all/${encodeURIComponent(threadId)}`;
 
 function toMessage(row: Record<string, unknown>): MailMessage {
   return {

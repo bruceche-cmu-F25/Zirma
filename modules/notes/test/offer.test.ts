@@ -14,7 +14,8 @@ import { acceptProposal, CORE_MIGRATIONS, declineProposal, getProposal, listOpen
 import { applyStep, runTools, type ModuleServices } from "@zirma/module-kit";
 import { chatOfLine } from "@zirma/protocol";
 import { createNotesModule, Library } from "../src/index.ts";
-import { appliedEntries, flipHistory, pageDetail } from "../src/domain.ts";
+import { pageDetail } from "../src/page-index.ts";
+import { appliedEntries, flipHistory } from "../src/history.ts";
 import { addressOfLine, offerKey, type BringInput } from "../src/offer.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 

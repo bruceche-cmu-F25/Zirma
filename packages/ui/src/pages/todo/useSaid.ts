@@ -89,9 +89,8 @@ export function useSaidLine(input: SaidInput): Said {
     })();
   }, [api]);
   const placeAsk = line?.placeAsk;
-  // Said again when the language changes: the hint is in it.
-  const hint = t("todo.line.hint");
-  useEffect(() => placeAsk?.({ hint, take }), [placeAsk, take, hint]);
+  // What the line says on this page is the page's (page.tsx `hint`); here it is only told to take the words.
+  useEffect(() => placeAsk?.({ take }), [placeAsk, take]);
 
   // Detailed and amended proposals wait in the full view. A time on the row cannot stand in for those steps.
   const all = useMemo(() => saidOf(runs, proposals.filter((proposal) =>

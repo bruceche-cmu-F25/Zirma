@@ -155,7 +155,7 @@ test("a sync mirrors the inbox: new mail read once in full, read and archived ma
   await syncMail(w, { google });
   let snapshot = mailModule.snapshot!(w) as MailSnapshot;
   assert.deepEqual(snapshot.messages.map((item) => [item.id, item.unread, item.category]), [["m1", true, "primary"], ["m2", false, "promotions"], ["m3", false, "primary"]]);
-  assert.equal(snapshot.messages[0].link, "https://mail.google.com/mail/u/me%40example.com/#all/t-m1");
+  assert.equal(snapshot.messages[0].link, "https://mail.google.com/mail/?authuser=me%40example.com#all/t-m1");
   assert.ok(!("body" in snapshot.messages[0]), "bodies stay out of the state every device gets");
 
   // m1 read, m3 archived, m4 arrived: only m4 is fetched.

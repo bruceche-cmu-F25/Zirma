@@ -15,7 +15,7 @@ import { readPdfPages } from "../../server/src/pdf.ts";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /explained “L01-Intro\.pdf” on this page/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/ },
+  en: { title: /^Explain, into “ML”$/, matched: /Matches a page you have/, merge: "Tidy that page with it", into: /Tidy “L3 Linear regression” with it/, unsupported: /export it as a PDF/, scan: /A scan/, sends: /Sends the text of 3 files/, start: "Start (3)", running: /Explaining 1 of 3 · “Intro”/, done: /^2 pages explained · 1 tidied$/, made: /Explained “L01-Intro\.pdf” on this page/, each: "Each file", states: ["Working", "Waiting", "Waiting"], explainedFrom: /from “L01-Intro\.pdf”/ },
   zh: { title: /^讲解，放进《ML》下面$/, matched: /对上了你已有的一页/, merge: "用它整理那一页", into: /用它整理《L3 Linear regression》/, unsupported: /先导出成 PDF/, scan: /扫描件/, sends: /会把 3 份的字/, start: "开始（3 份）", running: /在讲第 1 \/ 3 份 · 《Intro》/, done: /^讲解了 2 页 · 整理了 1 页$/, made: /讲解了《L01-Intro\.pdf》/, each: "每一份", states: ["在讲", "排着", "排着"], explainedFrom: /讲解自《L01-Intro\.pdf》/ },
 };
 

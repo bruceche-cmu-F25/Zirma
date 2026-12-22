@@ -10,11 +10,10 @@ import { createPage, savePage } from "./domain.ts";
 import { jotOnPage } from "./jot.ts";
 import type { Library } from "./library.ts";
 import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
-import type { TidyStart } from "./types.ts";
+import type { NoteCard, TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
 import { BATCH_MAX, nextBatchRun, startBatch } from "./batch.ts";
 import { askConnect, connectFailed, connectStarted, retryConnect, type ConnectAsk } from "./connect.ts";
-import type { NoteCard } from "./types.ts";
 import { mediaType } from "./media.ts";
 
 /** Pages larger than this are not saved through the editor. */

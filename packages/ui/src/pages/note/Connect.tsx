@@ -18,6 +18,7 @@ import { Pop } from "../../shell/Pop.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { useTell, type Tell } from "../../shell/Tell.tsx";
 import type { NotesAddresses } from "./addresses.ts";
+import { Slip } from "./Slip.tsx";
 import { count } from "./Tidy.tsx";
 
 /** The most pages one conversation is about (core SCOPE_PAGES). */
@@ -176,18 +177,15 @@ export function useConnect({ pages, line, library, notes, connects, at, onOpen }
 
   /** The line for the save this window started: being made, made (with the page), or not made. */
   const status: ReactNode = state ? (
-    <div className="nt-tidy" role="group" aria-label={t("notes.connect.save")} data-kind={`connect-${state.state}`}>
-      <Icon name="zirma" />
-      <p className="nt-tidy-said">{state.state === "running"
-        ? <span className="nt-tidy-busy" role="status">{t(state.into ? "notes.connect.putting" : "notes.connect.saving", { title: state.title })}</span>
+    <Slip kind={`connect-${state.state}`} label={t("notes.connect.save")} busy={state.state === "running"}
+      said={state.state === "running" ? t(state.into ? "notes.connect.putting" : "notes.connect.saving", { title: state.title })
         : state.state === "done" ? `${t(state.into ? "notes.connect.put" : "notes.connect.saved", { title: state.title })}${state.dropped ? ` · ${t("notes.connect.dropped", { n: count(state.dropped) })}` : ""}`
-        : t(state.into ? "notes.connect.putFailed" : "notes.connect.failed")}</p>
-      <div className="nt-tidy-acts">
+        : t(state.into ? "notes.connect.putFailed" : "notes.connect.failed")}
+      acts={<>
         {state.state === "done" && state.page && state.page !== at && <button type="button" className="nt-btn nt-pri" onClick={() => onOpen(state.page!)}>{t("notes.connect.open")}</button>}
         {state.state === "failed" && <button type="button" className="nt-btn nt-pri" onClick={() => void retry(state.id)}>{t("notes.batch.retry")}</button>}
         {state.state !== "running" && <button type="button" className="nt-ib" onClick={() => setMine(null)} aria-label={t("common.close")}><Icon name="close" /></button>}
-      </div>
-    </div>
+      </>} />
   ) : null;
 
   const card: ReactNode = saving && active ? <SaveCard pages={pages} active={active} into={saving === "into" ? into : null} onClose={() => setSaving(false)} onSave={save} /> : null;

@@ -13,6 +13,9 @@ export const suggestKey = new PluginKey("suggestions");
 export interface SuggestHooks {
   list(): readonly Suggestion[];
   decide(suggestion: Suggestion, accept: boolean): void;
+  /** The assistant's mark, as markup, at the front of each card. Given, since the icons are drawn with JSX, which
+   * the tests that read this file cannot import. */
+  mark: string;
 }
 
 /** Markdown words as the editor shows them: links by name, emphasis without its marks. */
@@ -56,18 +59,19 @@ export function placeEdits(doc: PmNode, suggestions: readonly Suggestion[]): { p
 }
 
 /** The card under a suggestion: why, on what it rests, and No / Yes. Plain DOM: it lives inside the editor. */
-export function suggestionCard(suggestion: Suggestion, decide: SuggestHooks["decide"]): HTMLElement {
+export function suggestionCard(suggestion: Suggestion, { decide, mark }: Pick<SuggestHooks, "decide" | "mark">): HTMLElement {
   const card = document.createElement("div");
   card.className = "nt-sug nt-sug-card";
   card.contentEditable = "false";
   card.setAttribute("role", "group");
   card.setAttribute("aria-label", t("notes.sug.label"));
+  card.innerHTML = mark;
   const why = document.createElement("p");
   why.className = "nt-sug-why";
   const sources = suggestion.sources.map((source) => source.label).filter(Boolean);
   why.textContent = suggestion.reason + (sources.length ? ` · ${t("notes.sug.from")} ${sources.map((name) => t("notes.sug.page", { title: name })).join(" ")}` : "");
   const acts = document.createElement("div");
-  acts.className = "nt-sug-acts";
+  acts.className = "nt-tidy-acts";
   for (const [label, accept, primary] of [[t("notes.sug.no"), false, false], [t("notes.sug.yes"), true, true]] as const) {
     const button = document.createElement("button");
     button.type = "button";
@@ -77,7 +81,10 @@ export function suggestionCard(suggestion: Suggestion, decide: SuggestHooks["dec
     button.addEventListener("click", () => decide(suggestion, accept));
     acts.append(button);
   }
-  card.append(why, acts);
+  const line = document.createElement("div");
+  line.className = "nt-tidy-line";
+  line.append(why, acts);
+  card.append(line);
   return card;
 }
 
@@ -94,7 +101,7 @@ function decorations(state: EditorState, hooks: SuggestHooks): DecorationSet {
       span.textContent = shown(suggestion.replace ?? "");
       return span;
     }, { side: 1, key: `ins-${suggestion.id}-${suggestion.replace}`, ignoreSelection: true }));
-    decos.push(Decoration.widget(after, () => suggestionCard(suggestion, hooks.decide), { side: 1, key: `card-${suggestion.id}`, ignoreSelection: true, stopEvent: () => true }));
+    decos.push(Decoration.widget(after, () => suggestionCard(suggestion, hooks), { side: 1, key: `card-${suggestion.id}`, ignoreSelection: true, stopEvent: () => true }));
   }
   return DecorationSet.create(state.doc, decos);
 }

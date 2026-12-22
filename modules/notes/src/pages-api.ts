@@ -3,7 +3,9 @@
  * so a module built on the notes (goals keeps a goal as a folder of pages) never repeats the notes' own steps.
  * `createNotesModule` answers it; the home node hands the notes module to whoever needs it (cli.ts). */
 import { ASSISTANT_ACTOR, type AssistantActor, type World } from "@zirma/module-kit";
-import { createPage, flipHistory, listHistory, listPages, movePage, savePage, trashPage, type SaveAnswer } from "./domain.ts";
+import { createPage, movePage, savePage, trashPage, type SaveAnswer } from "./domain.ts";
+import { listPages } from "./page-index.ts";
+import { flipHistory, listHistory } from "./history.ts";
 import type { Library } from "./library.ts";
 import type { HistoryEntry, NotePage } from "./types.ts";
 

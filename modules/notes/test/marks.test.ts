@@ -13,7 +13,9 @@ import { pagePrints } from "../src/marks.ts";
 import { pageWrites } from "../src/writes.ts";
 import { blockPrint, readBlocks } from "../src/markdown/index.ts";
 import { createNotesModule, indexOne, listHistory, recordEdit, savePage } from "../src/index.ts";
-import { flipHistory, movePage, pageDetail } from "../src/domain.ts";
+import { movePage } from "../src/domain.ts";
+import { pageDetail } from "../src/page-index.ts";
+import { flipHistory } from "../src/history.ts";
 
 async function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "zirma-marks-test-"));

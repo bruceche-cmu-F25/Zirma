@@ -17,8 +17,8 @@ const WORDS = {
     untitled: "Untitled", top: "Pour-over", under: "V60 recipe",
     pasted: ["Wednesday sync with Lin about the release", "Lin: the docs will be ready by Friday", "Me: I will build the package on Thursday", "Sam: the changelog still needs a pass", "Decision: we ship next Tuesday"],
     tidied: "## Decision\n\nWe ship next Tuesday.\n\n## Who said what\n\n- Lin: the docs will be ready by Friday\n- Me: I will build the package on Thursday\n- Sam: the changelog still needs a pass\n",
-    name: "Release sync", heading: "Decision", offer: /^Pasted: \d+ characters$/, sends: /sends this page to the model/, running: /is tidying/, done: /tidied this page$/,
-    held: /You changed this page meanwhile/, made: /kept what you pasted as this page$/, thought: "Try the lighter roast next week.", extra: "One more line of mine.",
+    name: "Release sync", heading: "Decision", offer: /^Pasted: \d+ characters$/, sends: /sends this page to the model/, running: /^Tidying this page$/, done: /^Tidied this page$/,
+    held: /You changed this page meanwhile/, made: /^Kept what you pasted as this page$/, thought: "Try the lighter roast next week.", extra: "One more line of mine.",
     keep: "Keep what I pasted as a page in my notes", chip: /characters$/, webOff: /web is switched off/, rule: "Meetings: decisions first.", back: /^Back to /,
     starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], starter: "Make a timeline",
   },
@@ -26,8 +26,8 @@ const WORDS = {
     untitled: "无标题", top: "手冲", under: "V60 参数",
     pasted: ["周三和林晓对了一下发布的事", "林晓：文档周五前给", "我：周四把包打好", "小山：更新日志还要再过一遍", "结论：下周二发"],
     tidied: "## 结论\n\n下周二发。\n\n## 谁说了什么\n\n- 林晓：文档周五前给\n- 我：周四把包打好\n- 小山：更新日志还要再过一遍\n",
-    name: "发布对齐", heading: "结论", offer: /^贴进来 \d+ 字$/, sends: /发给你选的模型/, running: /在整理/, done: /整理了这一页$/,
-    held: /你刚改过这一页/, made: /把你贴的记成了这一页$/, thought: "下周试试浅一点的豆子。", extra: "我自己又加的一行。",
+    name: "发布对齐", heading: "结论", offer: /^贴进来 \d+ 字$/, sends: /发给你选的模型/, running: /^在整理这一页$/, done: /^整理了这一页$/,
+    held: /你刚改过这一页/, made: /^把你贴的记成了这一页$/, thought: "下周试试浅一点的豆子。", extra: "我自己又加的一行。",
     keep: "把贴进来的这段记成一页笔记", chip: /字$/, webOff: /联网关着/, rule: "会议记录：结论在前。", back: /^回到/,
     starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], starter: "列成时间线",
   },
@@ -117,6 +117,12 @@ for (const locale of ["en", "zh"]) {
     assert.ok(tidyings[0].goal.includes(words.rule), "the model is told the user's old words, with the request");
     await until(async () => (await line.getAttribute("data-kind")) === "running", "the line says it is working");
     assert.match(await line.locator(".nt-tidy-said").innerText(), words.running);
+    // The words leave Zirma's name to its mark, which is read out as it, and has a light going round it meanwhile.
+    const mark = line.locator(":scope > svg");
+    assert.equal(await mark.getAttribute("aria-label"), "Zirma");
+    assert.equal(await mark.locator(".mark-light").count(), 1, "a light goes round the mark while it works");
+    // As wide as its words: the page stays the main thing.
+    assert.ok((await line.boundingBox()).width < (await doc.boundingBox()).width / 2, "the slip is only as wide as what it says");
     await doc.getByText(words.pasted[0], { exact: true }).waitFor();
     await shot(page, "running");
 
@@ -126,6 +132,7 @@ for (const locale of ["en", "zh"]) {
     await until(async () => (await title.inputValue()) === words.name, "the page has its name");
     await doc.locator("[data-level=\"2\"]", { hasText: words.heading }).first().waitFor();
     assert.match(await line.locator(".nt-tidy-said").innerText(), words.done);
+    assert.equal(await mark.locator(".mark-light").count(), 0, "the light is gone once it is done");
     assert.equal(file(words.untitled), null);
     assert.ok(file(words.name).endsWith(words.tidied));
     assert.equal(await page.locator(".nt-banner").count(), 0, "following the page to its new name shows no \"gone\" banner");

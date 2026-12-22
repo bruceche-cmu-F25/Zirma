@@ -11,7 +11,9 @@
  * How to shape a page is the notes' writing guide (guide.ts). */
 import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, runState, type Migration, type World } from "@zirma/module-kit";
 import { webAddress } from "@zirma/protocol";
-import { flipHistory, indexOne, movePage, recordEdit } from "./domain.ts";
+import { movePage } from "./domain.ts";
+import { indexOne } from "./page-index.ts";
+import { flipHistory, recordEdit } from "./history.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
 import { parsePage, setProperty } from "./markdown/index.ts";
 import type { Locale } from "./kept-format.ts";
