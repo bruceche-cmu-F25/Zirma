@@ -252,6 +252,7 @@ export interface ModuleOp<P extends TSchema = TSchema> {
 - `index.ts`：拆成工具（给模型的说明和答话）、op 和 query、后台任务三个文件。
 - `domain.ts`：拆成索引和搜索、历史和撤回、待办三个文件。写文件的部分已经在 `writes.ts` 里。
 - `Notes.tsx`：整理那一行拆成自己的组件，替掉十几个分支的嵌套三元式。打开、移动、跟随（`openMoved`、`followed`）收成一个 hook。
+  - 拆的时候：页顶那一行该说哪一种，是 `tidying.ts` 里的 `topLine`，一条不带 React 的规则，有测试；`Notes.tsx` 照它的结果平铺着画（一个 `switch`），因为每一种的按钮用的都是页面自己的动作，单拆一个组件只会把二十来个回调原样传过去。打开、移动、跟随是 `usePageMoves.ts`。
 - `NoteEditor.tsx`：保存、斜杠菜单、几个选择器各拆成自己的 hook 或组件。props 按这几块分组传进来。
 
 **顺手清掉审查里列的小毛病：**
