@@ -112,7 +112,7 @@ export function Settings({ name, saveName, dockOptions, onEvent, state, parts }:
       {pane("general", <><General name={name} saveName={saveName} dockOptions={dockOptions} /><Preferences state={state} /><Reminders state={state} /><Areas state={state} /><PagesSetting state={state} /></>)}
       {pane("notes", notes?.({ state, local }))}
       {pane("voice", <VoiceSettings local={local} assistantName={state.settings.assistantName ?? null} />)}
-      {pane("models", local ? <ModelSettings /> : remote === null
+      {pane("models", local ? <ModelSettings settings={state.settings} /> : remote === null
         ? <p className="quiet" role="status">{t("models.usage.checking")}</p>
         : <SubscriptionUsage />)}
       {pane("accounts", <Accounts />)}

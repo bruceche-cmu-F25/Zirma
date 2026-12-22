@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Todo } from "@zirma/module-todo/types";
 import type { AwayDigest, Proposal, StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
+import { MODELS } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { Detail } from "./Detail.tsx";
 import { inboxItems } from "../../shell/inbox.ts";
 import { Pop } from "../../shell/Pop.tsx";
@@ -70,19 +72,12 @@ function placeLink(location?: string): { href: string; site: string } | null {
   return site === null ? null : { href: text, site };
 }
 
-/** Whether no model can be used yet (none signed in, no key): asked when the page opens and when the window comes
- * back, since connecting one happens in Settings or in another window. */
+/** Whether no model can be used yet (none signed in, no key): the one list of models (coreReads.ts), read again when
+ * the window comes back, since connecting one happens in Settings or in another window. Not read, nothing is said. */
 function useNoModel(): boolean {
-  const api = useClient();
-  const [none, setNone] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    const check = () => { api.models().then((response) => { if (alive) setNone(response.models.length === 0); }, () => {}); };
-    check();
-    window.addEventListener("focus", check);
-    return () => { alive = false; window.removeEventListener("focus", check); };
-  }, []);
-  return none;
+  // Only a list, and an empty one, says so: an older home node may answer otherwise.
+  const models = useRead(MODELS).data?.models;
+  return Array.isArray(models) && models.length === 0;
 }
 
 /** 一句: a greeting, then the one thing that is next, with the way in under it. */

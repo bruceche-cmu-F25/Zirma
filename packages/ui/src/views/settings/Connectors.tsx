@@ -9,12 +9,14 @@
  * for a server of the user's own, by address or by command. Tokens and secrets go to the home node's keychain, never
  * to a file.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { FoundMcpServer, McpCatalogItem, McpConnector, McpConnectorsResponse, McpSearchResponse, McpSearchResult, McpSignIn } from "@zirma/protocol";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { FoundMcpServer, McpCatalogItem, McpConnector, McpSearchResponse, McpSearchResult, McpSignIn } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
+import { CONNECTORS } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { connectorMark, Logo } from "../../brand/Logo.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said, useProblem } from "../../shell/Problem.tsx";
 
 const at = (name: string, action: string) => `/api/connections/mcp/${encodeURIComponent(name)}/${action}`;
 const open = (url: string) => { const page = window.open(url, "_blank"); if (page) page.opener = null; };
@@ -30,7 +32,8 @@ const EMPTY: Own = { kind: "url", name: "", where: "", secretName: "", secret: "
 
 export function Connectors() {
   const api = useClient();
-  const [data, setData] = useState<McpConnectorsResponse | null>(null);
+  const read = useRead(CONNECTORS);
+  const data = read.data ?? null;
   const [error, setError] = useProblem();
   const [flow, setFlow] = useState<Extract<McpSignIn, { status: "waiting" }> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -51,15 +54,18 @@ export function Connectors() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => api.request<McpConnectorsResponse>("/api/connections/mcp").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason)), []);
-  useEffect(() => { void load(); }, [load]);
-  // A server not looked at yet is looked at in the background: ask again until none is left.
+  const load = read.again;
+  // A server not looked at yet is looked at in the background: ask again until none is left. An answer that says the
+  // same keeps its objects (reads.ts), so the asking goes on by itself, not by the answer changing.
   const checking = data?.servers.some((server) => server.state === "checking") ?? false;
   useEffect(() => {
     if (!checking) return;
-    const timer = setTimeout(() => void load(), 1200);
-    return () => clearTimeout(timer);
-  }, [checking, data, load]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const next = () => { timer = setTimeout(() => void load().then(() => { if (!stopped) next(); }), 1200); };
+    next();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [checking, load]);
   // Watch a sign-in until the browser comes back (or the user gives up).
   useEffect(() => {
     if (!flow) return;
@@ -158,6 +164,7 @@ export function Connectors() {
       <h2>{t("settings.connectors")}</h2>
       <p className="quiet">{t("mcp.sub")}</p>
       {error && <p className="problem small" role="alert">{error}</p>}
+      {!data && !!read.failed && !error && <p className="problem small" role="alert">{said(read.failed)}</p>}
       {data?.error && <p className="problem small" role="alert">{data.error}</p>}
 
       {servers.length > 0 && (
