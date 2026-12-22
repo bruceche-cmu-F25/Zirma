@@ -32,7 +32,7 @@ const ALLOWED: Record<string, number> = {
   "modules/notes/src/material.ts": 3,
   "modules/notes/src/offer.ts": 8,
   "modules/notes/src/put.ts": 11,
-  "modules/notes/src/routes.ts": 9,
+  "modules/notes/src/routes.ts": 4,
   "modules/notes/src/tidy.ts": 6,
   "modules/notes/src/tools.ts": 5,
 };

@@ -76,3 +76,46 @@ test("a yes to a suggestion that no longer fits is done: the suggestion is put a
   assert.deepEqual(op("note.suggestion", { id, accept: true }), { ok: true, id: "V60", entry: null, stale: true });
   assert.equal(world.db.prepare("SELECT state FROM note_suggestions WHERE id = ?").get(id)!.state, "stale", "kept put away: it is not offered again");
 });
+
+test("the notes' addresses refuse the same way, with the notes' own reason beside the shared one (refusals R4)", async () => {
+  const { module, world, library, libraryId, write } = setup();
+  write("V60", "水温 92 度\n");
+  write("链接", "https://example.com/brew\n");
+  const routes = module.routes!;
+  let told = 0;
+  const call = async (path: string, body: unknown, web = false) => routes.find((one) => one.path === path)!.handle({
+    world, body, query: new URLSearchParams(), changed: () => { told += 1; }, log: () => {}, web: { on: web }, startJob: () => "run",
+  } as never);
+  const refusedAt = async (path: string, body: unknown, web = false) => {
+    try { await call(path, body, web); } catch (error) {
+      const { name, code, detail } = error as { name: string; code?: string; detail?: unknown };
+      return { name, code, detail };
+    }
+    return assert.fail(`${path} was not refused`);
+  };
+  const now = library.read("V60")!;
+
+  // A save over a page changed since: the page as it is now goes with the refusal, for the editor to bring in.
+  assert.deepEqual(await refusedAt("/api/notes/save", { library: libraryId, id: "V60", base: "f-old", text: "水温 94 度\n" }),
+    { name: "Refused", code: "changed", detail: { reason: "changed", current: { text: now.text, fp: now.fp } } });
+  assert.deepEqual(await refusedAt("/api/notes/save", { library: "elsewhere", id: "V60", base: now.fp, text: "x\n" }),
+    { name: "Refused", code: "state", detail: { reason: "library" } });
+  assert.deepEqual(await refusedAt("/api/notes/save", { library: libraryId, id: "zirma_notes/x", base: null, text: "x\n" }),
+    { name: "Refused", code: "no_permission", detail: { reason: "zirma" } });
+  assert.equal(library.read("V60")!.text, "水温 92 度\n", "nothing written");
+  assert.equal(told, 0);
+
+  // The same shared reason, told apart by the notes' own: the web is off, or the address cannot be read.
+  assert.deepEqual(await refusedAt("/api/notes/tidy", { library: libraryId, id: "链接", fp: library.read("链接")!.fp }),
+    { name: "Refused", code: "state", detail: { reason: "web_off" } });
+  assert.deepEqual(await refusedAt("/api/notes/web", { url: "https://example.com/brew" }),
+    { name: "Refused", code: "state", detail: { reason: "web_off" } });
+  assert.deepEqual(await refusedAt("/api/notes/web", { url: "ftp://example.com/brew" }, true),
+    { name: "Refused", code: "invalid", detail: { reason: "unreadable" } });
+
+  // Done is still an answer.
+  const saved = await call("/api/notes/save", { library: libraryId, id: "V60", base: now.fp, text: "水温 94 度\n" }) as { status: number; json: { ok: boolean } };
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.ok, true);
+  assert.equal(told, 1);
+});

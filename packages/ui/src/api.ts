@@ -140,11 +140,9 @@ export function createClient(transport: Transport = browser) {
   }
 
   /** One request to an address a module answers itself (module-kit `ModuleRoute`): sent once, like `request`, as JSON or
-   * as a file's bytes. `answers`: the statuses whose body is the address's answer rather than a refusal (a save that
-   * found the page changed answers 409 with the page as it is now). Fails with an ApiError otherwise. */
-  async function moduleRoute<T>(path: string, body: unknown, answers: readonly number[] = []): Promise<{ status: number; body: T }> {
+   * as a file's bytes. A refusal fails with an ApiError, like any other request's (refusals.md 3.3). */
+  async function moduleRoute<T>(path: string, body: unknown): Promise<{ status: number; body: T }> {
     const response = await reach(path, body instanceof Blob ? { method: "POST", body } : json(body));
-    if (answers.includes(response.status)) return { status: response.status, body: await response.json() as T };
     return { status: response.status, body: await answer<T>(response) };
   }
 

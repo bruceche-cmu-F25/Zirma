@@ -58,16 +58,17 @@ test("two clients do not share a transport", async () => {
   assert.equal(b.sent.length, 0);
 });
 
-test("a module's own address is sent once, as JSON or a file's bytes, and the statuses it answers with come back as answers", async () => {
+test("a module's own address is sent once, as JSON or a file's bytes, and says no like any other request", async () => {
   const { transport, sent } = recording([
-    Response.json({ ok: false, reason: "changed" }, { status: 409 }),
+    Response.json({ error: "Not done: changed", code: "changed", detail: { reason: "changed", current: { text: "theirs", fp: "f2" } } }, { status: 409 }),
     Response.json({ error: "No such page" }, { status: 404 }),
     new TypeError("offline"),
     Response.json({ name: "a.png", image: true }, { status: 201 }),
   ]);
   const client = createClient(transport);
-  assert.deepEqual(await client.moduleRoute("/api/notes/save", { id: "p" }, [409]), { status: 409, body: { ok: false, reason: "changed" } });
-  await assert.rejects(client.moduleRoute("/api/notes/save", { id: "p" }, [409]), (error: Error & { status?: number }) => error.status === 404 && error.message === "No such page");
+  await assert.rejects(client.moduleRoute("/api/notes/save", { id: "p" }), (error: Error & { status?: number; code?: string; detail?: unknown }) =>
+    error.status === 409 && error.code === "changed" && JSON.stringify(error.detail) === JSON.stringify({ reason: "changed", current: { text: "theirs", fp: "f2" } }));
+  await assert.rejects(client.moduleRoute("/api/notes/save", { id: "p" }), (error: Error & { status?: number }) => error.status === 404 && error.message === "No such page");
   await assert.rejects(client.moduleRoute("/api/notes/save", { id: "p" }), (error: Error & { status?: number }) => error.status === 0);
   assert.equal(sent.length, 3, "a failed sending is not tried again: these carry no request id");
   const file = new Blob(["png"], { type: "image/png" });

@@ -5,14 +5,15 @@ import { useCallback, useEffect, useState } from "react";
 import { lastJot, propOf } from "@zirma/module-notes/markdown";
 import type { PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../../client.tsx";
-import { quietly } from "../../../failure.ts";
+import { failureKind, quietly } from "../../../failure.ts";
 import { t } from "../../../i18n/index.ts";
 import { useAct, useTell } from "../../../shell/Tell.tsx";
+import { notesReason } from "../addresses.ts";
 import { jotPage } from "./where.ts";
 import { useWidgetPage, useWidgetWorld } from "./world.ts";
 import type { WidgetProps } from "./kinds.ts";
 
-type JotAnswer = { ok: true; id: string; made: boolean } | { ok: false; reason: string };
+type JotAnswer = { ok: true; id: string; made: boolean };
 
 /** What is written on a slip and not kept yet, by the page it goes to: it is still there when the bench is drawn
  * again (another page looked at, the block's source shown). Only this window's. */
@@ -48,8 +49,13 @@ export function QuickNote({ widget, main }: WidgetProps) {
     if (!to || !text || busy) return;
     setBusy(true);
     try {
-      const { body } = await api.moduleRoute<JotAnswer>("/api/notes/jot", { id: to, text }, [409]);
-      if (!body.ok) { tell.say({ text: t(body.reason === "changed" ? "bench.note.changed" : "bench.note.notKept") }); return; }
+      const body = await api.moduleRoute<JotAnswer>("/api/notes/jot", { id: to, text }).then((answer) => answer.body, (error: unknown) => {
+        // Refused (the page changed meanwhile, or it is not one a note can go in): said here, the words kept.
+        if (failureKind(error) !== "refused") throw error;
+        tell.say({ text: t(notesReason(error) === "changed" ? "bench.note.changed" : "bench.note.notKept") });
+        return null;
+      });
+      if (!body) return;
       drafts.delete(to);
       setWords("");
       if (main) setLast(text);

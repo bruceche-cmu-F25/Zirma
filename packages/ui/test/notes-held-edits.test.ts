@@ -8,8 +8,8 @@ const doc = {} as PmNode;
 const edit = (key = "Apple"): HeldEdit => ({ key, library: "lib", id: key, title: key, doc, text: "old\n", fp: "f0" });
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** A home node that answers saves in turn: an answer, or a request that failed on the way (throws). */
-function node(...answers: Array<SaveAnswer | Error>) {
+/** A home node that answers saves in turn: saved, refused, or a request that failed on the way (throws). */
+function node(...answers: Array<SaveAnswer | { refused: unknown } | Error>) {
   const asked: Array<{ base: string | null; text: string }> = [];
   const save = async (body: { library: string; id: string; base: string | null; text: string }) => {
     asked.push({ base: body.base, text: body.text });
@@ -51,7 +51,7 @@ test("words held when their page closed are saved from there once the home node 
 test("what only the user can settle is kept, not tried, and said: changed elsewhere, or words that would not read back", async () => {
   const held = new HeldEdits([5]);
   const news = heard(held);
-  const changed = node({ ok: false, reason: "changed", current: { text: "theirs\n", fp: "fX" } });
+  const changed = node({ refused: { code: "changed", detail: { reason: "changed", current: { text: "theirs\n", fp: "fX" } } } });
   const apple = edit("Apple");
   held.hold(apple);
   held.settle(apple, { saved: false, text: "old\n", fp: "f0", write: "new\n", stuck: false, save: changed.save });

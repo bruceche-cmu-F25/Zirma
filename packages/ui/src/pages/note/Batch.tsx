@@ -9,7 +9,7 @@ import { useClient } from "../../client.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import { useNotesAddresses, type BatchStart, type FileInfo } from "./addresses.ts";
+import { notesReason, useNotesAddresses, type FileInfo } from "./addresses.ts";
 import { Slip } from "./Slip.tsx";
 import { count } from "./Tidy.tsx";
 import { failureWhy, quietly } from "../../failure.ts";
@@ -61,7 +61,8 @@ export function useBatch({ library, pages, say, failed }: {
   library: string | null;
   pages: readonly NotePage[];
   say(text: string): void;
-  /** A request that failed on the way (not reached, or broken), said on the bottom line. */
+  /** A request that failed (not reached, broken, or refused for another reason than too many files), said on the
+   * bottom line. */
   failed(error: unknown): void;
 }) {
   const api = useClient();
@@ -115,19 +116,19 @@ export function useBatch({ library, pages, say, failed }: {
       if (!list || !library || busy) return;
       const chosen = list.rows.filter((row) => row.on);
       setBusy(true);
-      let answer: BatchStart;
       try {
-        answer = await notes.batch({
+        await notes.batch({
           library, parent: list.parent,
           items: chosen.map((row) => ({ path: row.path, title: row.title.trim() || row.name, ...(row.match && row.merge ? { into: row.match } : {}) })),
         });
       } catch (error) {
-        failed(error);
+        // Refused for too many files: said in the list's words; anything else as it is.
+        if (notesReason(error) === "too_many") say(t("notes.batch.tooMany", { n: MAX }));
+        else failed(error);
         return;
       } finally {
         setBusy(false);
       }
-      if (!answer.ok) { say(answer.reason === "too_many" ? t("notes.batch.tooMany", { n: MAX }) : t("notes.failed")); return; }
       trash(list.rows.filter((row) => !row.on).map((row) => row.path).filter(Boolean));
       setList(null);
     },
