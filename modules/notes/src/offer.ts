@@ -8,7 +8,7 @@
  * it is never laid out on this page again (`refusedSteps`). Checked here, by code and not by what the model says:
  *
  * - Only the user's own pages, and only the page the question was asked on when one is open (as `note_put`).
- * - Each thing is what it says: a web address, a conversation of the user's (zirma://chat/<id>), a page that exists.
+ * - Each thing is what it says: a web address, an everyday conversation of the user's (zirma://chat/<id>), a page that exists.
  * - Nothing already on the page, nothing said twice, nothing the user turned down here before.
  *
  * The yes is one change to the page (`note.bring` goes in `together`, `bringToPage`): every line kept goes in with
@@ -163,7 +163,8 @@ function thingOf(world: World, library: Library, item: OfferItem): { kind: Offer
   const chat = chatOf(address);
   if (chat) {
     const said = conversationWords(world, chat, 1);
-    if (!said) return { left: "no_chat" };
+    // A development session is not one of the conversations a page can hold (docs/design/memory.md §4.2).
+    if (!said || said.session) return { left: "no_chat" };
     // The line is written the one way every reader of it reads it back (protocol `chatLine`, `chatOfLine`): the
     // card that lays it out shows exactly the steps there are, whatever the title holds.
     const title = (said.title || item.title || "").replace(/\s+/g, " ").trim().slice(0, 120);

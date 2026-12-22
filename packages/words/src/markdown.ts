@@ -7,6 +7,7 @@
  * - a line break in a paragraph is a line break;
  * - HTML is text, and an image is a link to it: a reply never makes the page fetch an address by itself.
  * Text that is still arriving reads as far as it has come: an open fence is code to the end, an open `**` is itself. */
+import { chatAddress, chatOf } from "@zirma/protocol";
 import { linkParts } from "./links.ts";
 import { readRow } from "./sections.ts";
 
@@ -46,8 +47,11 @@ const ANGLED = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/y;
 const BARE = /(?:https?:\/\/|www\.)\S+/iy;
 const TITLE = /\s+(?:"[^"]*"|'[^']*'|\([^)]*\))/y;
 
-/** Where a link may lead: the web or a mail address. Anything else (`javascript:`, a file path) is not a link. */
+/** Where a link may lead: the web, a mail address, or a conversation of the user's (`zirma://chat/<id>`, protocol
+ * address.ts), which the page opens itself. Anything else (`javascript:`, a file path) is not a link. */
 function safeUrl(value: string): string | null {
+  const chat = chatOf(value);
+  if (chat) return chatAddress(chat);
   try {
     const url = new URL(value.trim());
     return url.protocol === "http:" || url.protocol === "https:" || url.protocol === "mailto:" ? url.href : null;

@@ -256,10 +256,10 @@ export function readChat(world: World, input: Recallable & { turn: string; show?
 
 /** One conversation's words, oldest first, as a run that sums it up reads it (notes-study.md 5.3): what the user said
  * and what came back, no tools. The latest turns are kept when it is longer than `chars`; `cut` says how many earlier
- * ones were left out. Null for no such conversation. */
-export function conversationWords(world: World, conversationId: string, chars = 60_000): { title: string; turns: Array<{ said: string; reply: string }>; cut: number } | null {
-  const title = world.db.prepare("SELECT title FROM core_conversations WHERE id = ?").get(conversationId)?.title as string | undefined;
-  if (title === undefined) return null;
+ * ones were left out. `session`: it is a development session. Null for no such conversation. */
+export function conversationWords(world: World, conversationId: string, chars = 60_000): { title: string; session: boolean; turns: Array<{ said: string; reply: string }>; cut: number } | null {
+  const conversation = world.db.prepare("SELECT title, project_id FROM core_conversations WHERE id = ?").get(conversationId);
+  if (!conversation) return null;
   const rows = world.db.prepare(`SELECT r.goal AS said, coalesce(body.reply, json_extract(r.outcome, '$.reply'), '') AS reply
     FROM core_runs r LEFT JOIN core_run_replies body ON body.run_id = r.id
     WHERE r.conversation_id = ? AND r.automation_id IS NULL ORDER BY r.created_at, r.rowid`).all(conversationId);
@@ -272,5 +272,5 @@ export function conversationWords(world: World, conversationId: string, chars = 
     left -= size;
     turns.unshift(turn);
   }
-  return { title, turns, cut: rows.length - turns.length };
+  return { title: conversation.title as string, session: conversation.project_id !== null, turns, cut: rows.length - turns.length };
 }

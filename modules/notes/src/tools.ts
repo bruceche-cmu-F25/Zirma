@@ -47,7 +47,7 @@ function putSaid(answer: PutAnswer, page: string, under?: string, after?: string
 
 /** What `note_offer` did, as it is: laid out for the user to tick, or why nothing was. */
 function offerSaid(answer: OfferAnswer, page: string): string {
-  const why = { on_page: "already on the page", refused: "the user turned it down for this page before", same: "said twice", unknown: "not a web address, a conversation or a page", no_page: "no such page", no_chat: "no such conversation of the user's", itself: "the page itself", too_many: `more than ${OFFER_MAX}` } as const;
+  const why = { on_page: "already on the page", refused: "the user turned it down for this page before", same: "said twice", unknown: "not a web address, a conversation or a page", no_page: "no such page", no_chat: "no such everyday conversation of the user's", itself: "the page itself", too_many: `more than ${OFFER_MAX}` } as const;
   const left = answer.left.length ? `\nLeft out: ${answer.left.map((one) => `${one.address} (${why[one.reason]})`).join("; ")}.` : "";
   if (answer.ok) {
     return `Laid out ${answer.laid.length} for the user on [[${page}]], each ticked: ${answer.laid.map((one) => `${one.kind} "${one.title}"`).join(", ")}. Nothing is in the page yet: what they keep goes in after their cursor. Reply in one short line, only how many and that they tick them on the page (找到 ${answer.laid.length} 条，在页上勾选); the card shows each one, so do not name them.${left}`;
