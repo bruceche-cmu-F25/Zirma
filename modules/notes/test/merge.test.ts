@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, missingOwn, readMaterialNow, startTidy, tidyStates, type ReadPdf } from "../src/index.ts";
 import { applyHeld, askTidy, TIDY_PROFILE, tidyStarted, undoTidy } from "../src/tidy.ts";
@@ -54,7 +54,7 @@ function setup() {
   let n = 0;
   const newRun = (goal = "tidy") => {
     const run = submitRun(world, { requestId: `run-${++n}`, goal, profile: TIDY_PROFILE }).run.id;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), run);
+    assert.equal(claimNextRun(world, "test")?.id, run, "the executor takes up this run");
     return run;
   };
   const as = (run: string, name: string, params: Record<string, unknown>) =>

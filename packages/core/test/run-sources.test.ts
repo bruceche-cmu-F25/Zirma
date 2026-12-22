@@ -104,9 +104,10 @@ test("an answer's sources have a shape: a fault in it fails the call loudly and 
 
 test("a run that lost its lease writes nothing of what it read", async () => {
   const w = world();
-  const run = runAutomationNow(w, rule(w).id, "lapsed", { profile: "automation" });
+  runAutomationNow(w, rule(w).id, "lapsed", { profile: "automation" });
   const taken = { automation: { instructions: "", unattended: true as const, tools: [tool("mail_list", () => {
-    w.db.prepare("UPDATE core_runs SET lease_owner = 'another' WHERE id = ?").run(run.id);
+    // The lease runs out while the tool reads, and the sweep takes the run back.
+    sweepRuns(w, { now: Date.now() + RUN_LEASE_MS + 1 });
     return { text: "[m1] Contract", sources: { mail: [] } };
   })] } };
   const { engine, heard } = calling([["mail_list", {}]]);

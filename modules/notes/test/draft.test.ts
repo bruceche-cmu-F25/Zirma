@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { runTools, type ModuleServices } from "@zirma/module-kit";
 import { createNotesModule, oldRules } from "../src/index.ts";
 import { forgetOldRules } from "../src/guide.ts";
@@ -23,7 +23,7 @@ async function setup(t: TestContext) {
   await module.sync!.run(world, {} as ModuleServices, new AbortController().signal);
   const put = async (open: string, text: string) => {
     const run = submitRun(world, { requestId: `put-${open}`, goal: "记成笔记", profile: "assistant", context: { view: "note.list", open: { id: open } } }).run;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), run.id);
+    assert.equal(claimNextRun(world, "test")?.id, run.id, "the executor takes up this run");
     await withCoreContext({ actor: "alfred", run: { id: run.id, owner: "test" } }, async () => String(await runTools(world, [module]).find((one) => one.name === "note_put")!.execute({ text }, new AbortController().signal)));
     return world.db.prepare("SELECT payload FROM core_events WHERE kind = 'note.edited' ORDER BY rowid DESC LIMIT 1").get();
   };

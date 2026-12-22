@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, listOpenProposals, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, finishRun, listOpenProposals, openWorld, requestCancel, submitRun, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, jobProfiles, moduleGuidance, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSnapshot } from "../src/index.ts";
 import { askTidy, isUntitled, onlyAddress, TIDY_PROFILE, tidyStarted, type AskTidy } from "../src/tidy.ts";
@@ -37,7 +37,7 @@ function setup(locale: "zh" | "en" = "zh") {
   /** A run, as the home node starts one for a permit, taken up by the executor (it holds the run's lease). */
   const newRun = () => {
     const id = submitRun(world, { requestId: `run-${++n}`, goal: "tidy", profile: TIDY_PROFILE }).run.id;
-    world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + 60_000).toISOString(), id);
+    assert.equal(claimNextRun(world, "test")?.id, id, "the executor takes up this run");
     return id;
   };
   /** The user presses "tidy" on a page; the home node starts the run. */
@@ -268,8 +268,9 @@ test("a run that ends without writing shows as failed; one the user stopped show
   write("甲", "一\n二\n");
   write("乙", "一\n二\n");
   const a = press("甲"), b = press("乙");
-  world.db.prepare("UPDATE core_runs SET state = 'completed' WHERE id = ?").run(a.run);
-  world.db.prepare("UPDATE core_runs SET state = 'cancelled' WHERE id = ?").run(b.run);
+  finishRun(world, a.run, "test", { status: "completed" });
+  requestCancel(world, b.run);
+  finishRun(world, b.run, "test", { status: "cancelled" });
   assert.deepEqual(states().map((one) => [one.page, one.state]), [["甲", "failed"]]);
 });
 
