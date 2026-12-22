@@ -262,9 +262,10 @@ export function noteTodos(world: World): Array<{ id: string; ref: string; done: 
     .map((todo) => ({ id: todo.id, ref: todo.source!.ref, done: todo.done }));
 }
 
-/** A note page moved or was renamed (`from` → `to`, page paths in the library): the todos from it, and from the pages
- * under it, follow, so they still lead back to their lines. */
-export function moveNoteSources(world: World, from: string, to: string): number {
+/** A note page moved or was renamed (`from` → `to`, page paths in the library): the todos from it, and with `under`
+ * those from the pages under it, follow, so they still lead back to their lines. Following the same move again
+ * changes nothing. */
+export function moveNoteSources(world: World, { from, to, under }: { from: string; to: string; under: boolean }): number {
   let moved = 0;
   world.tx((db) => {
     for (const row of db.prepare("SELECT ref, todo_id FROM todo_sources WHERE ref >= 'note:' AND ref < 'note;'").all()) {
@@ -272,7 +273,7 @@ export function moveNoteSources(world: World, from: string, to: string): number 
       const found = /^note:([^:]+):(.+)#([0-9a-f]+:\d+)$/.exec(ref);
       if (!found) continue;
       const [, library, page, tail] = found;
-      if (page !== from && !page.startsWith(`${from}/`)) continue;
+      if (page !== from && !(under && page.startsWith(`${from}/`))) continue;
       const next = `note:${library}:${to}${page.slice(from.length)}#${tail}`;
       db.prepare("UPDATE todo_sources SET ref = ?, updated_at = ? WHERE ref = ?").run(next, new Date().toISOString(), ref);
       if (row.todo_id) {

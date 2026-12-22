@@ -36,13 +36,28 @@ test("when a note moves, its to-dos and those of the pages under it follow", () 
     const own = addFromNote(w, { title: "a", source: { kind: "note", ref: ref("旧名"), label: "旧名" } }).todo;
     const under = addFromNote(w, { title: "b", source: { kind: "note", ref: ref("旧名/子页"), label: "子页" } }).todo;
     const other = addFromNote(w, { title: "c", source: { kind: "note", ref: ref("旧名字"), label: "旧名字" } }).todo;
-    assert.equal(moveNoteSources(w, "旧名", "文件夹/新名"), 2);
+    assert.equal(moveNoteSources(w, { from: "旧名", to: "文件夹/新名", under: true }), 2);
     const byId = new Map(listTodos(w).map((todo) => [todo.id, todo]));
     assert.deepEqual(byId.get(own.id)!.source, { kind: "note", ref: ref("文件夹/新名"), label: "新名" });
     assert.deepEqual(byId.get(under.id)!.source, { kind: "note", ref: ref("文件夹/新名/子页"), label: "子页" });
     assert.equal(byId.get(other.id)!.source!.ref, ref("旧名字"), "a page whose name only starts the same stays");
     // Asking again under the new path finds the same todo.
     assert.equal(addFromNote(w, { title: "a", source: { kind: "note", ref: ref("文件夹/新名"), label: "新名" } }).todo.id, own.id);
+    // The same move again changes nothing.
+    assert.equal(moveNoteSources(w, { from: "旧名", to: "文件夹/新名", under: true }), 0);
+  });
+});
+
+test("when only the page is known to have moved, the to-dos of the pages under it stay", () => {
+  const w = world();
+  withCoreContext({ actor: "user" }, () => {
+    const own = addFromNote(w, { title: "a", source: { kind: "note", ref: ref("旧名"), label: "旧名" } }).todo;
+    const under = addFromNote(w, { title: "b", source: { kind: "note", ref: ref("旧名/子页"), label: "子页" } }).todo;
+    // A file seen moved in the folder: the pages under it are matched one by one, as they are seen.
+    assert.equal(moveNoteSources(w, { from: "旧名", to: "新名", under: false }), 1);
+    const byId = new Map(listTodos(w).map((todo) => [todo.id, todo]));
+    assert.equal(byId.get(own.id)!.source!.ref, ref("新名"));
+    assert.equal(byId.get(under.id)!.source!.ref, ref("旧名/子页"));
   });
 });
 

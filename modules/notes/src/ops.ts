@@ -41,7 +41,7 @@ function brought(answer: PutAnswer): PutAnswer | { error: string; code: string }
 }
 
 export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops" | "queries">> {
-  const { options, ready } = context;
+  const { ready } = context;
   return {
     ops: [
       defineOp({
@@ -64,11 +64,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         name: "note.move",
         uniqueBy: (input) => input.id.toLowerCase(),
         input: Type.Object({ id: PageId, title: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })), parent: Type.Optional(Type.Union([PageId, Type.Null()])) }),
-        run: (world, input) => refusing(() => {
-          const moved = movePage(world, ready(world).library, input);
-          if (moved.id !== input.id) options.onMoved?.(world, input.id, moved.id);
-          return moved;
-        }),
+        run: (world, input) => refusing(() => movePage(world, ready(world).library, input)),
       }),
       defineOp({
         // The user's pages under one parent, in the order they were dragged into. Only the order: no file changes.
@@ -143,16 +139,8 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
       defineOp({
         name: "note.undo",
         input: Type.Object({ entry: Type.String({ minLength: 1, maxLength: 64 }), redo: Type.Optional(Type.Boolean()) }),
-        run: (world, input) => refusing(() => {
-          const entry = world.db.prepare("SELECT kind, extra FROM note_history WHERE id = ?").get(input.entry);
-          const answer = flipHistory(world, ready(world).library, input.entry, !!input.redo);
-          // A rename taken back (or done again) moves the page: its todos follow it too.
-          if (answer.ok && entry?.kind === "rename") {
-            const { from, to } = JSON.parse(entry.extra as string) as { from: string; to: string };
-            if (input.redo) options.onMoved?.(world, from, to); else options.onMoved?.(world, to, from);
-          }
-          return answer;
-        }),
+        // A rename taken back (or done again) moves the page: what is kept by its path follows (follow.ts).
+        run: (world, input) => refusing(() => flipHistory(world, ready(world).library, input.entry, !!input.redo)),
       }),
       defineOp({
         // Where the notes are kept: a folder on this machine. The old one is left as it is.
@@ -192,11 +180,8 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         name: "note.suggestion",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }), accept: Type.Boolean() }),
         run: (world, input) => refusing(() => {
-          const page = world.db.prepare("SELECT page, kind FROM note_suggestions WHERE id = ?").get(input.id);
           const { library, id } = ready(world);
-          const answer = decideSuggestion(world, library, id, input.id, input.accept, userLocale(world));
-          if (answer.ok && page?.kind === "move" && answer.id !== page.page) options.onMoved?.(world, page.page as string, answer.id);
-          return answer;
+          return decideSuggestion(world, library, id, input.id, input.accept, userLocale(world));
         }),
       }),
       defineOp({
@@ -234,7 +219,7 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
       defineOp({
         name: "note.batch_undo",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => undoBatch(world, ready(world).library, input.id, (from, to) => options.onMoved?.(world, from, to)),
+        run: (world, input) => undoBatch(world, ready(world).library, input.id),
       }),
       defineOp({
         name: "note.batch_close",
@@ -271,13 +256,13 @@ export function notesOps(context: NotesContext): Required<Pick<ZirmaModule, "ops
         // Yes to a tidied version that was held back because the user had changed the page meanwhile.
         name: "note.tidy_apply",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => refusing(() => applyHeld(world, ready(world).library, input.id, (from, to) => options.onMoved?.(world, from, to))),
+        run: (world, input) => refusing(() => applyHeld(world, ready(world).library, input.id)),
       }),
       defineOp({
         // Takes a tidying back: the page's words, and the name it was given.
         name: "note.tidy_undo",
         input: Type.Object({ id: Type.String({ minLength: 1, maxLength: 64 }) }),
-        run: (world, input) => refusing(() => undoTidy(world, ready(world).library, input.id, (from, to) => options.onMoved?.(world, from, to))),
+        run: (world, input) => refusing(() => undoTidy(world, ready(world).library, input.id)),
       }),
       defineOp({
         // The notes' writing settings (writing-style.md v0.4): the ways to start a page, and the words a user wrote
