@@ -143,24 +143,40 @@ test("a scheduled job tries again 30 minutes after one that did not come off, 6 
   assert.equal(retryAt(w, { ...of, subject: "Kafka" }), null, "a thing of its own has its own count");
 });
 
-test("upkeep lets go of tickets long settled, keeps the newest of each job and thing, and ends those whose run is gone", () => {
+test("upkeep lets go of tickets long settled, keeps the newest of each job and the newest done of each thing, and ends those whose run is gone", () => {
   const { w, start, finish, later, now } = setup();
-  const old = start("Kafka");
-  finish(old.run, "completed");
-  const newest = start("Kafka");
-  finish(newest.run, "failed");
-  const alone = start("Postgres");
-  finish(alone.run, "completed");
-  const open = start("Redis");
+  /** A ticket whose run did the thing. */
+  const done = (subject: string, job?: string) => {
+    const one = start(subject, job);
+    doneTicket(w, one.ticket.id);
+    finish(one.run, "completed");
+    return one;
+  };
+  const wrote = done("Kafka");
+  const failedSince = start("Kafka");
+  finish(failedSince.run, "failed");
+  const older = done("Postgres");
+  const newer = done("Postgres");
+  const cancelled = start("MySQL");
+  finish(cancelled.run, "cancelled");
+  const putAway = done("Redis");
+  closeTicket(w, putAway.ticket.id);
+  const onlyOfItsJob = start("Kafka", "explain");
+  finish(onlyOfItsJob.run, "failed");
+  const open = start("SQLite");
   later(40 * DAY);
   // A run's record gone from under its ticket (nothing deletes one today; a world put back from a copy might).
   w.db.exec("PRAGMA foreign_keys = OFF");
   w.db.prepare("DELETE FROM core_runs WHERE id = ?").run(open.run);
   w.db.exec("PRAGMA foreign_keys = ON");
 
-  assert.equal(tidyWorld(w, { now: now() }).tickets, 1);
-  assert.equal(getTicket(w, old.ticket.id), null, "long settled, and not the newest for its page");
-  assert.equal(getTicket(w, newest.ticket.id)?.ended, "failed", "the newest for its page stays");
-  assert.equal(getTicket(w, alone.ticket.id)?.state, "ended", "the only one for its page stays");
+  assert.equal(tidyWorld(w, { now: now() }).tickets, 4);
+  assert.equal(getTicket(w, wrote.ticket.id)?.state, "done", "the last time its page came off, though it failed since");
+  assert.equal(getTicket(w, failedSince.ticket.id), null, "ended long ago: nothing reads it");
+  assert.equal(getTicket(w, older.ticket.id), null, "a newer one of its page came off");
+  assert.equal(getTicket(w, newer.ticket.id)?.state, "done");
+  assert.equal(getTicket(w, cancelled.ticket.id), null, "a run the user stopped, though the newest for its page");
+  assert.equal(getTicket(w, putAway.ticket.id), null, "let go by the module");
+  assert.equal(getTicket(w, onlyOfItsJob.ticket.id)?.ended, "failed", "the newest of its job: the job has run");
   assert.deepEqual([getTicket(w, open.ticket.id)?.state, getTicket(w, open.ticket.id)?.ended], ["ended", "gone"]);
 });

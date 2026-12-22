@@ -47,7 +47,7 @@ const ENDING: Stopped = { completed: "no_result", failed: "failed", cancelled: "
 export const RETRY_MS = 30 * 60_000;
 export const RETRY_SLOW_MS = 6 * 3_600_000;
 export const SLOW_AFTER = 3;
-/** How long a settled ticket is kept. The newest of each job and thing is kept however old. */
+/** How long a settled ticket is kept; two are kept however old (`pruneTickets`). */
 export const TICKET_DAYS = 30;
 
 function toTicket(row: Record<string, unknown>): JobTicket {
@@ -144,13 +144,19 @@ export function retryAt(world: World, of: { module: string; job: string; subject
 }
 
 /** Part of the world's upkeep (upkeep.ts): an open ticket whose run is no longer there ends as `gone`; tickets settled
- * before `before` are deleted, except the newest of each job and thing (what a module's page or retry reads). A
- * module's rows of a deleted ticket go with it (they reference it `ON DELETE CASCADE`). Returns how many went. */
+ * before `before` are deleted, except
+ * - the newest of each job, so a module can tell the job has ever run (the notes: was a page ever tidied);
+ * - the newest done one of each job and thing: when it last came off (a weekly job), or a result still waiting on
+ *   the module's page for the user's yes.
+ * A ticket that ended or was closed long ago is let go even if it is the newest for its thing: nothing reads it (a
+ * retry is worked out from the last few hours), and a job made once for each thing (a save) would otherwise never go.
+ * A module's rows of a deleted ticket go with it (they reference it `ON DELETE CASCADE`). Returns how many went. */
 export function pruneTickets(db: DatabaseSync, before: string, now: number): number {
   const gone = db.prepare(`UPDATE core_job_tickets SET state = 'ended', ended = 'gone', settled_at = ?
     WHERE state = 'open' AND NOT EXISTS (SELECT 1 FROM core_runs WHERE core_runs.id = core_job_tickets.run_id) RETURNING *`).all(iso(now));
   for (const row of gone) told(db, toTicket(row), now);
   return Number(db.prepare(`DELETE FROM core_job_tickets AS t WHERE state != 'open' AND settled_at < ?
-    AND EXISTS (SELECT 1 FROM core_job_tickets AS newer WHERE newer.module = t.module AND newer.job = t.job
-      AND newer.subject IS t.subject AND newer.rowid > t.rowid)`).run(before).changes);
+    AND EXISTS (SELECT 1 FROM core_job_tickets AS newer WHERE newer.module = t.module AND newer.job = t.job AND newer.rowid > t.rowid)
+    AND NOT (state = 'done' AND NOT EXISTS (SELECT 1 FROM core_job_tickets AS newer WHERE newer.module = t.module AND newer.job = t.job
+      AND newer.subject IS t.subject AND newer.state = 'done' AND newer.rowid > t.rowid))`).run(before).changes);
 }
