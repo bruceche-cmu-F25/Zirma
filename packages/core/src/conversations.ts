@@ -13,6 +13,7 @@ import {
   type Conversation as WireConversation, type CoreEvent, type RunState, SESSION_MODES, type SessionMode, type Speed,
   SPEEDS, THINKING_LEVELS, type ThinkingLevel,
 } from "@zirma/protocol";
+import { inPhase } from "./run-phase.ts";
 
 /** A conversation as the core keeps it: every field set, including those an older home node leaves out. */
 export type Conversation = Required<WireConversation>;
@@ -63,8 +64,8 @@ const SELECT = `SELECT c.*,
     AND NOT EXISTS (SELECT 1 FROM core_runs r WHERE r.conversation_id = c.id AND
       (r.automation_id IS NOT a.id OR EXISTS (SELECT 1 FROM core_events e WHERE e.run_id = r.id
         AND e.actor = 'user' AND e.kind IN ('run.steered', 'run.answered'))))) AS automation_only,
-  (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND r.state IN ('queued', 'running', 'cancelling')) AS busy,
-  (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 AND r.state IN ('waiting_input', 'waiting_permission', 'interrupted')) AS attention,
+  (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND ${inPhase("r.state", "going")}) AS busy,
+  (SELECT count(*) FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 AND ${inPhase("r.state", "needsYou")}) AS attention,
   (SELECT r.goal FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS last_goal,
   (SELECT r.state FROM core_runs r WHERE r.conversation_id = c.id AND r.set_aside = 0 ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS last_state,
   (SELECT r.goal FROM core_runs r WHERE r.conversation_id = c.id AND r.automation_id IS NULL ORDER BY r.created_at, r.rowid LIMIT 1) AS first_goal

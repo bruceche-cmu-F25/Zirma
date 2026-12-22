@@ -31,6 +31,7 @@ import {
   ASSISTANT_ACTOR, type EngineModel, type FileInfo, type Locale, type RunDoing, type RunRequest, type SessionMode,
   type ThinkingLevel, type ViewContext,
 } from "@zirma/protocol";
+import { inPhase } from "./run-phase.ts";
 
 /** What a tool may ask of the run it is part of. */
 export interface RunToolContext {
@@ -498,8 +499,8 @@ export function createRunDrain(world: World, engine: EnginePort, options: Execut
   const steering = new Map<string, Set<Promise<boolean>>>();
   /** Slots in use: runs at work, and runs waiting for the user past the free ones. */
   const working = () => {
-    const row = world.db.prepare(`SELECT count(*) FILTER (WHERE state IN ('running', 'cancelling')) AS busy,
-      count(*) FILTER (WHERE state IN ('waiting_input', 'waiting_permission')) AS waiting FROM core_runs WHERE lease_owner = ?`)
+    const row = world.db.prepare(`SELECT count(*) FILTER (WHERE ${inPhase("state", "working")}) AS busy,
+      count(*) FILTER (WHERE ${inPhase("state", "waiting")}) AS waiting FROM core_runs WHERE lease_owner = ?`)
       .get(options.owner)!;
     return Number(row.busy) + Math.max(0, Number(row.waiting) - freeWaiting);
   };
