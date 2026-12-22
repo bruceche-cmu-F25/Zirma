@@ -1,5 +1,6 @@
 /** When a request fails (docs/design/errors.md): what kind of failure it met (§3), what is said about it (§4.3), and
  * the one way to let a failure go unsaid (§4.5). Where it is said is the bottom line's (shell/Tell.tsx). */
+import { REFUSAL_PREFIXES, type RefusalCode } from "@zirma/protocol";
 import { ProposalNotExecuted } from "./proposalResult.ts";
 import { ApiError } from "./api.ts";
 import { t, type Key } from "./i18n/index.ts";
@@ -30,13 +31,26 @@ export function opResult(response: { result: unknown }): unknown {
  * as it is. Anything else thrown is said by its kind and code, below. */
 export class Explained extends Error {}
 
-/** A refusal's code, as the home node spells it (`google_reconnect`, `missing`), to the words for why. The part after
- * a service's prefix is looked up too, so `mail_reconnect` and `google_reconnect` are both "reconnect". */
-const WHY: Record<string, Key> = {
-  missing: "fail.code.missing", invalid: "fail.code.invalid", state: "fail.code.state", busy: "fail.code.busy",
-  conflict: "fail.code.conflict", session_closed: "fail.code.session_closed", reconnect: "fail.code.reconnect",
+/** Why a module said no (protocol `REFUSAL_CODES`), in words: every reason has them. */
+const WHY: Record<RefusalCode, Key> = {
+  missing: "fail.code.missing", exists: "fail.code.exists", invalid: "fail.code.invalid", changed: "fail.code.changed",
+  conflict: "fail.code.conflict", state: "fail.code.state", busy: "fail.code.busy", no_permission: "fail.code.no_permission",
+  reconnect: "fail.code.reconnect",
 };
-const whyOf = (code: string | undefined): Key | undefined => code === undefined ? undefined : WHY[code] ?? WHY[code.slice(code.indexOf("_") + 1)];
+/** The core's own codes that have words of their own. */
+const CORE_WHY: Partial<Record<string, Key>> = { session_closed: "fail.code.session_closed", archive_busy: "fail.code.busy" };
+const isRefusalCode = (code: string): code is RefusalCode => Object.hasOwn(WHY, code);
+/** A refusal's code, as the home node spells it (`missing`, `session_closed`, `google_reconnect`), to the words for
+ * why. A service's prefix (protocol `REFUSAL_PREFIXES`) is looked past, so `mail_reconnect` and `google_reconnect`
+ * are both "reconnect"; nothing else is cut, so `not_found` is never read as `found`. */
+function whyOf(code: string | undefined): Key | undefined {
+  if (code === undefined) return undefined;
+  if (isRefusalCode(code)) return WHY[code];
+  if (CORE_WHY[code]) return CORE_WHY[code];
+  const prefix = REFUSAL_PREFIXES.find((one) => code.startsWith(one));
+  const rest = prefix ? code.slice(prefix.length) : undefined;
+  return rest !== undefined && isRefusalCode(rest) ? WHY[rest] : undefined;
+}
 
 /** Refusals that may go the other way a moment later, so trying again makes sense. */
 const PASSING = new Set(["busy", "conflict"]);

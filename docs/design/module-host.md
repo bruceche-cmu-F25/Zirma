@@ -141,6 +141,7 @@ interface ModuleBridge {
 - **分组**：`routes/world.ts`（状态、事件流、模型、谁在看）、`runs.ts`、`files.ts`、`conversations.ts`（对话、项目、Mac App 的通道）、`sessions.ts`（终端、改动、提交、后台进程）、`modules.ts`（操作、查询、模块的小图、同步）、`user.ts`（设置、领域、偏好、自动任务、提议、通知）、`devices.ts`（配对、远程、设备、推送、网页锁）、`voice.ts`、`connections.ts`、`skills.ts`、`web.ts`。原来的 `connections-http.ts`、`skills-http.ts`、`web-http.ts` 就是后三个。
 - **模块的地址**（H4）：模块的 `routes`（`ModuleRoute`）在打开主节点时被 `module-routes.ts` 转成同样的路由放进表里。模块声明的地址不能是主节点自己的、不能和别的模块重复、必须在 `/api/<名字>/` 下面，否则主节点在打开任何东西之前就报错。笔记的五个地址在笔记模块的 `routes.ts`；整理要现在就启动笔记的 `tidy` 任务，所以模块的路由能拿到 `startJob`，和定时启动任务是同一段代码。
 - **流式的回答**（事件流、终端、按块发送的文件）由路由自己写 `res`，返回 `STREAMING`。
+- **模块怎么拒绝**（[refusals.md](refusals.md)）：操作、查询、模块自己的地址，说「不行」都抛 module-kit 的 `Refused(code, words, detail?, status?)`。code 只能是 `protocol` 的 `REFUSAL_CODES` 里的一个；状态码按 code 定（`wire.ts` 的 `REFUSED_STATUS`），给了 `status` 就用它。操作抛出时整个命令回滚，`core_commands` 里没有它，同一个请求再来会重新判断。回答里只放做成了的结果。
 
 【和提案的不同】body 用 schema 检查以后，形状不对时的错误信息从手写的（「requestId and goal are required」）变成了 schema 的（「Invalid body: /goal …」），状态码都还是 400。设备的界面不会发错形状的东西，测试也只看状态码和代码。schema 说不了的检查（这个文件夹信不信任、运行还在不在跑）留在路由代码里。
 

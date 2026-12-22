@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defineModule, defineRoute, RouteRefusal, Type, type ZirmaModule } from "@zirma/module-kit";
+import { defineModule, defineRoute, Refused, Type, type ZirmaModule } from "@zirma/module-kit";
 import { checkAccess } from "../src/access.ts";
 import { createHttpServer, openHome } from "../src/index.ts";
 import { interfacePolicy } from "../src/http.ts";
@@ -29,7 +29,10 @@ test("a module's address is served: its body read and checked first, its answer 
     defineRoute<{ words: string }>({
       method: "POST", path: "/api/demo/say", access: "device", body: { json: Type.Object({ words: Type.String() }), maxBytes: 64 },
       handle({ body, changed }) {
-        if (body.words === "no") throw new RouteRefusal(409, "Not that", "demo_no");
+        if (body.words === "no") throw new Refused("state", "Not that");
+        if (body.words === "gone") throw new Refused("missing", "Nothing there");
+        if (body.words === "late") throw new Refused("changed", "Changed since", { now: "b" });
+        if (body.words === "here") throw new Refused("state", "Only on a Mac", undefined, 501);
         said.value = body.words;
         changed();
         return { status: 201, json: { heard: body.words } };
@@ -58,10 +61,13 @@ test("a module's address is served: its body read and checked first, its answer 
     assert.equal((await post("/api/demo/say", { words: "x".repeat(100) })).status, 413);
     assert.equal(said.value, "hello");
 
-    // What it refuses with is what the device gets.
-    const refused = await post("/api/demo/say", { words: "no" });
-    assert.equal(refused.status, 409);
-    assert.deepEqual(await refused.json(), { error: "Not that", code: "demo_no" });
+    // What it refuses with is what the device gets: the status its reason has, unless it says its own, and what it
+    // carries for the page.
+    const refused = async (words: string) => { const answer = await post("/api/demo/say", { words }); return [answer.status, await answer.json()]; };
+    assert.deepEqual(await refused("no"), [409, { error: "Not that", code: "state" }]);
+    assert.deepEqual(await refused("gone"), [404, { error: "Nothing there", code: "missing" }]);
+    assert.deepEqual(await refused("late"), [409, { error: "Changed since", code: "changed", detail: { now: "b" } }]);
+    assert.deepEqual(await refused("here"), [501, { error: "Only on a Mac", code: "state" }]);
 
     const put = await fetch(`${base}/api/demo/put?name=a.txt`, { method: "POST", body: "abc" });
     assert.deepEqual(await put.json(), { size: 3, text: true, name: "a.txt" });
