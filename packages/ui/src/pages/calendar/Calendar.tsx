@@ -71,8 +71,8 @@ export function Calendar({ snapshot, line, proposals = NONE, runs = NONE, receip
   const shown = todayShown ? [...reading, ...drawn] : drawn;
   /** Today alone, as hours: a phone's day view. */
   const dayGrid = phone && view === "today" && !outside && (sources.length > 0 || shown.length > 0);
-  const timeline = timelineOf(shown, { single: dayGrid, first, last, now });
-  const stretch = useStretch({ from: timeline.from, to: timeline.to, canPlace: cards.canPlace, place: cards.place });
+  const timeline = timelineOf(shown, { single: dayGrid, first, last });
+  const stretch = useStretch({ canPlace: cards.canPlace, place: cards.place });
   const carry = useCarry({ visible, inRange, events });
 
   /** From the button, or a day of the list: the coming hour today, nine on another day. */

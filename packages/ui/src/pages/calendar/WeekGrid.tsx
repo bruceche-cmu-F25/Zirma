@@ -1,21 +1,26 @@
-/** Days as columns of hours: the week, or today alone on a phone. Events sit at their hours, side by side when they
- * overlap; the ones without hours (all day, across midnight) are in a row above. An empty hour starts a new event
- * (useStretch), and an event made in Zirma can be carried elsewhere (useCarry). */
-import { useEffect, useRef } from "react";
+/** Days as columns of hours: the week, or today alone on a phone. All 24 hours are there to scroll through, and the
+ * page opens on the working day. Events sit at their hours, side by side when they overlap; the ones without hours
+ * (all day, across midnight) are in a row above. An empty hour starts a new event (useStretch), and an event made in
+ * Zirma can be carried elsewhere (useCarry). */
+import { useLayoutEffect, useRef } from "react";
 import { t } from "../../i18n/index.ts";
 import { ReadingChip, timeOnDay } from "./agenda.tsx";
-import { HOUR, clock, dayLabel, lanes, mondayOf, movable, noticeItem, parse, same, type Shown, type Timeline } from "./model.ts";
+import { HOUR, clock, dayLabel, lanes, movable, noticeItem, parse, same, type Shown, type Timeline } from "./model.ts";
 import { localTime, pad2 } from "../../time.ts";
 import type { Carry } from "./useCarry.ts";
 import type { Period } from "./usePeriod.ts";
 import type { Stretch } from "./useStretch.ts";
 
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+/** Left above the hour the page opens on, so its label is whole. */
+const LABEL = 8;
+const top = (minute: number) => minute / 60 * HOUR;
 const weekend = (day: string) => parse(day).getDay() % 6 === 0 || undefined;
 const eventKey = (event: Shown) => `${event.account}|${event.id}`;
 const lengthOf = (event: Shown) => Date.parse(event.end!) - Date.parse(event.start!);
 
 export function WeekGrid({ period, single, today, now, timeline, empty, canPlace, stretch, carry, onOpen }: {
-  period: Pick<Period, "view" | "week" | "days" | "visible">;
+  period: Pick<Period, "view" | "days" | "visible">;
   /** One day only (today, on a phone): events that cross midnight are drawn for the hours they cover. */
   single: boolean;
   today: string; now: number; timeline: Timeline;
@@ -25,16 +30,30 @@ export function WeekGrid({ period, single, today, now, timeline, empty, canPlace
   stretch: Stretch; carry: Carry;
   onOpen(event: Shown): void;
 }) {
-  const { view, week, days, visible } = period;
-  const { timed, banner, from, hours, startMinute, endMinute } = timeline;
-  const scroller = useRef<HTMLDivElement>(null);
-  // Open on the morning, or on now when it is later.
-  useEffect(() => {
-    const at = single || week === mondayOf(today) ? Math.max(from, new Date().getHours() - 1) : Math.max(from, 8);
-    if (scroller.current) scroller.current.scrollTop = (at - from) * HOUR;
-  }, [week, from, today, view, single]);
+  const { view, days, visible } = period;
+  const { timed, banner, opens, startMinute, endMinute } = timeline;
+  const scroller = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null);
+  // Opened on its first hour, or an hour before now when now would be out of sight from there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when other days are opened; an event added, moved or typed does not scroll the page
+  useLayoutEffect(() => {
+    const grid = scroller.current;
+    if (!grid) return;
+    const open = () => {
+      if (!grid.clientHeight) return false;
+      // The space at its foot is kept clear of what floats over the page (the phone's dock).
+      const fits = (grid.clientHeight - (head.current?.offsetHeight ?? 0) - Number.parseFloat(getComputedStyle(grid).paddingBottom)) / HOUR;
+      const hour = new Date().getHours();
+      const at = visible.includes(today) && (hour < opens || hour + 1 > opens + fits) ? hour - 1 : opens;
+      grid.scrollTop = at * HOUR - LABEL;
+      return true;
+    };
+    if (open()) return;
+    // A narrow page shows the list instead (calendar.css): the grid is opened once there is room for it.
+    const room = new ResizeObserver(() => { if (open()) room.disconnect(); });
+    room.observe(grid);
+    return () => room.disconnect();
+  }, [visible[0], single]);
 
-  const top = (minute: number) => (minute - from * 60) / 60 * HOUR;
   const nowDate = new Date(now);
   const nowTop = top(nowDate.getHours() * 60 + nowDate.getMinutes());
   const chipProps = (event: Shown) => ({
@@ -44,7 +63,7 @@ export function WeekGrid({ period, single, today, now, timeline, empty, canPlace
 
   return (
     <div className="week-grid" data-single-day={single || undefined} ref={scroller}>
-      <div className="wk-top">
+      <div className="wk-top" ref={head}>
         {view === "week" && <div className="wk-head">
           <span />
           {days.map((day) => (
@@ -67,8 +86,8 @@ export function WeekGrid({ period, single, today, now, timeline, empty, canPlace
           </div>
         )}
       </div>
-      <div className="wk-body" style={{ height: hours.length * HOUR }}>
-        <div className="wk-gutter">{hours.map((hour) => <div key={hour}>{pad2(hour)}:00</div>)}</div>
+      <div className="wk-body" style={{ height: 24 * HOUR }}>
+        <div className="wk-gutter">{HOURS.map((hour) => <div key={hour}>{pad2(hour)}:00</div>)}</div>
         {visible.map((day) => (
           <div key={day} className="wk-col" data-today={day === today || undefined} data-weekend={weekend(day)}
             data-open={canPlace(day) || undefined} {...stretch.column(day)}>
@@ -96,7 +115,7 @@ export function WeekGrid({ period, single, today, now, timeline, empty, canPlace
                 <small>{clock(stretch.now.from)}–{clock(stretch.now.to)}</small>
               </div>
             )}
-            {day === today && nowTop >= 0 && nowTop <= hours.length * HOUR && <div className="wk-now" style={{ top: nowTop }} />}
+            {day === today && <div className="wk-now" style={{ top: nowTop }} />}
           </div>
         ))}
       </div>
