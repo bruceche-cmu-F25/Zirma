@@ -17,7 +17,7 @@ const OLD_SHAPES = [/[{,]\s*error: (?!string\b)/g, /[{,]\s*ok: false\s*[,}]/g];
 const ALLOWED: Record<string, number> = {
   "modules/calendar/src/index.ts": 2,
   "modules/calendar/src/mirror.ts": 1,
-  "modules/calendar/src/write.ts": 43,
+  "modules/calendar/src/write.ts": 8,
   "modules/links/src/domain.ts": 1,
   "modules/mail/src/index.ts": 3,
   "modules/mail/src/labels.ts": 5,

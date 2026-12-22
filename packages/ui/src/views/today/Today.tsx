@@ -460,12 +460,8 @@ export function Today({ state, name, go, onOpenConversation, line: bar, focus: a
     const start = new Date(y, mo - 1, d, h, m);
     setPlaced((current) => new Map(current).set(todo.id, hour));
     const undo = () => setPlaced((current) => { const next = new Map(current); next.delete(todo.id); return next; });
-    api.op("calendar.create", { ...target, title: todo.title, when: { start: start.toISOString(), end: new Date(start.getTime() + 30 * 60_000).toISOString() } }).then((response) => {
-      const error = (response.result as { error?: string } | null)?.error;
-      if (!error) return setSaid(null);
-      undo();
-      setSaid({ text: failureText(calendarRefusal({ error })).text, problem: true });
-    }).catch((reason: Error) => { undo(); setSaid({ text: failureText(reason).text, problem: true }); });
+    api.op("calendar.create", { ...target, title: todo.title, when: { start: start.toISOString(), end: new Date(start.getTime() + 30 * 60_000).toISOString() } })
+      .then(() => setSaid(null), (reason: unknown) => { undo(); setSaid({ text: failureText(calendarRefusal(reason)).text, problem: true }); });
   };
   const inPlace: Doing = {
     go, ticked, onTick: tick, onOpen: (id) => { setOpen(id); setSaid(null); }, arrived, lit, now, date: model.date, placed, onPlace: target ? place : undefined,

@@ -25,10 +25,6 @@ export interface Carry {
   endedHere(): boolean;
 }
 
-function refused(response: { result: unknown }) {
-  const result = response.result as { error?: string };
-  if (result.error && result.error !== "nothing") throw calendarRefusal(result);
-}
 
 export function useCarry({ visible, inRange, events }: {
   /** The days of the grid's columns, in order. */
@@ -83,13 +79,13 @@ export function useCarry({ visible, inRange, events }: {
         const when = { start: start.toISOString(), end: new Date(start.getTime() + length).toISOString() };
         if (event.proposed) {
           events.retime(event.id, when);
-          api.op("calendar.retime", { proposal: event.proposed.id, step: event.proposed.step, when }).then(refused).catch((reason: Error) => { events.forgetRetime(event.id); setError(reason); });
+          api.op("calendar.retime", { proposal: event.proposed.id, step: event.proposed.step, when }).catch((reason: unknown) => { events.forgetRetime(event.id); setError(calendarRefusal(reason)); });
           return;
         }
         // Drawn there at once, as one on its way; taken back if it is refused.
         const change: CalendarPending = { id: event.id, account: event.account, calendarId: event.calendarId, added: false, when };
         events.sent(change);
-        api.op("calendar.edit", { account: event.account, id: event.id, when }).then(refused).catch((reason: Error) => { events.unsend(change); setError(reason); });
+        api.op("calendar.edit", { account: event.account, id: event.id, when }).catch((reason: unknown) => { events.unsend(change); setError(calendarRefusal(reason)); });
       },
       onPointerCancel() { grip.current = null; setCarry(null); },
     },

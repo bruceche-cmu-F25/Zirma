@@ -1,6 +1,6 @@
 # 拒绝只有一种样子
 
-> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「都批准」：第 9 节各条都按建议）。R1 已做；R2 按模块分开做，待办、链接、邮件已做；R3–R5 未开始。
+> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「都批准」：第 9 节各条都按建议）。R1 已做；R2 已做（待办、链接、邮件、日历各一个 PR）；R3–R5 未开始。
 > 起因：2026-12-20 的架构审查第 3 条，2026-12-22 复查时仍在。模块说「不行」有七种样子，界面为每一种各写一套读法。有几处读错了：拒绝被当成成功，或者理由丢了，用户看到的是什么都没发生，或者只有一句「没做成」（1.3）。
 > 依据：代码 `modules/{notes,calendar,mail,todo,links}/src`、`packages/module-kit/src/index.ts`、`packages/server/src/{wire,http}.ts`、`packages/server/src/routes/modules.ts`、`packages/core/src/commands.ts`、`packages/protocol/src/index.ts`、`packages/ui/src/{failure,api}.ts`、`packages/ui/src/shell/{calendarRefusal,useOpAnswer,useRun}.ts`、`packages/ui/src/pages/note/*`，以 de4cbaa6 为准。七种样子和界面的读法由一个只读的子代理逐个盘点；1.3 列的问题我自己读代码核实过。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
@@ -87,6 +87,8 @@ export class Refused extends Error {
 - 提议执行一步时抛的 `Refused`，`applyStep` 不再转成普通的 `Error`，code 留在提议的结果里。
 
 【R1 做成的样子】`ErrorResponse.code` 留作 `string`，没有收紧成 `RefusalCode`：核心和服务的拒绝（第 8 节）也用这一项，它们的 code 有自己的词和前缀。前缀列成 `protocol` 的 `REFUSAL_PREFIXES`，`wire.ts` 的 `REFUSALS` 表只能用这几个，界面也只认这几个（3.3）。
+
+【R2 做成的样子】日历页面要分开说的几种拒绝，靠 `detail` 分：`no_permission` 带 `{ organizer: false }` 是别人组织的日程，不带是这个日历不能改；`invalid` 带 `{ field: "when" }` 是时间不对。`calendar.edit` 什么都没改时不算拒绝，回 `{ queued: null }`。界面的 `ApiError` 带上了 `detail`。
 
 ### 3.3 界面只有一条读法
 

@@ -131,7 +131,7 @@ test("a repeating event is one event with Google's rule and the time zone; a ste
   assert.match(over.preview, /（和「Standup」09:30–09:45重叠）$/);
   const free = add.pin!(w, { title: "组会", start: local(at(1, 11)), end: local(at(1, 12)) } as never) as { preview: string };
   assert.doesNotMatch(free.preview, /重叠/);
-  assert.match(String((add.pin!(w, { title: "x", start: local(at(1, 11)), until: "2027-01-01" } as never) as { error: string }).error), /only for an event that repeats/);
+  assert.throws(() => add.pin!(w, { title: "x", start: local(at(1, 11)), until: "2027-01-01" } as never), { name: "Refused", message: /only for an event that repeats/ });
 
   const last = at(30, 0);
   const until = `${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`;
@@ -152,7 +152,7 @@ test("moving: only events the user organizes, guests told, refused when Google's
   const move = calendarModule.tools.find((tool) => tool.name === "calendar_move")!;
   const demo = event(w, "Vendor demo"), standup = event(w, "Standup");
   assert.deepEqual([standup.editable, standup.invited, demo.editable, demo.invited], [true, false, false, true]);
-  assert.match(String((move.pin!(w, { event: demo.id, start: local(at(1, 16)), end: local(at(1, 17)) } as never) as { error: string }).error), /does not organize/);
+  assert.throws(() => move.pin!(w, { event: demo.id, start: local(at(1, 16)), end: local(at(1, 17)) } as never), { name: "Refused", message: /does not organize/ });
 
   await proposeAndAccept(w, [{ tool: "calendar_move", params: { event: standup.id, start: local(at(1, 10)), end: local(at(1, 10, 15)) } }]);
   assert.match(listOutbound(w)[0].preview, /tells 2 other guests/);
@@ -191,10 +191,10 @@ test("an event with only a start is proposed as one hour; moving one still needs
   const pinned = add.pin!(w, { title: "Final", start: local(at(3, 16)) } as never) as { preview: string; input: { when: { start: string; end: string } } };
   assert.match(pinned.preview, /16:00–17:00$/);
   assert.equal(Date.parse(pinned.input.when.end) - Date.parse(pinned.input.when.start), 60 * 60_000);
-  assert.match(String((add.pin!(w, { title: "Final", end: local(at(3, 17)) } as never) as { error: string }).error), /Give start and end/);
+  assert.throws(() => add.pin!(w, { title: "Final", end: local(at(3, 17)) } as never), { name: "Refused", message: /Give start and end/ });
 
   const move = calendarModule.tools.find((tool) => tool.name === "calendar_move")!;
-  assert.match(String((move.pin!(w, { event: event(w, "Standup").id, start: local(at(3, 16)) } as never) as { error: string }).error), /Give start and end/);
+  assert.throws(() => move.pin!(w, { event: event(w, "Standup").id, start: local(at(3, 16)) } as never), { name: "Refused", message: /Give start and end/ });
 });
 
 test("an event made by hand can be taken back at once: the delete goes after the add, and the page shows neither", async () => {
@@ -209,7 +209,7 @@ test("an event made by hand can be taken back at once: the delete goes after the
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual(sent.map((request) => request.method), ["POST", "DELETE"]);
   assert.equal(listEvents(w, "0000-01-01", "9999-12-31").some((candidate) => candidate.title === "Final"), false);
-  assert.deepEqual(byHand(w, "calendar.delete", { account: "me@example.com", id: "me@example.com:never" }), { error: "gone" });
+  assert.throws(() => byHand(w, "calendar.delete", { account: "me@example.com", id: "me@example.com:never" }), { name: "Refused", code: "missing" });
 });
 
 test("an undo waits for its own add to finish retrying while unrelated calendar changes still go through", async () => {
@@ -268,9 +268,9 @@ test("a proposed event is the user's to move before they say yes: the step takes
   assert.match(moved.summary, /^12月2日 16:00 考试。\n↪ 你把「Final」改到了 .* 09:00–10:30$/);
   assert.equal(moved.stale, false, "their own change does not make it stale");
 
-  assert.deepEqual(byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when: { start: when.end, end: when.start } }), { error: "bad_time" });
-  assert.deepEqual(byHand(w, "calendar.retime", { proposal: proposal.id, step: 3, when }), { error: "gone" });
-  assert.deepEqual(byHand(w, "calendar.retime", { proposal: "nope", step: 0, when }), { error: "gone" });
+  assert.throws(() => byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when: { start: when.end, end: when.start } }), { name: "Refused", code: "invalid" });
+  assert.throws(() => byHand(w, "calendar.retime", { proposal: proposal.id, step: 3, when }), { name: "Refused", code: "missing" });
+  assert.throws(() => byHand(w, "calendar.retime", { proposal: "nope", step: 0, when }), { name: "Refused", code: "missing" });
 
   const apply = (step: typeof moved.steps[number]) => { applyStep(w, [calendarModule], step); };
   assert.throws(() => acceptProposal(w, proposal.id, apply, { expectedUpdatedAt: proposal.updatedAt }), { name: "ProposalConflictError" });
@@ -278,7 +278,7 @@ test("a proposed event is the user's to move before they say yes: the step takes
   assert.equal(acceptProposal(w, moved.id, apply, { expectedUpdatedAt: moved.updatedAt }).state, "executed");
   await deliverQueued(w, calendarModule, { google }, signal);
   assert.deepEqual((sent[0].body as { start: unknown; end: unknown }).start, { dateTime: when.start });
-  assert.deepEqual(byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when }), { error: "gone" }, "decided: nothing left to move");
+  assert.throws(() => byHand(w, "calendar.retime", { proposal: proposal.id, step: 0, when }), { name: "Refused", code: "missing" }, "decided: nothing left to move");
 });
 
 test("without the user's permission to change the calendar: nothing is proposed, and nothing is sent", async () => {
@@ -286,7 +286,7 @@ test("without the user's permission to change the calendar: nothing is proposed,
   const readOnly = fakeGoogle({ capabilities: ["calRead"] });
   await syncCalendar(w, { google: readOnly.google });
   const add = calendarModule.tools.find((tool) => tool.name === "calendar_add")!;
-  assert.match(String((add.pin!(w, { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } as never) as { error: string }).error), /Settings/);
+  assert.throws(() => add.pin!(w, { title: "Focus", start: local(at(1, 9)), end: local(at(1, 10)) } as never), { name: "Refused", message: /Settings/ });
 
   // Allowed when proposed, taken away before delivery: refused, nothing sent.
   await syncCalendar(w, { google: fakeGoogle().google });
@@ -304,7 +304,7 @@ test("without the user's permission to change the calendar: nothing is proposed,
 
 let request = 0;
 /** What the calendar page sends when the user saves. */
-const byHand = (w: World, op: string, input: unknown) => invokeOp(w, [calendarModule], { op, requestId: `hand-${++request}`, input }).result as { queued?: string; id?: string; k?: string; error?: string };
+const byHand = (w: World, op: string, input: unknown) => invokeOp(w, [calendarModule], { op, requestId: `hand-${++request}`, input }).result as { queued?: string | null; id?: string; k?: string };
 
 test("by hand: an event typed into the page goes out with no proposal, shows as on its way, and is in the mirror the moment Google answers", async () => {
   const w = world();
@@ -338,7 +338,7 @@ test("by hand: changing an event sets only what was changed, tells its guests, a
   const standup = event(w, "Standup");
   const day = `${at(3, 0).getFullYear()}-${pad(at(3, 0).getMonth() + 1)}-${pad(at(3, 0).getDate())}`;
 
-  assert.deepEqual(byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Standup" }), { error: "nothing" });
+  assert.deepEqual(byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Standup" }), { queued: null });
   const renamed = byHand(w, "calendar.edit", { account: standup.account, id: standup.id, title: "Daily sync", location: "", when: { date: day, endDate: day } });
   const [outbound] = listOutbound(w);
   assert.deepEqual([outbound.action, outbound.quiet], ["edit", true]);
@@ -357,11 +357,11 @@ test("by hand: only what the user may change, and a refusal by Google is told", 
   const { google } = fakeGoogle({ answers: [{ status: 403, body: { error: { message: "Forbidden" } } }] });
   await syncCalendar(w, { google });
   const when = { start: at(1, 9).toISOString(), end: at(1, 10).toISOString() };
-  assert.deepEqual(byHand(w, "calendar.create", { account: "me@example.com", calendarId: "team", title: "Focus", when }), { error: "no_write" }, "a calendar they only read");
-  assert.deepEqual(byHand(w, "calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: "Focus", when: { start: when.end, end: when.start } }), { error: "bad_time" });
+  assert.throws(() => byHand(w, "calendar.create", { account: "me@example.com", calendarId: "team", title: "Focus", when }), { name: "Refused", code: "no_permission" }, "a calendar they only read");
+  assert.throws(() => byHand(w, "calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: "Focus", when: { start: when.end, end: when.start } }), { name: "Refused", code: "invalid" });
   const demo = event(w, "Vendor demo");
-  assert.deepEqual(byHand(w, "calendar.edit", { account: demo.account, id: demo.id, title: "Mine now" }), { error: "not_yours" });
-  assert.deepEqual(byHand(w, "calendar.edit", { account: demo.account, id: "me@example.com:nope", title: "x" }), { error: "gone" });
+  assert.throws(() => byHand(w, "calendar.edit", { account: demo.account, id: demo.id, title: "Mine now" }), { name: "Refused", code: "no_permission" });
+  assert.throws(() => byHand(w, "calendar.edit", { account: demo.account, id: "me@example.com:nope", title: "x" }), { name: "Refused", code: "missing" });
   assert.deepEqual(listOutbound(w), []);
 
   byHand(w, "calendar.edit", { account: "me@example.com", id: event(w, "Standup").id, notes: "Agenda: demo" });
@@ -375,7 +375,7 @@ test("by hand: deleting an event the user organizes takes it out at once, tells 
   const { google, sent } = fakeGoogle({ answers: [{ status: 503 }, { status: 410 }] });
   await syncCalendar(w, { google });
   const standup = event(w, "Standup"), demo = event(w, "Vendor demo");
-  assert.deepEqual(byHand(w, "calendar.delete", { account: demo.account, id: demo.id }), { error: "not_yours" });
+  assert.throws(() => byHand(w, "calendar.delete", { account: demo.account, id: demo.id }), { name: "Refused", code: "no_permission" });
   assert.equal(runTools(w, [calendarModule]).concat(assistantTools(w, [calendarModule])).some((tool) => /delete/.test(tool.name)), false, "a run cannot delete, even by proposing");
 
   byHand(w, "calendar.delete", { account: standup.account, id: standup.id });
@@ -455,7 +455,25 @@ test("calendar_respond refuses an invitation on a read-only calendar even when t
   w.db.prepare(`INSERT INTO calendar_events (account, id, calendar_id, calendar, title, all_day, start_date, end_date, start_at, end_at, organizer_self, attendees, response)
     VALUES ('me@example.com', 'team:readonly-invite', 'team', 'Team', 'Shared review', 0, '2026-12-22', '2026-12-22', ?, ?, 0, 2, 'needsAction')`).run(at(1, 16).getTime(), at(1, 17).getTime());
   const respond = calendarModule.tools.find((tool) => tool.name === "calendar_respond")!;
-  const answer = respond.pin!(w, { event: "team:readonly-invite", response: "accepted" } as never) as { error?: string };
-  assert.match(answer.error ?? "", /has not let Zirma change this calendar/);
+  assert.throws(() => respond.pin!(w, { event: "team:readonly-invite", response: "accepted" } as never), { name: "Refused", code: "no_permission", message: /has not let Zirma change this calendar/ });
   w.close();
+});
+
+test("by hand, a refusal is a shared reason with what the page needs to say it in its words, and is not recorded (refusals.md R2)", async () => {
+  const w = world();
+  await syncCalendar(w, { google: fakeGoogle().google });
+  const demo = event(w, "Vendor demo");
+  const when = { start: at(2, 14).toISOString(), end: at(2, 15).toISOString() };
+  const said = (op: string, input: unknown) => {
+    try { byHand(w, op, input); } catch (error) { return { name: (error as Error).name, code: (error as { code?: string }).code, detail: (error as { detail?: unknown }).detail }; }
+    return assert.fail(`${op} was not refused`);
+  };
+  assert.deepEqual(said("calendar.edit", { account: demo.account, id: demo.id, title: "Mine now" }), { name: "Refused", code: "no_permission", detail: { organizer: false } });
+  assert.deepEqual(said("calendar.create", { account: "me@example.com", calendarId: "team", title: "Focus", when }), { name: "Refused", code: "no_permission", detail: undefined });
+  assert.deepEqual(said("calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: "   ", when }), { name: "Refused", code: "invalid", detail: { field: "title" } });
+  assert.deepEqual(said("calendar.create", { account: "me@example.com", calendarId: "me@example.com", title: "Focus", when: { start: when.end, end: when.start } }), { name: "Refused", code: "invalid", detail: { field: "when" } });
+  assert.deepEqual(said("calendar.delete", { account: demo.account, id: "me@example.com:never" }), { name: "Refused", code: "missing", detail: undefined });
+  assert.throws(() => runQuery([calendarModule], w, "calendar.event", { account: demo.account, id: "me@example.com:never" }), { name: "Refused", code: "missing" });
+  assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM core_commands").get()!.n, 0, "none recorded");
+  assert.equal(listOutbound(w).length, 0, "nothing queued");
 });
