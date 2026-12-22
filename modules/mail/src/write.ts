@@ -4,7 +4,7 @@
  * idempotent, so it is tried once: anything other than a clear answer from Gmail leaves it `unknown`, and the user is
  * asked to look in Sent.
  */
-import { enqueueOutbound, localeOf, userLocale, type Locale, type Outbound, type World, defineOp, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
+import { deliveryState, enqueueOutbound, localeOf, userLocale, type Locale, type Outbound, type World, defineOp, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { getMail } from "./index.ts";
 import type { SendInput } from "./types.ts";
 
@@ -152,8 +152,8 @@ async function sendOne(session: GoogleSession, outbound: Outbound, signal?: Abor
   if (answer.status < 300) return { state: "done", result: { id: answer.body.id, threadId: answer.body.threadId } };
   const message = (answer.body.error as { message?: unknown } | undefined)?.message;
   const why = `Gmail answered ${answer.status}${typeof message === "string" ? `: ${message.slice(0, 200)}` : ""}`;
-  // A refusal (4xx) means it was not sent. Anything else may or may not have gone out.
-  return answer.status < 500 ? { state: "failed", error: why } : { state: "unclear", error: why };
+  // A refusal, or Gmail asking to wait (4xx), means it was not sent. Anything else may or may not have gone out.
+  return { state: deliveryState(answer.status, outbound.idempotent), error: why };
 }
 
 /** Sends one accepted email (the module's `deliver`). An email is not safe to send again, so the queue marks an

@@ -126,7 +126,7 @@ test("a reply, accepted: sent once in its thread, threaded for every mail progra
 });
 
 test("when Gmail's answer is unclear the email is not sent again: the user is asked to check", async () => {
-  for (const [answer, state] of [[{ status: 503 }, "unknown"], [new ServiceError("unavailable", "connection reset"), "unknown"], [{ status: 400, body: { error: { message: "Invalid To header" } } }, "failed"]] as const) {
+  for (const [answer, state] of [[{ status: 503 }, "unknown"], [new ServiceError("unavailable", "connection reset"), "unknown"], [{ status: 400, body: { error: { message: "Invalid To header" } } }, "failed"], [{ status: 429 }, "failed"]] as const) {
     const w = world();
     const { google, sent } = fakeGmail({ answers: [answer] });
     await syncMail(w, { google });

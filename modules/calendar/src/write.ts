@@ -13,7 +13,7 @@
  * be dragged to another time before they say yes (`calendar.retime`). The proposal stays a proposal.
  */
 import { randomInt } from "node:crypto";
-import { amendProposal, enqueueOutbound, getProposal, listOutbound, localeOf, localTime, localeTag, ProposalStateError, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
+import { amendProposal, deliveryState, enqueueOutbound, getProposal, listOutbound, localeOf, localTime, localeTag, ProposalStateError, userLocale, type Locale, type Outbound, type Proposal, type World, defineOp, defineQuery, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
 import { addDays, mapEvent, type GoogleEvent } from "./google.ts";
 import { colourOf, colourSeries, putEvent } from "./mirror.ts";
 import type { CalendarPending, CalendarWhen } from "./types.ts";
@@ -547,7 +547,7 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
       store(world, input.account, input.calendarId, answer.body);
       return { state: "done", result: { id: answer.body.id, link: answer.body.htmlLink } };
     }
-    return answer.status >= 500 ? { state: "unclear", error: `Google answered ${answer.status}` } : { state: "failed", error: `Google refused (${answer.status}) ${reason(answer.body)}`.trim() };
+    return unsent(answer);
   }
   const input = outbound.payload as MoveInput | EditInput | DeleteInput | RespondInput;
   const url = `${API}/calendars/${encodeURIComponent(input.calendarId)}/events/${encodeURIComponent(input.eventId)}`;
@@ -558,7 +558,7 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
       world.db.prepare("DELETE FROM calendar_events WHERE account = ? AND id = ?").run(input.account, `${input.calendarId}:${input.eventId}`);
       return { state: "done" };
     }
-    return answer.status >= 500 ? { state: "unclear", error: `Google answered ${answer.status}` } : { state: "failed", error: `Google refused (${answer.status}) ${reason(answer.body)}`.trim() };
+    return unsent(answer);
   }
   if (outbound.action === "edit") {
     // By the user's own hand: what they set is set, whatever Google had (no If-Match). Nothing else is touched.
@@ -572,7 +572,7 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
       return { state: "done" };
     }
     if (answer.status === 404 || answer.status === 410) return { state: "failed", error: "The event is no longer in the calendar" };
-    return answer.status >= 500 ? { state: "unclear", error: `Google answered ${answer.status}` } : { state: "failed", error: `Google refused (${answer.status}) ${reason(answer.body)}`.trim() };
+    return unsent(answer);
   }
   if (outbound.action === "move") {
     const move = input as MoveInput;
@@ -588,7 +588,7 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
       const current = await session.get(url, signal);
       return sameTime(current, move.when) ? { state: "done" } : { state: "failed", error: "The event changed in Google since this was proposed" };
     }
-    return answer.status >= 500 ? { state: "unclear", error: `Google answered ${answer.status}` } : { state: "failed", error: `Google refused (${answer.status}) ${reason(answer.body)}`.trim() };
+    return unsent(answer);
   }
   const respond = input as RespondInput;
   const current = await session.get(url, signal);
@@ -603,8 +603,17 @@ async function deliverOne(world: World, session: GoogleSession, outbound: Outbou
     store(world, input.account, input.calendarId, answer.body);
     return { state: "done" };
   }
-  if (answer.status === 412 || answer.status >= 500) return { state: "unclear", error: `Google answered ${answer.status}` };
-  return { state: "failed", error: `Google refused (${answer.status}) ${reason(answer.body)}`.trim() };
+  // Changed in Google between reading and writing it: read again in a later pass.
+  if (answer.status === 412) return { state: "unclear", error: `Google answered ${answer.status}` };
+  return unsent(answer);
+}
+
+/** Google did not make the change. Every calendar change is safe to deliver again (its own id, or the state it sets),
+ * so what may have happened, or was only put off (408, 429), is tried again in a later pass. */
+function unsent(answer: { status: number; body: Record<string, unknown> }): Delivered {
+  return deliveryState(answer.status, true) === "unclear"
+    ? { state: "unclear", error: `Google answered ${answer.status}` }
+    : { state: "failed", error: `Google refused (${answer.status}) ${reason(answer.body)}`.trim() };
 }
 
 /** Delivers one accepted calendar change to Google (the module's `deliver`). A session that cannot be had is thrown
