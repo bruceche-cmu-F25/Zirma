@@ -42,9 +42,10 @@ test("a phase as SQL names its states, so a query stays one statement", () => {
   assert.equal(inPhase("state", "ended"), "state IN ('completed', 'failed', 'cancelled')");
 });
 
-/** Where the home node's code lives; the protocol, which says the phases, is left out. */
+/** Where the code that asks about runs lives: the home node, the modules and the interface. The protocol, which says
+ * the phases, is left out. */
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "../../..");
-const SOURCES = ["packages/core/src", "packages/server/src", "packages/module-kit/src", "packages/engine-pi/src",
+const SOURCES = ["packages/core/src", "packages/server/src", "packages/module-kit/src", "packages/engine-pi/src", "packages/ui/src",
   ...readdirSync(join(ROOT, "modules")).map((module) => `modules/${module}/src`)];
 /** Lists that stay, each for a reason of its own. */
 const ALLOWED: Record<string, string> = {

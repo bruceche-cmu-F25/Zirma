@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { ConversationDetail, CoreEvent, Run, ViewContext } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 import { mergeHistory } from "./conversationHistory.ts";
 import { ApiError } from "../api.ts";
 import { useClient } from "../client.tsx";
@@ -22,7 +23,6 @@ import { useTalkField } from "../workspace/talkFields.ts";
 import { sends } from "../prefs.ts";
 import { dropSent, handSent, handedSent, landed, onSent, type SentTurn } from "./sentTurn.ts";
 import { useProblem } from "../shell/Problem.tsx";
-import { BUSY } from "./turnFacts.ts";
 import { SentTurnView, Turn, type TurnLinks, type TurnVersions } from "./Turn.tsx";
 import { ConversationHead, SessionSettings, UNTUNED, type SessionToolbar, type Tuned } from "./SessionBar.tsx";
 
@@ -167,7 +167,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const stopTarget = stoppableRun(runs);
   // The last turn's versions: every run of its group, set-aside ones included, oldest first.
   const lastTurn = runs.at(-1);
-  const busyHere = runs.some((run) => BUSY.has(run.state) || !!run.request);
+  const busyHere = runs.some((run) => runIs(run.state, "going") || !!run.request);
   const lastVersions = useMemo<TurnVersions | undefined>(() => {
     if (!lastTurn || lastTurn.automationId) return undefined;
     const root = lastTurn.versionOf ?? lastTurn.id;

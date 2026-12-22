@@ -7,6 +7,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Proposal, Run } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 import type { PageDetail } from "@zirma/module-notes/types";
 import { getLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -22,7 +23,6 @@ import { copyText } from "../../shell/CopyButton.tsx";
 export const ASKED = "note:ask:";
 /** Turns shown in the card; earlier ones are one line, and the whole conversation is in the panel. */
 const SHOWN = 3;
-const BUSY = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
 type Language = "zh" | "en";
 const languageName = (language: Language) => t(language === "zh" ? "notes.lang.zh" : "notes.lang.en");
@@ -205,9 +205,9 @@ export function useAnswer({ line, detail, editor, runs, proposals }: {
 }
 
 function Turn({ run, question }: { run: Run; question: boolean }) {
-  const busy = BUSY.has(run.state);
+  const busy = runIs(run.state, "going");
   const live = useLiveText(run.id, busy);
-  const waiting = !!run.request || run.state === "waiting_input" || run.state === "waiting_permission";
+  const waiting = !!run.request || runIs(run.state, "waiting");
   const text = run.state === "completed" ? run.outcome?.reply ?? "" : live ?? "";
   return (
     <div className="nt-answer-turn">
@@ -228,7 +228,7 @@ function AnswerCard({ answer, turns, reply, stale, onClose, onChat, onFollow, on
   const shown = turns.slice(-SHOWN);
   const earlier = turns.length - shown.length;
   const last = turns.at(-1);
-  const writing = !!last && BUSY.has(last.state);
+  const writing = !!last && runIs(last.state, "going");
   // A long answer scrolls inside the card, following its end as it is written.
   useEffect(() => { const element = body.current; if (element) element.scrollTop = element.scrollHeight; });
   const head = answer.kind === "translate" && answer.to ? languageName(answer.to) : t(answer.kind === "explain" ? "notes.answer.explain" : "notes.answer.ask");

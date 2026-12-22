@@ -8,14 +8,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Run, ViewContext } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 import { useClient } from "../client.tsx";
 import { unlockAudio } from "../speech/voice.ts";
 import { useDictation, type Dictation } from "./useDictation.ts";
 import { failureText } from "../failure.ts";
 
 export type QuickTalkState = "idle" | "starting" | "recording" | "transcribing" | "sending" | "waiting";
-
-const DONE = new Set(["completed", "failed", "cancelled", "interrupted"]);
 
 export interface QuickTalkOptions {
   /** The conversation quick talk goes into, if there is one to continue. */
@@ -79,7 +78,7 @@ export function useQuickTalk(options: QuickTalkOptions): QuickTalk {
   useEffect(() => {
     if (!runId) return;
     const run = options.runs?.find((item) => item.id === runId);
-    if (!run || !(DONE.has(run.state) || run.request)) return;
+    if (!run || !(runIs(run.state, "stopped") || run.request)) return;
     setRunId(null);
     setPhase("idle");
     opts.current.onReply(run);

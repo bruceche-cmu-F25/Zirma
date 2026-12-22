@@ -1,7 +1,8 @@
 /** Whether Zirma is writing for something on the page right now (a reply to a message, or a new email). */
 import { useState } from "react";
 import type { StateResponse } from "@zirma/protocol";
-import { GOING, VIEW } from "./model.ts";
+import { runIs } from "@zirma/protocol";
+import { VIEW } from "./model.ts";
 
 /** How long a run asked from here counts as going before the state has shown it. */
 const UNSEEN_MS = 15_000;
@@ -22,9 +23,9 @@ export function useWritingRuns(runs: StateResponse["runs"]): WritingRuns {
       const followed = follow[thing];
       if (followed) {
         const run = runs.find((candidate) => candidate.id === followed.run);
-        if (run ? GOING.has(run.state) : Date.now() - followed.at < UNSEEN_MS) return true;
+        if (run ? runIs(run.state, "going") : Date.now() - followed.at < UNSEEN_MS) return true;
       }
-      return runs.some((run) => GOING.has(run.state) && run.context?.view === VIEW && run.context.selection?.id === selection);
+      return runs.some((run) => runIs(run.state, "going") && run.context?.view === VIEW && run.context.selection?.id === selection);
     },
     following: (thing) => (runId) => { if (runId) setFollow((now) => ({ ...now, [thing]: { run: runId, at: Date.now() } })); },
     runFor: (thing) => follow[thing]?.run,

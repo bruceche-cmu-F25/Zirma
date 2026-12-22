@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { ExecutedProposal } from "../../proposalResult.ts";
-import { ASSISTANT_ACTOR, chatOf, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
+import { ASSISTANT_ACTOR, chatOf, runIs, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { chatReader, pickChats, type NoteChats } from "./chats.ts";
 import type { BatchState, HistoryEntry, NoteOp, NotePage, NotesSnapshot, PageDetail, PageMark, Suggestion, TidyStart, TidyState, UndoBatchAnswer } from "@zirma/module-notes/types";
@@ -68,7 +68,6 @@ import { useKeptPlace, type PlaceKeeper } from "./useKeptPlace.ts";
 import { usePageMoves } from "./usePageMoves.ts";
 
 /** A run that is still going. */
-const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
 /** What a notes op answers with, when it answers: what was made or moved, whether a step back worked and why not. */
 type OpAnswer = { error?: string; code?: string; id?: string; ok?: boolean; reason?: string; entry?: string | null; added?: number };
@@ -796,7 +795,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // them is being worked on.
   const answer = useAnswer({ line, detail, editor, runs, proposals });
   const askingHere = !!detail && (answer.open
-    || (runs ?? []).some((run) => GOING.has(run.state) && askedOfNotes(run) && run.context?.selection?.id === detail.id));
+    || (runs ?? []).some((run) => runIs(run.state, "going") && askedOfNotes(run) && run.context?.selection?.id === detail.id));
 
   // A change to this page proposed in a conversation is drawn where its words are, as the suggestions are; a yes or no
   // here is the proposal's own.

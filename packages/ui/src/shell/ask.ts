@@ -1,6 +1,7 @@
 /** Asking from the bar under the page (shell/AskBar.tsx): which conversation the words go to, and which run the
  * bar's card is about. */
 import type { Conversation, Run } from "@zirma/protocol";
+import { runIs } from "@zirma/protocol";
 
 /** How long after a conversation last moved the bar still adds to it. After that a question starts a new one: what
  * was said this morning is not what this afternoon's question is about. */
@@ -24,6 +25,6 @@ export function newestRun(runs: readonly Run[], conversationId: string | null): 
 
 /** Where a run stands, as the card cares: still going, waiting for the user, or over. */
 export function standing(run: Pick<Run, "state" | "request">): "busy" | "waiting" | "over" {
-  if (run.request || run.state === "waiting_permission" || run.state === "waiting_input") return "waiting";
-  return run.state === "queued" || run.state === "running" || run.state === "cancelling" ? "busy" : "over";
+  if (run.request || runIs(run.state, "waiting")) return "waiting";
+  return runIs(run.state, "going") ? "busy" : "over";
 }

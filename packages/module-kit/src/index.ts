@@ -39,7 +39,7 @@ export {
   enqueueOutbound, listOutbound,
   getProposal, amendProposal, withdrawProposals, refusedSteps, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
-  actingRun, runScope, runState, isRunUnfinished, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
+  actingRun, runScope, runState, isRunUnfinished, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
   listAutomations, automationName, type AutomationView,

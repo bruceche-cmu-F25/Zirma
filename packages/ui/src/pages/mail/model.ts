@@ -1,6 +1,6 @@
 /** The mail page's words: the views of the mailbox, what a draft is, and how a message is named and dated. No React
  * here; the page (Mail.tsx), its hooks and its parts all read from this. */
-import type { Proposal, Run } from "@zirma/protocol";
+import type { Proposal } from "@zirma/protocol";
 import type { MailCategory, MailMessage, SendInput } from "@zirma/module-mail/types";
 import type { Picked } from "../../shell/about.ts";
 import { intlLocale, type Key } from "../../i18n/index.ts";
@@ -38,7 +38,6 @@ export function matchesFilter(message: MailMessage, filter: Filter, selected: Ca
 export const VIEW = "mail.inbox";
 /** What a run asked for a new email (not a reply) has picked. */
 export const COMPOSE = "compose";
-export const GOING = new Set<Run["state"]>(["queued", "running", "cancelling"]);
 
 /** A draft: Zirma's (a step of an open proposal) or the user's own (kept on this device). */
 export type Draft =
