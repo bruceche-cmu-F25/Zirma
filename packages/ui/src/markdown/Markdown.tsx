@@ -1,4 +1,6 @@
 import { useMemo, type CSSProperties, type ReactNode, type Ref } from "react";
+import { chatOf } from "@zirma/protocol";
+import { ChatLink } from "./ChatLink.tsx";
 import { OutLink } from "./Linked.tsx";
 import { withWikiLinks } from "./Wiki.tsx";
 import { highlight } from "./highlight.ts";
@@ -16,7 +18,10 @@ function inline(nodes: Inline[]): ReactNode[] {
       case "em": return <em key={key}>{inline(node.children)}</em>;
       case "del": return <del key={key}>{inline(node.children)}</del>;
       case "code": return <code key={key}>{node.text}</code>;
-      case "link": return <OutLink key={key} href={node.url}>{inline(node.children)}</OutLink>;
+      case "link": {
+        const chat = chatOf(node.url);
+        return chat ? <ChatLink key={key} id={chat}>{inline(node.children)}</ChatLink> : <OutLink key={key} href={node.url}>{inline(node.children)}</OutLink>;
+      }
       case "break": return <br key={key} />;
     }
   });
