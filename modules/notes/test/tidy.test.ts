@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimNextRun, CORE_MIGRATIONS, finishRun, listOpenProposals, openWorld, requestCancel, submitRun, withCoreContext, type World } from "@zirma/core";
 import { invokeOp, jobProfiles, moduleGuidance, runQuery, runTools } from "@zirma/module-kit";
-import { createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSnapshot } from "../src/index.ts";
+import { listPages, createNotesModule, indexLibrary, listHistory, tidyStates, type NotesSnapshot } from "../src/index.ts";
 import { askTidy, isUntitled, onlyAddress, TIDY_PROFILE, tidyStarted, type AskTidy } from "../src/tidy.ts";
 import { guideFor, WRITING_GUIDE } from "../src/guide.ts";
 import { SHOWN_BEFORE } from "../src/guide.ts";
@@ -354,6 +354,19 @@ test("note_add records the address a page was made from", () => {
   assert.equal(file("手冲指南"), "---\nsource: \"https://example.com/pour-over\"\n---\n- 要点一\n");
   add.execute({ title: "一句话", text: "只是一句话", source: "不是网址" }, new AbortController().signal);
   assert.equal(file("一句话"), "只是一句话\n");
+});
+
+test("note_add puts a page under the one named, by its path or its name; a name that finds none, and Zirma's own pages, are refused", () => {
+  const { world, module, file } = setup();
+  const add = (params: Record<string, unknown>) => String(runTools(world, [module]).find((one) => one.name === "note_add")!.execute({ text: "words", ...params }, new AbortController().signal));
+  assert.equal(add({ title: "开发日志" }), "Added the page [[开发日志]].");
+  assert.equal(add({ title: "十二月", under: "开发日志" }), "Added the page [[开发日志/十二月]].");
+  assert.equal(add({ title: "调研", under: "[[十二月]]" }), "Added the page [[开发日志/十二月/调研]].", "found by its name alone");
+  assert.equal(file("开发日志/十二月/调研"), "words\n");
+  assert.equal(add({ title: "顶上", under: " " }), "Added the page [[顶上]].");
+  assert.match(add({ title: "丢了", under: "没有这页" }), /^Not added: "没有这页" names no page/);
+  assert.equal(listPages(world).some((page) => page.id.endsWith("丢了")), false);
+  assert.doesNotMatch(add({ title: "丢了", under: "zirma_notes" }), /^Added/);
 });
 
 test("the writing guide shows a conversation's card in the one form a note draws as a card", () => {

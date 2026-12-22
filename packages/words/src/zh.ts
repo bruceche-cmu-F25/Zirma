@@ -1167,7 +1167,7 @@ export const zh = {
   "mode.edits": "本次会话始终允许",
   "mode.plan.hint": "只读代码、出计划，不改文件，不跑命令",
   "mode.ask.hint": "修改文件或运行尚未允许的命令前，先问你",
-  "mode.edits.hint": "本次会话可直接修改项目内文件、运行命令",
+  "mode.edits.hint": "本次会话可直接改项目内文件、运行命令、读文件和网页",
   "mode.outside": "文件工具修改项目外的文件前会先问你。Shell 命令以你的系统账户权限运行。",
   "dev.panel": "会话详情",
   "dev.env": "环境",

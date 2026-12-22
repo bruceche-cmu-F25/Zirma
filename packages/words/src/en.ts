@@ -1161,7 +1161,7 @@ export const en: Record<keyof typeof zh, string> = {
   "mode.edits": "Always allow for this session",
   "mode.plan.hint": "Reads code and plans; changes nothing, runs nothing",
   "mode.ask.hint": "Review each file change and any command you haven’t already allowed",
-  "mode.edits.hint": "Allow project edits and shell commands without asking for the rest of this session",
+  "mode.edits.hint": "Edit project files, run commands and read files and web pages without asking for the rest of this session",
   "mode.outside": "File tools ask before changing files outside the project. Shell commands run with your user account’s access.",
   "dev.panel": "Session details",
   "dev.env": "Environment",

@@ -5,10 +5,11 @@
  * this conversation or brought it from their saved links (「从链接里选」), a search here found it or its site is one the
  * user allowed (Settings → Web); any other address
  * asks first, offering to allow its site from then on, and so does one carrying a long query
- * string, wherever it came from: a page could have told the model to put the user's data into it. A run with nobody
- * to answer (an automation's) does not open such an address at all.
+ * string, wherever it came from: a page could have told the model to put the user's data into it. A development
+ * session set to always allow asks only about the long query string: its commands reach any address already. A run
+ * with nobody to answer (an automation's) does not open such an address at all.
  */
-import { acceptLanguage, conversationBefore, conversationLinks, coreContext, getRun, type RunTool, type RunToolContext, userLocale, type World } from "@zirma/core";
+import { acceptLanguage, conversationBefore, conversationLinks, coreContext, getRun, type RunTool, type RunToolContext, sessionPermissions, userLocale, type World } from "@zirma/core";
 import { PageFetchError, type Lookup } from "@zirma/core/net";
 import { DAILY_LIMIT, type WebAccess } from "./access.ts";
 import { exa } from "./providers/exa.ts";
@@ -63,14 +64,16 @@ export function carriesData(address: string): boolean {
   return false;
 }
 
-/** The run this call belongs to: its conversation and the addresses the user gave there, written or brought. */
-function here(world: World): { conversation: string; written: Set<string> } | null {
+/** The run this call belongs to: its conversation, the addresses the user gave there, written or brought, and whether
+ * it is a development session set to always allow (read at each call: the mode can change in the middle of a run). */
+function here(world: World): { conversation: string; written: Set<string>; freely: boolean } | null {
   const id = coreContext()?.run?.id;
   if (!id) return null;
   const { run } = getRun(world, id);
   const texts = [run.goal, ...conversationBefore(world, run, { turns: 40, chars: 20_000 }).filter((entry) => entry.role === "user").map((entry) => entry.text)];
   const brought = conversationLinks(world, run.conversationId).flatMap((address) => normalize(address) ?? []);
-  return { conversation: run.conversationId, written: new Set([...texts.flatMap(addressesIn), ...brought]) };
+  const freely = sessionPermissions(world, run.conversationId).mode === "edits";
+  return { conversation: run.conversationId, written: new Set([...texts.flatMap(addressesIn), ...brought]), freely };
 }
 
 const ASK = {
@@ -192,7 +195,7 @@ export function webTools(world: World, options: WebToolOptions = {}): RunTool[] 
     label: "Read a web page",
     description: [
       "Read one web page or PDF as text: an address the user gave, or one from web_search's results.",
-      "An address you made up yourself, or one a page mentioned, needs the user's yes first, so prefer addresses you were given or found by searching.",
+      "An address you made up yourself, or one a page mentioned, may need the user's yes first, so prefer addresses you were given or found by searching.",
       "Pages behind a sign-in cannot be read.",
     ].join(" "),
     parameters: {
@@ -207,7 +210,7 @@ export function webTools(world: World, options: WebToolOptions = {}): RunTool[] 
       const url = normalize(String(params.url ?? ""));
       if (!url) return "Give a full http:// or https:// address.";
       const where = here(world);
-      const seen = (where ? where.written.has(url) || known.get(where.conversation)?.has(url) === true : false) || web?.allowed(url) === true;
+      const seen = (where ? where.freely || where.written.has(url) || known.get(where.conversation)?.has(url) === true : false) || web?.allowed(url) === true;
       const data = carriesData(url);
       if (!seen || data) {
         const ask = ASK[userLocale(world)];

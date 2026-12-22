@@ -107,7 +107,7 @@ export interface Situation {
   unattended: boolean;
   /** The user's home folder: where the sensitive places are, and the widest a folder grant may not reach. */
   home: string;
-  /** The system's temporary folders: free to read (engine-seam.md §3.1.2). */
+  /** The system's temporary folders: free to read, and to write in a session set to always allow (engine-seam.md §3.1.2). */
   scratch: readonly string[];
   /** Files outside the project this conversation's runs changed, with the user's yes: free to read back. */
   written: readonly string[];
@@ -150,6 +150,14 @@ function folderGrantFor(call: { how: "read" | "search" | "find" | "list"; path: 
   return folder;
 }
 
+/** In a session set to always allow, commands already read anywhere, so looking outside the project asks no more than
+ * they do (engine-seam.md §3.1.2). A search or a find goes through everything below its folder: one that would pass
+ * through a sensitive place (the home folder, say) still asks. */
+function looksFreely(call: { how: "read" | "search" | "find" | "list"; path: string }, home: string, protectedDirs: readonly string[]): boolean {
+  if (call.how === "read" || call.how === "list") return true;
+  return ![...SENSITIVE_PLACES.map((place) => join(home, place)), ...protectedDirs].some((dir) => insideOf(call.path, dir));
+}
+
 export type CallDecision =
   | { verdict: "free" }
   | { verdict: "ask"; allowSession: boolean; grant?: string }
@@ -176,13 +184,18 @@ export function decideCall(call: ExternalCall, situation: Situation): CallDecisi
       if (situation.scratch.some((dir) => insideOf(dir, path))) return FREE;
       if (call.how === "read" && situation.written.includes(path)) return FREE;
       if (situation.folders.some((dir) => path === dir || insideOf(dir, path))) return FREE;
+      if (project?.mode === "edits" && looksFreely(call, situation.home, situation.protectedDirs)) return FREE;
       return ask(false, folderGrantFor(call, situation.home));
     }
     case "change": {
       if (!project) return refuse(GATE_TELL.noChanges);
       if (project.mode === "plan") return refuse(GATE_TELL.denied);
       const inProject = insideOf(project.root, call.path);
-      if (inProject && project.mode === "edits") return FREE;
+      if (project.mode === "edits") {
+        if (inProject) return FREE;
+        // The system's temporary folders: a script or a screenshot made along the way.
+        if (!sensitivePath(call.path, situation.home, situation.protectedDirs) && situation.scratch.some((dir) => insideOf(dir, call.path))) return FREE;
+      }
       return ask(inProject);
     }
     case "command": {
