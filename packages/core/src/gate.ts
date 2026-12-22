@@ -115,8 +115,9 @@ export interface Situation {
   folders: readonly string[];
   /** The connectors' tools the user always allows, as `server/tool` (grants.ts `toolKey`). */
   tools: readonly string[];
-  /** Zirma's own data directories (resolved): always ask, even on Linux, custom `ZIRMA_DATA_DIR`, or legacy names. */
-  protectedDirs?: readonly string[];
+  /** Zirma's own data directories (resolved): always ask, even on Linux, custom `ZIRMA_DATA_DIR`, or legacy names.
+   * The executor always gives them (stage.ts zirmaDataDirs). */
+  protectedDirs: readonly string[];
 }
 
 /** Places whose files always ask, however much else is allowed (engine-seam.md §3.1.2): keys, keychains, cookies,
@@ -132,7 +133,7 @@ const SENSITIVE_PLACES = [
 const SENSITIVE_FILE = /^(?:\.env(?:\..+)?|\.netrc|\.npmrc|\.pypirc|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:pem|key|p12|pfx))$/i;
 
 /** A place whose files always ask: no temporary folder, receipt or folder grant lets them through. */
-export function sensitivePath(path: string, home: string, protectedDirs: readonly string[] = []): boolean {
+export function sensitivePath(path: string, home: string, protectedDirs: readonly string[]): boolean {
   if (SENSITIVE_FILE.test(basename(path))) return true;
   if (protectedDirs.some((dir) => path === dir || insideOf(dir, path))) return true;
   return SENSITIVE_PLACES.some((place) => {

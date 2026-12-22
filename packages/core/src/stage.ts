@@ -11,8 +11,10 @@ import { join, resolve } from "node:path";
 
 export type Stage = "production" | "development";
 
-/** Production's names before the renames (legacy.ts keeps the same list; repeated here so stage.ts imports nothing). */
-const OLD_PRODUCTION = ["Isocline", "Alfred"];
+/** Each stage's folder names before the renames, newest first (legacy.ts keeps production's too; repeated there so
+ * stage.ts imports nothing). Only Isocline had a development stage of its own. */
+export const OLD_FOLDERS: Readonly<Record<Stage, readonly string[]>> = { production: ["Isocline", "Alfred"], development: ["Isocline Dev"] };
+const OLD_PRODUCTION = OLD_FOLDERS.production;
 
 interface StageNames { folder: string; port: number; keychain: string; agent: string }
 const NAMES: Record<Stage, StageNames> = {
@@ -35,6 +37,18 @@ export function dataDirNamed(folder: string, env: NodeJS.ProcessEnv = process.en
   if (platform === "darwin") return join(home, "Library", "Application Support", folder);
   const base = env.XDG_DATA_HOME || join(home, ".local", "share");
   return join(base, folder.toLowerCase().replace(/ /g, "-"));
+}
+
+/** Every folder Zirma keeps its data in, as far as this machine can tell: ZIRMA_DATA_DIR, both stages', and the
+ * folders of the product's earlier names. A run always asks before reading any of them (gate.ts sensitivePath), so
+ * the composition root cannot leave one out (docs/design/unattended-rules.md §3.4). */
+export function zirmaDataDirs(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform, home: string = homedir()): string[] {
+  const stages: Stage[] = ["production", "development"];
+  return [...new Set([
+    ...(env.ZIRMA_DATA_DIR ? [resolve(env.ZIRMA_DATA_DIR)] : []),
+    ...stages.map((stage) => stageDataDir(stage, env, platform, home)),
+    ...stages.flatMap((stage) => OLD_FOLDERS[stage].map((folder) => dataDirNamed(folder, env, platform, home))),
+  ])];
 }
 
 /** Where the world lives: ZIRMA_DATA_DIR, or the stage's own directory. Never inside the repository. */

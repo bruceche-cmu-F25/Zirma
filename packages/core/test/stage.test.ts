@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { agentLabelFor, checkStage, currentStage, dataDirFor, keychainServiceFor, portFor, stageDataDir } from "../src/stage.ts";
+import { agentLabelFor, checkStage, currentStage, dataDirFor, keychainServiceFor, portFor, stageDataDir, zirmaDataDirs } from "../src/stage.ts";
 
 const PRODUCTION = { ZIRMA_ENV: "production" };
 
@@ -39,4 +39,13 @@ test("a development run may not open production's world or keychain", () => {
   assert.equal(checkStage(join(real, "..", "Isocline Dev"), {}), null, "development's own old world is not production's");
   assert.equal(checkStage(stageDataDir("development", {}), {}), null);
   assert.equal(checkStage(real, PRODUCTION), null);
+});
+
+test("Zirma's own folders: both stages', the earlier names' and ZIRMA_DATA_DIR, on a Mac and elsewhere (unattended-rules.md §3.4)", () => {
+  const support = "/h/Library/Application Support";
+  assert.deepEqual(zirmaDataDirs({}, "darwin", "/h"), ["Zirma", "Zirma Dev", "Isocline", "Alfred", "Isocline Dev"].map((name) => join(support, name)));
+  assert.deepEqual(zirmaDataDirs({ ZIRMA_DATA_DIR: "/w/trial" }, "darwin", "/h")[0], "/w/trial", "a world opened elsewhere");
+  assert.deepEqual(zirmaDataDirs({ XDG_DATA_HOME: "/x" }, "linux", "/h"), ["zirma", "zirma-dev", "isocline", "alfred", "isocline-dev"].map((name) => join("/x", name)));
+  assert.deepEqual(zirmaDataDirs({}, "linux", "/h").slice(0, 2), ["/h/.local/share/zirma", "/h/.local/share/zirma-dev"]);
+  assert.equal(new Set(zirmaDataDirs({ ZIRMA_DATA_DIR: join(support, "Zirma Dev") }, "darwin", "/h")).size, 5, "each once");
 });

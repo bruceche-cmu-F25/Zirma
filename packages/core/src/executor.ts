@@ -13,6 +13,7 @@ import { withCoreContext } from "./context.ts";
 import { getConversation } from "./conversations.ts";
 import { findProject, listProjects } from "./projects.ts";
 import { sessionPermissions } from "./shell.ts";
+import { zirmaDataDirs } from "./stage.ts";
 import { createExternalGate, englishGateWords, insideOf, realPath, type ExternalGate, type GateWords, type Situation } from "./gate.ts";
 import { appendEvent, onEvents, recordDomainEvent, RunLeaseLostError } from "./events.ts";
 import { filesChangedIn, listFolderGrants, listToolGrants, toolKey } from "./grants.ts";
@@ -222,7 +223,8 @@ export interface ExecuteOptions {
   /** The system's temporary folders, read without asking (engine-seam.md §3.1.2); none when left out. Never the
    * root or the home folder. */
   scratch?: readonly string[];
-  /** Zirma's own data directories: always ask before reading (engine-seam.md §3.1.2). */
+  /** More of Zirma's own data directories, besides those the core knows (stage.ts zirmaDataDirs): the world this node
+   * opened, when it is somewhere else. A run always asks before reading any of them (engine-seam.md §3.1.2). */
   protectedDirs?: readonly string[];
   /** What the user is asked before one of the engine's own tools goes on, in their language. English without it. */
   gateWords?: GateWords;
@@ -324,7 +326,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   // conversation changed outside its project (more join as this run changes them).
   const home = realPath(homedir());
   const scratch = [...new Set((options.scratch ?? []).map(realPath))].filter((dir) => dir !== "/" && dir !== home && !insideOf(dir, home));
-  const protectedDirs = [...new Set((options.protectedDirs ?? []).map(realPath))];
+  const protectedDirs = [...new Set([...zirmaDataDirs(), ...(options.protectedDirs ?? [])].map(realPath))];
   const written = new Set(filesChangedIn(world, conversation.id));
   const situation = (): Situation => {
     const { mode, grants } = sessionPermissions(world, conversation.id);
