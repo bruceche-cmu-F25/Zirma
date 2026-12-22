@@ -1,6 +1,6 @@
 # 后台差事只记一种账
 
-> 状态：v0.1（2026-12-22），草稿，**待批准**。
+> 状态：v0.1（2026-12-22），**已批准**（2026-12-22，「批准」：第 9 节各条都按建议）。J1–J5 未开始。
 > 起因：2026-12-20 的架构审查第 5 条，2026-12-22 复查时仍在。模块让 Zirma 在后台跑一次模型去做一件事（整理一页、把对话存成一页、批量整理、每周的「关于你」、给链接归档），每一种都自己记一套账：一张表、一组状态、怎么知道那次运行结束了、能不能写、失败了怎么办、什么时候清掉。五种写了五遍，每一遍漏的地方不一样（1.3）。
 > 依据：代码 `modules/notes/src/{tidy,connect,batch,compile,jobs,routes}.ts`、`modules/links/src/{filing,autofile}.ts`、`packages/module-kit/src/index.ts`（`ModuleJob`、`JobRun`、`JobClock`）、`packages/server/src/module-host.ts`（`startJob`、`tickModuleJobs`、`clockAt`）、`packages/core/src/runs.ts`，以 fdb5ab7b 为准。五种差事由一个只读的子代理逐个盘点；1.3 列的问题我自己读代码核实过。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
