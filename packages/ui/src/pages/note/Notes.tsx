@@ -633,7 +633,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   }, [conversations, chatList, readChat, line]);
   const batch = useBatch({ library: snapshot?.library.id ?? null, pages, say: (text) => tell.say({ text }), failed: (error) => tell.failed(error) });
   // What a desk offers to bring into a question, and its talks about several pages, are the side's: the tree is there.
-  usePickOffer({ line: asSheet ? undefined : line, pages: yours, at, detail, begin: starters, orders });
+  usePickOffer({ line: asSheet ? undefined : line, pages: yours, at, detail, begin: starters, blank: !!at && blank === at, orders });
   const connect = useConnect({ pages: yours, line: asSheet ? undefined : line, library: snapshot?.library.id, notes, connects: snapshot?.connects ?? [], at, onOpen: (id) => void openPage(id) });
   /** 「最近删除」 is open: the pages in the trash, to put back. */
   const [deletedOpen, setDeletedOpen] = useState(false);

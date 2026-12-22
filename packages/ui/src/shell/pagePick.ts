@@ -27,8 +27,11 @@ export interface PageOffer {
   /** Questions to start with, once pages are picked and nothing has been asked about them yet. */
   starters: readonly string[];
   /** Ways to start a page (the user's own, notes-agent.md §3.3b): offered above the input once something is put in
-   * it and nothing is typed; files sent with no words go as the first. */
+   * it and nothing is typed. */
   begin: readonly string[];
+  /** What files sent with no words are meant as: the first of those ways, or null where the open page has words
+   * already. There they are only looked at: to change the page is the user's to say. */
+  alone: string | null;
   /** Examples of what can be asked, one shown in the panel's empty input at a time (§3.3b #3); the bar under the page
    * keeps saying what it is for (finding a page, or asking). */
   hints: readonly string[];

@@ -372,8 +372,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
     // so, with whatever was typed beside it ("only the conclusions").
     const words = about ? undefined : attachments.items.find((item) => item.words && item.state === "ready")?.words;
     const keep = !!words && !!find.notes;
-    // Files with no words: on a page that offers ways to start one, the first of them (notes-agent.md §3.3b #2).
-    const alone = pick?.offer?.begin[0] ?? t("attach.look");
+    // Files with no words: on an empty page of the notes, the first way to start one (notes-agent.md §3.3b #2).
+    const alone = pick?.offer?.alone ?? t("attach.look");
     // Links alone too: they are to be read.
     const goal = keep ? `${t("ask.paste.keep")}${text.trim() ? `${t("ask.paste.with")}${text.trim()}` : ""}` : text.trim() || (files.length ? alone : brought.length ? t("bring.look") : "");
     if (!goal || sending || attachments.busy) return;
