@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Keyb
 import type { Project } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
+import { PROJECT_DEFAULTS } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { desktop } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -47,13 +49,12 @@ export function ProjectPicker({ projects, chosen, onChoose, onClose }: ProjectPi
   useLayoutEffect(() => { field.current?.focus(); }, [mode]);
   // Where a new project goes unless the user says otherwise: the home node knows (beside the latest one, else ~/code).
   const wantsParent = mode === "new" && parent === null;
+  const defaults = useRead(wantsParent ? PROJECT_DEFAULTS : null);
+  const found = defaults.data?.parent, failed = defaults.failed;
   useEffect(() => {
-    if (!wantsParent) return;
-    let live = true;
-    api.newProjectDefaults().then((defaults) => { if (live) setParent((now) => now ?? defaults.parent); },
-      (reason) => { if (live) { setParent(""); setError(folderProblem(reason, "dev.invalidNew")); } });
-    return () => { live = false; };
-  }, [wantsParent, api, setError]);
+    if (found !== undefined) setParent((now) => now ?? found);
+    else if (failed) { setParent(""); setError(folderProblem(failed, "dev.invalidNew")); }
+  }, [found, failed, setError]);
 
   const add = async (event: FormEvent) => {
     event.preventDefault();
