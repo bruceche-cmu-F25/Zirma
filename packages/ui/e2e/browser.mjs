@@ -51,6 +51,15 @@ export function settled(target) {
     .map((one) => one.finished)).then(() => undefined));
 }
 
+/** Switches between Chinese and English on a desktop by ⌘K's command, from any page, without moving the pointer. Its
+ * words are in both languages, so one search finds it in either. */
+export async function switchLanguageByKeys(page) {
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.locator(".palette input").fill("Switch to");
+  await page.locator(".palette [data-kind=command]").first().dispatchEvent("click");
+  await page.locator(".palette").waitFor({ state: "detached" });
+}
+
 /** A throwaway world for a real home node. `dataDir` is its folder, for modules that keep files in it; `serve` opens
  * the node on it and serves the interface on a free port. When the test ends, what was passed to `onEnd` runs first
  * (to let go of a stand-in model still holding a run), then the server and the node close and the folder goes. */

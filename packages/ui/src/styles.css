@@ -33,6 +33,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 /* Zirma's mark is a diamond inside a diamond, their corners joined: drawn finer than the other icons, wherever it is,
    so the small one inside stays open at 12px. */
 svg[data-icon="zirma"]:not(.figure) { stroke-width: 1.15; }
+/* The mark while Zirma works (icons.tsx ZirmaMark): faint lines, and a light going round the outer diamond. */
+.mark-lines { transition: opacity 400ms var(--ease); }
+[data-busy] > .mark-lines { opacity: .38; }
+.mark-light { stroke-width: 1.7; stroke-dasharray: 24 76; animation: mark-light 2s linear infinite; }
+@keyframes mark-light { to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) { .mark-lines { transition: none; } [data-busy] > .mark-lines { opacity: 1; } .mark-light { display: none; } }
 /* Other companies' marks (brand/Logo.tsx): filled drawings, not line icons. One-colour marks take the text colour. */
 .logo { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; }
 .logo svg { width: 100%; height: 100%; fill: currentColor; stroke: none; }
@@ -141,9 +147,11 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .page[data-held] .ask-form:not(:focus-within) { border-color: var(--line); box-shadow: var(--sheet-lift); }
 /* No room for the facts beside the name: the name alone. */
 @container topmain (max-width: 440px) { .topbar-sub { display: none; } }
-/* The gear at the right end: Settings, with light/dark and the language in its menu. On Settings it is only darker. */
+/* The ··· at the right end, and what it holds; then the button for Zirma's panel. */
 .top-menu { position: relative; flex: none; display: flex; }
-.top-menu > .icon-btn[aria-current="page"] { color: var(--ink); }
+.top-menu > .icon-btn svg { stroke-width: 2.2; }
+.topbar-main > .icon-btn[aria-pressed="true"] { color: var(--ink); }
+.topbar-main > .icon-btn:disabled { opacity: .45; background: none; color: var(--muted); }
 .top-menu > .icon-btn[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
 .top-menu-card { position: absolute; top: calc(100% + 8px); right: -4px; z-index: 40; width: max-content; min-width: 236px; padding: 6px; border-radius: 12px;
   background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); transform-origin: top right; animation: top-menu-in .16s var(--ease); }
@@ -224,6 +232,10 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .archive { position: absolute; right: 4px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0; background: var(--paper); }
 .conv-list li:hover .archive, .archive:focus-visible { opacity: 1; }
 .conv-list li:hover .time { visibility: hidden; }
+/* Settings, under whichever list the sidebar shows; no line over it. */
+.side-foot { flex: none; padding: 6px 8px 8px; }
+.side-foot .connection { min-width: 0; margin: 0 0 0 auto; padding: 0; }
+.side-foot .connection b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nav-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 2px 0 0; }
 .connection { display: flex; align-items: center; gap: 7px; padding: 0 9px; color: var(--muted); font-size: .75rem; }
 .view-btns { flex: none; display: flex; align-items: center; gap: 2px; }
@@ -586,7 +598,7 @@ button.ghost { background: none; color: var(--copy); box-shadow: inset 0 0 0 1px
   color: var(--copy); background: var(--raise); box-shadow: var(--shadow);
   transform-origin: top left; animation: choice-in 150ms var(--ease);
 }
-/* It comes out of the side its trigger is on (Select.tsx sets data-side), as the gear's menu does. */
+/* It comes out of the side its trigger is on (Select.tsx sets data-side), as the top bar's ··· does. */
 .choice-menu[data-side="above"] { transform-origin: bottom left; }
 @keyframes choice-in { from { opacity: 0; transform: scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .choice-menu { animation: none; } }
@@ -1176,6 +1188,10 @@ html.desktop .dev-drag { display: block; position: absolute; inset: 0 0 auto; he
 .ev-field { width: 100%; }
 textarea.ev-field { height: auto; min-height: 56px; max-height: 180px; padding: 8px 10px; line-height: 1.45; resize: none; field-sizing: content; }
 textarea.ev-field:disabled { opacity: .5; }
+/* A note or a link kept from any page (QuickNote.tsx, QuickLink.tsx). */
+.quick-keep > b { color: var(--ink); font-size: .9375rem; font-weight: 600; }
+.quick-keep textarea.ev-field { min-height: 132px; max-height: min(50vh, 360px); font-size: .875rem; }
+.quick-keep .ev-foot button:disabled { opacity: .5; }
 .ev-foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .ev-foot > span { flex: 1; min-width: 0; font-size: .75rem; }
 .ev-foot .ev-error { color: var(--now); }

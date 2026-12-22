@@ -1,0 +1,545 @@
+<!doctype html>
+<!--
+  Zirma: where the one line sits, and what it shows while you say something (2026-12-21). A clickable sketch for
+  docs/design/one-line.md. The Todos page, in the app's own frame and tokens, three ways, picked in the strip on top:
+    现在 (now)          what the app does since L2: the line under the page says 「加一件待办，或说一句…」; what is said
+                        lands on today as it was said, Zirma reads it and puts it right, and a line over the field
+                        says where it went, with Undo. On a phone the line is behind Zirma's bubble in the dock.
+    底下，带反馈 (foot) the same line under the page, with three things more: the words that name a day or an hour
+                        are marked in the field as they are typed (a guessed part of the day, 「早上」, dashed); a
+                        thing that goes to another day leaves an arrow where it was for a few seconds; on a phone the
+                        line is always there over the dock.
+    放进列表 (list)     the same one line, put at the head of today's list instead (the app can already put the bar in
+                        a page's own place: PageLine.placeAsk with a slot). What is said lands right under it, the
+                        arrow and Undo are right there too, and on a phone it is at the top of the page.
+  Today is fixed at Tuesday 15 December 2026. There is no model here: the sample sentences have their results written
+  in (the first is what a real model made of it), and anything else typed is read by a few rules that stand in for
+  one. Zirma takes about three seconds to read, as the measured median does. Nothing is stored.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：那一行放在哪（原型）</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --nav: 216px; --strip: 44px; --cap: 30px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+input { font: inherit; color: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+
+/* The sketch's own strip and caption: which way, a sentence to try, language, scheme, width. Not part of the app. */
+.strip { height: var(--strip); display: flex; align-items: center; gap: 10px; padding: 0 12px; background: oklch(.22 0 0); color: oklch(.92 0 0); font-size: .8125rem; overflow-x: auto; white-space: nowrap; }
+.strip .seg { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: oklch(.3 0 0); }
+.strip .seg button { height: 26px; padding: 0 10px; border-radius: 6px; color: oklch(.8 0 0); }
+.strip .seg button[aria-pressed="true"] { background: oklch(.95 0 0); color: oklch(.2 0 0); font-weight: 600; }
+.strip .lab { color: oklch(.68 0 0); }
+.strip .try { flex: none; height: 26px; padding: 0 10px; border-radius: 999px; box-shadow: inset 0 0 0 1px oklch(.45 0 0); color: oklch(.9 0 0); }
+.strip .try:hover { background: oklch(.3 0 0); }
+.strip .gap { flex: 1; min-width: 8px; }
+.cap { height: var(--cap); display: flex; align-items: center; padding: 0 14px; background: oklch(.27 0 0); color: oklch(.8 0 0); font-size: .75rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* The app's frame */
+.stage { height: calc(100vh - var(--strip) - var(--cap)); display: flex; justify-content: center; background: oklch(.9 0 0); }
+[data-scheme="dark"] .stage { background: oklch(.12 0 0); }
+.app { position: relative; width: 100%; height: 100%; display: grid; grid-template: 52px minmax(0, 1fr) / var(--nav) minmax(0, 1fr); background: var(--bg); }
+.stage[data-narrow] .app { width: 390px; grid-template-columns: 0 minmax(0, 1fr); }
+.stage[data-narrow] :is(nav, .lead) { display: none; }
+.top { grid-column: 1 / -1; display: flex; align-items: center; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { width: var(--nav); height: 100%; display: flex; align-items: center; padding: 0 12px; border-right: 1px solid var(--line-soft); }
+.ib { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.top-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 18px; }
+.where { display: flex; align-items: center; gap: 8px; font-weight: 650; white-space: nowrap; }
+.where svg { color: var(--k-solid); }
+.facts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .8125rem; }
+.top-main .gear { margin-left: auto; }
+nav { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--paper); border-right: 1px solid var(--line-soft); overflow: hidden; }
+nav h6 { margin: 12px 0 4px; padding: 0 10px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row svg { width: 17px; height: 17px; color: var(--k-solid, var(--muted)); }
+.row[aria-current] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.row .n { margin-left: auto; color: var(--muted); font-size: .75rem; font-weight: 400; }
+
+/* The Todos page, at the app's sizes (packages/ui/src/pages/todo/todos.css) */
+main { grid-column: 2; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: page / inline-size; }
+.page { flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 860px; margin: 0 auto; padding: 14px 28px 170px; }
+.bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.chips { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .8125rem; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 500; box-shadow: inset 0 0 0 1px var(--line); }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--k-solid); }
+.chip .c { opacity: .6; font-size: .75rem; }
+.views { flex: none; display: inline-flex; padding: 2px; border-radius: 999px; background: var(--wash); font-size: .8125rem; }
+.views span { padding: 3px 12px; border-radius: 999px; color: var(--muted); }
+.views span[data-on] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px oklch(0 0 0 / .08); }
+
+.day { padding-top: 16px; }
+.day-head { display: flex; align-items: baseline; gap: 8px; padding: 0 8px 6px; border-bottom: 1px solid var(--line-soft); }
+.day-head h3 { margin: 0; font-size: .9375rem; font-weight: 600; }
+.day[data-today] h3 { color: var(--alf); }
+.day-head span { color: var(--muted); font-size: .8125rem; }
+.day ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.todo { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 9px 8px 9px 10px; border-radius: 10px; transition: background-color 600ms var(--ease); }
+.todo[data-fresh] { background: var(--alf-soft); }
+.at { flex: none; width: 46px; padding-top: 2px; color: var(--muted); font-size: .75rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.check { flex: none; width: 20px; height: 20px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--k-solid, var(--line)); transition: box-shadow 220ms var(--ease); }
+.todo[data-done] .check { box-shadow: inset 0 0 0 12px var(--k-solid, var(--alf)); }
+.todo[data-done] .title { color: var(--muted); text-decoration: line-through; }
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.title { color: var(--ink); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; color: var(--muted); font-size: .75rem; line-height: 1.5; }
+.meta > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.meta svg { width: 13px; height: 13px; }
+.meta .hour { display: none; font-variant-numeric: tabular-nums; }
+/* Zirma is reading what was just said: the row is already there, as it was said. */
+.reading { color: var(--alf); }
+.reading i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: dot 1s var(--ease) infinite alternate; }
+.reading i:nth-child(3) { animation-delay: .2s; } .reading i:nth-child(4) { animation-delay: .4s; }
+@keyframes dot { from { opacity: .25; } to { opacity: 1; } }
+/* The calendar's part of a todo: dashed when Zirma guessed or it runs into something, one press to take. */
+.slip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; padding: 4px 6px 4px 9px; border-radius: 9px; outline: 1.5px dashed var(--line); outline-offset: -1.5px; color: var(--copy); font-size: .75rem; align-self: flex-start; }
+.slip svg { width: 13px; height: 13px; color: var(--muted); }
+.slip .why { color: var(--muted); }
+.slip button { height: 24px; padding: 0 9px; border-radius: 7px; font-weight: 500; white-space: nowrap; }
+.slip .acts { display: inline-flex; gap: 2px; white-space: nowrap; }
+.slip .yes { background: var(--alf-solid); color: var(--on-alf); }
+.slip .no { color: var(--muted); }
+.empty { padding: 10px 12px; color: var(--muted); font-size: .8125rem; }
+/* foot and list: a thing that went to another day leaves an arrow where it was, for a few seconds. */
+.went { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 6px 8px 6px 10px; border-radius: 10px; color: var(--muted); font-size: .875rem; animation: went-out 600ms var(--ease) forwards; animation-delay: var(--left, 4s); }
+.went .arrow { flex: none; width: 20px; display: grid; place-items: center; color: var(--alf); }
+.went .arrow svg { width: 16px; height: 16px; }
+.went b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--copy); }
+.went em { flex: none; font-style: normal; color: var(--alf); white-space: nowrap; }
+.went button, .said button { flex: none; margin-left: auto; height: 26px; padding: 0 10px; border-radius: 999px; color: var(--copy); box-shadow: inset 0 0 0 1px var(--line-soft); font-size: .8125rem; white-space: nowrap; }
+.went[data-stay] { animation: none; }
+@keyframes went-out { to { opacity: 0; } }
+
+/* The one line: the field with what it has marked (foot, list), whichever place it is in. */
+.field { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
+.field input { position: relative; width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: transparent; caret-color: var(--ink); }
+.field input::placeholder { color: var(--muted); }
+.field input::selection { background: var(--alf-soft); color: transparent; }
+.mirror { position: absolute; inset: 0; display: flex; align-items: center; overflow: hidden; white-space: pre; pointer-events: none; color: var(--ink); }
+.mirror > span { flex: none; }
+/* A day or an hour said outright: marked solid. A part of the day Zirma will have to guess an hour for: dashed. */
+.mirror mark { background: var(--alf-soft); color: var(--alf); border-radius: 4px; box-shadow: 0 0 0 2px var(--alf-soft); }
+.mirror mark.guess { background: none; box-shadow: none; text-decoration: underline 1.5px dashed; text-underline-offset: 5px; }
+.go { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: color-mix(in oklab, var(--field), var(--ink) 9%); color: var(--muted); }
+.go[data-ready] { background: var(--alf-solid); color: var(--on-alf); }
+.kbd { flex: none; padding: 0 6px; border-radius: 6px; background: var(--wash); color: var(--muted); font-size: .6875rem; }
+
+/* Under the page (now, foot): what just happened, an answer, and the line. */
+.under { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px 16px; background: linear-gradient(transparent, var(--bg) 34px); pointer-events: none; }
+.under:empty { display: none; }
+.under > * { pointer-events: auto; }
+.tell { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-height: 32px; padding: 4px 6px 4px 14px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: .8125rem; box-shadow: 0 6px 18px oklch(0 0 0 / .16); }
+.tell span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tell button { flex: none; height: 24px; padding: 0 9px; border-radius: 999px; background: color-mix(in oklab, var(--bg) 18%, transparent); font-weight: 600; white-space: nowrap; }
+.card { width: min(640px, 100%); padding: 12px 14px; border-radius: 16px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft), 0 10px 28px oklch(0 0 0 / .1); font-size: .875rem; }
+.card h5 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; color: var(--muted); font-size: .75rem; font-weight: 500; }
+.card h5 svg { width: 14px; height: 14px; color: var(--alf); }
+.card h5 button { margin-left: auto; color: var(--muted); }
+.card p { margin: 0; }
+.card ul { margin: 4px 0 0; padding-left: 18px; }
+.line { width: min(640px, 100%); display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 8px 0 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--field); box-shadow: 0 1px 2px oklch(0 0 0 / .04), 0 6px 18px oklch(0 0 0 / .06); }
+.line:focus-within { border-color: var(--alf); box-shadow: 0 0 0 3px var(--alf-soft); }
+.line > svg { color: var(--alf); }
+.line .ib svg { width: 17px; height: 17px; }
+
+/* list: the same line, as the head of today's list. It looks like the next row to be filled in. */
+.head { position: sticky; top: 0; z-index: 2; margin: 4px 0 2px; background: var(--bg); padding-bottom: 2px; }
+.inline { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 6px 0 10px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--field); transition: border-color 200ms var(--ease), box-shadow 200ms var(--ease); }
+.inline:hover { border-color: var(--line); }
+.inline:focus-within { border-color: var(--alf); box-shadow: 0 0 0 3px var(--alf-soft); }
+.inline .at { padding-top: 0; }
+.inline .new { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); display: grid; place-items: center; color: var(--muted); }
+.inline .new svg { width: 12px; height: 12px; stroke-width: 2; }
+.inline .ib svg { width: 17px; height: 17px; }
+.inline .go { width: 30px; height: 30px; }
+.inline .go:not([data-ready]) { display: none; }
+.inline:not(:focus-within) .kbd { display: none; }
+.said { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 8px 4px 10px; color: var(--copy); font-size: .8125rem; }
+.said span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head .card { width: 100%; margin-top: 6px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+
+/* A phone: the dock at the bottom, Zirma's bubble beside it. */
+.dock { position: absolute; left: 12px; right: 12px; bottom: 14px; z-index: 3; display: flex; align-items: center; gap: 10px; }
+.dock .pills { flex: 1; height: 52px; display: flex; align-items: center; justify-content: space-around; padding: 0 6px; border-radius: 999px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft), 0 6px 18px oklch(0 0 0 / .08); }
+.dock .pills span { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--k-solid, var(--muted)); }
+.dock .pills span[aria-current] { background: var(--wash); }
+.dock .z { width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--raise); color: var(--alf); box-shadow: inset 0 0 0 1px var(--line-soft), 0 6px 18px oklch(0 0 0 / .08); }
+.dock .z[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--alf), 0 6px 18px oklch(0 0 0 / .08); }
+.dock .z svg { width: 24px; height: 24px; }
+
+.stage[data-narrow] .page { padding: 10px 10px 190px; }
+.stage[data-narrow] :is(.at, .views, .kbd) { display: none; }
+.stage[data-narrow] .meta .hour { display: inline-flex; }
+.stage[data-narrow] .top-main { padding-left: 14px; }
+.stage[data-narrow] .under { padding-bottom: 80px; }
+.stage[data-narrow] .line .ib:not(.mic) { display: none; }
+@media (prefers-reduced-motion: reduce) { .reading i { animation: none; opacity: .7; } .todo { transition: none; } .went { animation-duration: 1ms; } }
+</style>
+</head>
+<body>
+<div class="strip" id="strip"></div>
+<div class="cap" id="cap"></div>
+<div class="stage" id="stage">
+  <div class="app">
+    <div class="top">
+      <div class="lead"><span class="ib" id="ic-side"></span></div>
+      <div class="top-main"><span class="where" data-k="blue" id="where"></span><span class="facts" id="facts"></span><span class="ib gear" id="ic-gear"></span></div>
+    </div>
+    <nav id="nav"></nav>
+    <main>
+      <div class="page" id="page"></div>
+      <div class="under" id="under"></div>
+      <div id="dock"></div>
+    </main>
+  </div>
+</div>
+<script>
+const P = (d) => `<svg viewBox="0 0 20 20"><path d="${d}"/></svg>`;
+const I = {
+  home: P("M3.5 9.2 10 3.8l6.5 5.4V16h-4.4v-4.2H7.9V16H3.5z"), cal: P("M4 5.5h12v10.5H4zM4 9h12M7.5 3.5v3.5M12.5 3.5v3.5"),
+  todo: P("M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM7 10.2l2 2 4-4.4"), mail: P("M3.5 5.5h13v9.5h-13zM4 6l6 4.75L16 6"),
+  note: P("M6 2.8h5.5L15 6.3v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1zM11.3 2.8v3.6H15M7.8 10h4.4M7.8 13h4.4"),
+  link: P("M8.5 11.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.7.7M11.5 8.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.7-.7"),
+  clock: P("M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 6.5V10l2.5 1.5"), chat: P("M4 5.5h12v8H9l-3.5 3v-3H4z"),
+  side: P("M3.5 4.5h13v11h-13zM8 4.5v11"), gear: P("M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM10 3v2M10 15v2M3 10h2M15 10h2M5.05 5.05l1.4 1.4M13.55 13.55l1.4 1.4M5.05 14.95l1.4-1.4M13.55 6.45l1.4-1.4"),
+  cube: P("M10 2.8l6.2 3.6v7.2L10 17.2l-6.2-3.6V6.4zM10 10l6.2-3.6M10 10v7.2M10 10L3.8 6.4"),
+  clip: P("M14.5 9.5 9.6 14.4a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L8.3 12.9a1 1 0 0 1-1.4-1.4l4.6-4.6"),
+  mic: P("M10 12.5a2.5 2.5 0 0 0 2.5-2.5V5.5a2.5 2.5 0 0 0-5 0V10a2.5 2.5 0 0 0 2.5 2.5zM5.5 9.5a4.5 4.5 0 0 0 9 0M10 14v2.5M7.5 16.5h5"),
+  go: P("M4 10h12M11 5l5 5-5 5"), close: P("M6 6l8 8M14 6l-8 8"), plus: P("M10 5v10M5 10h10"), menu: P("M4 6h12M4 10h12M4 14h12"),
+};
+
+/* ── Words, in both languages ── */
+const W = {
+  zh: {
+    modes: { now: "现在", foot: "底下，带反馈", list: "放进列表" },
+    caps: {
+      now: "照现在做的：底下那一行，回车先落在今天，读完挪到它那天，底下一句说去了哪。手机上要先点 Zirma。",
+      foot: "还在底下：边打边标出日子和钟点（估的画虚线）；挪去别天的，在原地留个箭头；手机上一直露着。",
+      list: "同一行，放到「今天」的第一行：在哪打，就在哪落下、在哪撤销。手机上在页顶。",
+    },
+    try: "试一句", wide: "宽", narrow: "窄", light: "浅", dark: "深", again: "重来", some: "有几条", none0: "空的",
+    nav: ["今天", "日程", "待办", "邮件", "笔记", "链接", "自动任务", "对话"], work: "事务", mods: "模块", page: "待办", open: (n) => `${n} 件没做完`,
+    all: "全部", list: "列表", board: "看板", areas: { work: "工作", life: "生活", people: "家人朋友", health: "健康" },
+    phNow: "加一件待办，或说一句…", ph: "加一件待办，如：明天交报销单",
+    emptyNow: "没有未完成的待办。", emptyFoot: "没有要做的。在下面说一件就记下。", emptyList: "没有要做的。",
+    today: "今天", tomorrow: "明天", later: "以后再说", allDay: "全天", by: "前", due: "截止", wd: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
+    reading: "Zirma 在读", onCal: "已在日历", guess: (h) => `${h} 是估的`, clash: (name) => `和「${name}」撞了`, take: "加上", skip: "不用", none: "这天没有待办",
+    put: (title, where) => `「${title}」记在${where}`, changed: (title, where) => `「${title}」改到${where}`, calOn: "加进日历了", undo: "撤销", undone: "撤回了",
+    changing: "Zirma 在改…", thinking: "Zirma 在看…", asked: "Zirma", noMatch: "没找到说的那件待办，什么都没改。",
+    week: (n) => `这周还有 ${n} 件：`, weekNone: "这周没有别的了。",
+    samples: ["周六早上要去吃早茶，上午时间到1点留出来", "买牛奶", "明天下午3点和王老师喝咖啡", "周五前交体检表", "这周还有什么安排？", "把交报销单改到周五"],
+  },
+  en: {
+    modes: { now: "Now", foot: "Below, with feedback", list: "In the list" },
+    caps: {
+      now: "What the app does: the line under the page; Enter lands it on today, Zirma moves it to its day, a line below says where. On a phone, tap Zirma first.",
+      foot: "Still below: days and hours are marked as you type (a guessed hour dashed); what goes to another day leaves an arrow; on a phone it is always there.",
+      list: "The same line, as the first row of Today: it lands, moves and is undone where you typed it. On a phone, at the top.",
+    },
+    try: "Try", wide: "Wide", narrow: "Narrow", light: "Light", dark: "Dark", again: "Reset", some: "Some", none0: "Empty",
+    nav: ["Today", "Calendar", "Todos", "Mail", "Notes", "Links", "Automations", "Chats"], work: "Workspace", mods: "Modules", page: "Todos", open: (n) => `${n} open`,
+    all: "All", list: "List", board: "Board", areas: { work: "Work", life: "Life", people: "People", health: "Health" },
+    phNow: "Add a todo, or say something…", ph: "Add a todo, e.g. expense report tomorrow",
+    emptyNow: "Nothing open.", emptyFoot: "Nothing open. Say one below to add it.", emptyList: "Nothing open.",
+    today: "Today", tomorrow: "Tomorrow", later: "Later", allDay: "all day", by: "by", due: "due", wd: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    reading: "Zirma is reading", onCal: "On the calendar", guess: (h) => `${h} is a guess`, clash: (name) => `runs into “${name}”`, take: "Add", skip: "No", none: "Nothing on this day",
+    put: (title, where) => `“${title}”: ${where}`, changed: (title, where) => `“${title}” moved to ${where}`, calOn: "Added to the calendar", undo: "Undo", undone: "Taken back",
+    changing: "Zirma is changing it…", thinking: "Zirma is looking…", asked: "Zirma", noMatch: "Found no todo by that name; nothing was changed.",
+    week: (n) => `${n} more this week:`, weekNone: "Nothing else this week.",
+    samples: ["Saturday morning dim sum, keep the morning free until 1", "Buy milk", "Coffee with Ms Wang tomorrow at 3pm", "Hand in the health form by Friday", "What else is on this week?", "Move the expense report to Friday"],
+  },
+};
+
+/* ── The day: Tuesday 15 December 2026 ── */
+const TODAY = "2026-12-15";
+const date = (day) => new Date(`${day}T12:00:00`);
+const plus = (day, n) => { const d = date(day); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const weekdayOn = (target, next) => { const from = date(TODAY).getDay(); let n = (target - from + 7) % 7; if (next) n += 7; return plus(TODAY, n); };
+const md = (day) => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
+/** How long Zirma takes to read a line: about the median measured (one-line.md 4.1). */
+const READ_MS = 3000;
+/** foot: how long the arrow stays where a thing was. In the list it stays until the next line, and carries the Undo. */
+const WENT_MS = 5000;
+
+let lang = "zh", mode = "list", narrow = false, empty = false, dockOpen = false;
+const T = () => W[lang];
+const SEED = () => empty ? [] : [
+  { id: 1, title: { zh: "交报销单", en: "Expense report" }, day: TODAY, at: "17:00", area: "work" },
+  { id: 2, title: { zh: "给妈妈回电话", en: "Call mum back" }, day: TODAY, area: "people" },
+  { id: 3, title: { zh: "整理旧文件", en: "Sort the old files" }, day: plus(TODAY, 1), area: "life" },
+  { id: 4, title: { zh: "组会", en: "Group meeting" }, day: "2026-12-19", at: "10:00", end: "11:00", area: "work", cal: { state: "on" } },
+];
+let todos = SEED(), nextId = 10, tell = null, card = null, typed = "", timers = [], went = [];
+const K = { work: "blue", life: "green", people: "pink", health: "teal" };
+const name = (todo) => (typeof todo.title === "string" ? todo.title : todo.title[lang]);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+/* ── What is marked in the field as it is typed (foot, list) ──
+   By the app's own rules (packages/ui/src/shell/read.ts), which run on the device at once: only the words that name a
+   day or an hour are marked, nothing is read out for you to confirm. An hour said outright is solid; a part of the day
+   with no hour (早上, afternoon) is dashed, since Zirma will have to guess the hour and will ask. */
+const NUM = "\\d{1,2}|十[一二]?|[一二两三四五六七八九]";
+const MARKS = [
+  ["said", new RegExp(`(?:早上|上午|中午|下午|傍晚|晚上)?\\s*(?:${NUM})\\s*(?:点|:|：)\\s*(?:半|一刻|\\d{2})?|\\b(?:at\\s+)?\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)\\b|\\b\\d{1,2}:\\d{2}\\b`, "gi")],
+  ["said", /大后天|后天|明天|今天|明早|明晚|今晚|(?:下|这|本)?(?:周|星期|礼拜)[一二三四五六日天]|\d{1,2}月\d{1,2}[日号]|\b(?:today|tomorrow|tonight)\b|\b(?:next\s+|this\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/gi],
+  ["said", /之前|以前|(?<=[一二三四五六日天号]\s*)前|\bby\b(?=\s+\w)/gi],
+  ["guess", /早上|上午|中午|下午|傍晚|晚上|\b(?:in the\s+)?(?:morning|afternoon|evening)\b/gi],
+];
+function marked(text) {
+  if (mode === "now") return `<span>${esc(text)}</span>`;
+  const spans = [];
+  for (const [kind, re] of MARKS) for (const m of text.matchAll(re)) {
+    const lead = m[0].length - m[0].trimStart().length, from = m.index + lead, to = m.index + m[0].trimEnd().length;
+    if (to > from && !spans.some((s) => from < s.to && to > s.from)) spans.push({ kind, from, to });
+  }
+  spans.sort((a, b) => a.from - b.from);
+  let html = "", at = 0;
+  for (const s of spans) { html += esc(text.slice(at, s.from)) + `<mark${s.kind === "guess" ? ' class="guess"' : ""}>${esc(text.slice(s.from, s.to))}</mark>`; at = s.to; }
+  return `<span>${html + esc(text.slice(at))}</span>`;
+}
+
+/* ── What stands in for the model ── */
+const KNOWN = [
+  { title: { zh: "吃早茶", en: "Dim sum" }, day: "2026-12-19", at: "09:00", end: "13:00", area: "life", cal: { state: "ask", guess: "9:00", clash: { zh: "组会", en: "Group meeting" } } },
+  { title: { zh: "买牛奶", en: "Buy milk" }, day: TODAY, area: "life" },
+  { title: { zh: "和王老师喝咖啡", en: "Coffee with Ms Wang" }, day: plus(TODAY, 1), at: "15:00", end: "16:00", area: "people", cal: { state: "on" } },
+  { title: { zh: "交体检表", en: "Hand in the health form" }, day: "2026-12-18", by: true, area: "health" },
+];
+const clock = (h, m = 0) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+/** Anything else that is typed: a day, an hour, a deadline, read by rule, only to keep the sketch honest. */
+function readFree(text) {
+  let rest = text, day = null, at = null, by = false, guess = null;
+  const take = (re, fn) => { const m = rest.match(re); if (m) { fn(m); rest = rest.replace(m[0], " "); } return !!m; };
+  const ZD = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 }, ED = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+  take(/大后天/, () => { day = plus(TODAY, 3); }) || take(/后天/, () => { day = plus(TODAY, 2); }) || take(/明天|tomorrow/i, () => { day = plus(TODAY, 1); }) || take(/今天|today/i, () => { day = TODAY; })
+    || take(/(下)?(?:周|星期|礼拜)([一二三四五六日天])/, (m) => { day = weekdayOn(ZD[m[2]], !!m[1]); })
+    || take(/\b(?:on\s+)?(next\s+)?(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/i, (m) => { day = weekdayOn(ED[m[2].toLowerCase()], !!m[1]); });
+  take(/(早上|上午|中午|下午|晚上)?\s*(\d{1,2})\s*(?:点|:|：)\s*(半|\d{2})?/, (m) => { let h = Number(m[2]); if (/下午|晚上/.test(m[1] ?? "") && h < 12) h += 12; at = clock(h, m[3] === "半" ? 30 : Number(m[3] ?? 0)); })
+    || take(/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i, (m) => { let h = Number(m[1]) % 12; if (/pm/i.test(m[3])) h += 12; at = clock(h, Number(m[2] ?? 0)); })
+    || take(/早上|上午|morning/i, () => { at = "09:00"; guess = "9:00"; }) || take(/下午|afternoon/i, () => { at = "15:00"; guess = "15:00"; }) || take(/晚上|evening|tonight/i, () => { at = "19:00"; guess = "19:00"; });
+  if (day && !at) by = take(/之前|以前|前|\bby\b/i, () => {});
+  const title = rest.replace(/^[\s，,。.、]*(?:我)?(?:要去|要|记得|得|to\b)?/i, "").replace(/\b(?:by|on|at)\b\s*$/i, "").replace(/[\s，,。.、]+/g, " ").trim();
+  const end = at ? clock(Math.min(23, Number(at.slice(0, 2)) + 1), Number(at.slice(3))) : undefined;
+  return { title: title || text, day: day ?? TODAY, at: at ?? undefined, end, by, cal: at ? { state: guess ? "ask" : "on", guess } : undefined };
+}
+const isAsk = (text) => /[?？]\s*$|吗\s*$|^(?:what|when|how|which|do i|is there)\b/i.test(text.trim());
+const isChange = (text) => /^(?:把|将)|改到|挪到|推到|^(?:move|change|push)\b/i.test(text.trim());
+
+/* ── Saying where a thing is ── */
+const dayName = (day) => (day === TODAY ? T().today : day === plus(TODAY, 1) ? T().tomorrow : `${T().wd[date(day).getDay()]} ${md(day)}`);
+const span = (todo) => (todo.at ? (todo.end ? `${todo.at.replace(/^0/, "")}–${todo.end.replace(/^0/, "")}` : todo.at.replace(/^0/, "")) : "");
+const whereShort = (todo) => { const day = dayName(todo.day).split(" ")[0], hour = todo.at ? todo.at.replace(/^0/, "") : ""; return lang === "zh" ? `${day}${todo.by ? T().by : ""}${hour ? ` ${hour}` : ""}` : `${todo.by ? "by " : ""}${day}${hour ? `, ${hour}` : ""}`; };
+const keep = () => JSON.stringify(todos);
+const say = (text, was, arrow) => { tell = { text, was, arrow }; };
+
+/** foot, list: a thing that left today for another day leaves an arrow where it was, for a few seconds. */
+function leftToday(todo, from) {
+  if (mode === "now" || from !== TODAY || todo.day === TODAY) return null;
+  const arrow = { id: todo.id, title: name(todo), to: whereShort(todo), until: mode === "foot" ? Date.now() + WENT_MS : null };
+  went = [...went.filter((one) => one.id !== todo.id), arrow];
+  if (arrow.until) later(() => { went = went.filter((one) => one !== arrow); draw(); }, WENT_MS + 600);
+  return arrow.id;
+}
+
+/* ── What is said lands at once, then is put right (the same in all three; only where it shows differs) ── */
+function said(text) {
+  text = text.trim();
+  if (!text) return;
+  card = null;
+  tell = null;
+  if (isAsk(text)) {
+    card = { thinking: true };
+    later(() => {
+      const rest = todos.filter((todo) => !todo.done && todo.day && todo.day <= "2026-12-20").sort(order);
+      card = { text: rest.length ? T().week(rest.length) : T().weekNone, items: rest.map((todo) => `${name(todo)} · ${whereShort(todo)}`) };
+      draw();
+    }, 1400);
+    return;
+  }
+  if (isChange(text)) {
+    const was = keep();
+    say(T().changing);
+    later(() => {
+      const hit = todos.find((todo) => text.toLowerCase().includes(name(todo).toLowerCase()));
+      if (!hit) { say(T().noMatch); return draw(); }
+      const from = hit.day, got = readFree(text.replace(name(hit), " ").replace(/把|将|改到|挪到|推到|\b(?:move|change|push|the|to)\b/gi, " "));
+      Object.assign(hit, { day: got.day, fresh: true });
+      say(T().changed(name(hit), whereShort(hit)), was, leftToday(hit, from));
+      draw(); settle(hit);
+    }, 1400);
+    return;
+  }
+  // A thing: it is on the page at once, as it was said, on today.
+  const was = keep();
+  const todo = { id: nextId++, title: text, day: TODAY, reading: true, fresh: true };
+  todos.push(todo);
+  tell = null;
+  settle(todo);
+  later(() => {
+    if (!todos.includes(todo)) return;
+    const index = W.zh.samples.indexOf(text) >= 0 ? W.zh.samples.indexOf(text) : W.en.samples.indexOf(text);
+    const got = KNOWN[index] ? structuredClone(KNOWN[index]) : readFree(text);
+    Object.assign(todo, got, { reading: false, fresh: true });
+    say(T().put(name(todo), whereShort(todo)), was, leftToday(todo, TODAY));
+    draw(); settle(todo);
+    if (mode === "now") document.getElementById(`t${todo.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, READ_MS);
+}
+/** A row Zirma just touched is tinted, and the tint fades (the app's data-fresh). */
+function settle(todo) { later(() => { todo.fresh = false; document.getElementById(`t${todo.id}`)?.removeAttribute("data-fresh"); }, 1200); }
+
+/* ── Drawing ── */
+const order = (a, b) => (a.day ?? "9").localeCompare(b.day ?? "9") || (a.at ?? "99").localeCompare(b.at ?? "99") || a.id - b.id;
+/** In the list, what is being read sits right under the line it was typed in. */
+const orderHere = (a, b) => (mode === "list" ? Number(!!b.reading) - Number(!!a.reading) : 0) || order(a, b);
+function row(todo) {
+  const t = T(), k = K[todo.area];
+  const cal = todo.cal?.state === "on" ? `<span>${I.cal}${t.onCal}</span>` : "";
+  const slip = todo.cal?.state === "ask" ? `<span class="slip">${I.cal}<span>${span(todo)}</span>${
+    [todo.cal.guess && t.guess(todo.cal.guess), todo.cal.clash && t.clash(todo.cal.clash[lang])].filter(Boolean).map((why) => `<span class="why">${why}</span>`).join("")
+  }<span class="acts"><button class="yes" data-take="${todo.id}">${t.take}</button><button class="no" data-skip="${todo.id}">${t.skip}</button></span></span>` : "";
+  const meta = todo.reading ? `<span class="reading">${I.cube}${t.reading}<i></i><i></i><i></i></span>`
+    : `${todo.at ? `<span class="hour">${span(todo)}</span>` : ""}${todo.by ? `<span>${t.due}</span>` : ""}${todo.area ? `<span>${t.areas[todo.area]}</span>` : ""}${cal}`;
+  return `<li class="todo" id="t${todo.id}"${k ? ` data-k="${k}"` : ""}${todo.fresh ? " data-fresh" : ""}${todo.done ? " data-done" : ""}>
+    <span class="at">${todo.reading ? "" : todo.at ? todo.at.replace(/^0/, "") : todo.day ? t.allDay : ""}</span>
+    <button class="check" data-done="${todo.id}" aria-label="${esc(name(todo))}"></button>
+    <span class="body"><span class="title">${esc(name(todo))}</span>${meta ? `<span class="meta">${meta}</span>` : ""}${slip}</span></li>`;
+}
+/** The arrow a thing leaves where it was; in the list it carries the Undo too. */
+function arrowRow(arrow) {
+  const undo = mode === "list" && tell?.arrow === arrow.id && tell.was ? `<button data-undo>${T().undo}</button>` : "";
+  return `<li class="went"${arrow.until ? ` style="--left:${Math.max(0, arrow.until - Date.now())}ms"` : " data-stay"}><span class="at"></span><span class="arrow">${I.go}</span><b>${esc(arrow.title)}</b><em>${esc(arrow.to)}</em>${undo}</li>`;
+}
+const fieldHtml = (ph) => `<span class="field"><span class="mirror" id="mirror" aria-hidden="true">${marked(typed)}</span><input id="line-in" placeholder="${esc(ph)}" value="${esc(typed)}" autocomplete="off" aria-label="${esc(ph)}"></span>`;
+const cardHtml = () => card ? `<div class="card"><h5>${I.cube}${T().asked}<button data-close aria-label="close">${I.close}</button></h5>${card.thinking ? `<p class="reading">${T().thinking}</p>` : `<p>${card.text}</p>${card.items?.length ? `<ul>${card.items.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}`}</div>` : "";
+
+/** A redraw replaces the field, which would break a word still being put together by an input method: it waits. */
+let composing = false, held = false;
+function draw() { if (composing) { held = true; return; } paint(); }
+document.addEventListener("compositionstart", () => { composing = true; });
+document.addEventListener("compositionend", () => { composing = false; if (held) { held = false; paint(); } });
+function paint() {
+  const t = T(), open = todos.filter((todo) => !todo.done);
+  const active = document.activeElement?.id === "line-in" ? document.activeElement.selectionStart : null;
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.getElementById("stage").toggleAttribute("data-narrow", narrow);
+  document.getElementById("ic-side").innerHTML = I.side; document.getElementById("ic-gear").innerHTML = I.gear;
+  document.getElementById("where").innerHTML = `${I.todo}${t.page}`;
+  document.getElementById("facts").textContent = t.open(open.length);
+  const icons = [I.home, I.cal, I.todo, I.mail, I.note, I.link, I.clock, I.chat], ks = ["zirma", "now", "blue", "teal", "yellow", "pink", "green", "zirma"];
+  document.getElementById("nav").innerHTML = t.nav.map((label, n) => `${n === 1 ? `<h6>${t.work}</h6>` : n === 4 ? `<h6>${t.mods}</h6>` : ""}<div class="row" data-k="${ks[n]}"${n === 2 ? " aria-current" : ""}>${icons[n]}${label}${n === 2 ? `<span class="n">${open.length}</span>` : ""}</div>`).join("");
+
+  // list: the one line is the head of today's list; what it said, the answer and the Undo are right under it.
+  const head = mode === "list" ? `<div class="head"><form class="inline" id="line"><span class="at"></span><span class="new">${I.plus}</span>${fieldHtml(t.ph)}<span class="kbd">⌘J</span><span class="ib mic">${I.mic}</span><button class="go"${typed.trim() ? " data-ready" : ""} aria-label="send">${I.go}</button></form>
+    ${tell && !(tell.arrow && went.some((one) => one.id === tell.arrow)) ? `<div class="said"><span>${esc(tell.text)}</span>${tell.was ? `<button data-undo>${t.undo}</button>` : ""}</div>` : ""}${cardHtml()}</div>` : "";
+  const areas = [...new Set(open.map((todo) => todo.area).filter(Boolean))];
+  const days = [...new Set([TODAY, ...todos.filter((todo) => todo.day).map((todo) => todo.day)])].sort();
+  const emptyWords = mode === "now" ? t.emptyNow : mode === "foot" ? t.emptyFoot : t.emptyList;
+  const section = (day, items) => {
+    const today = day === TODAY, arrows = today ? went.map(arrowRow).join("") : "";
+    const rows = items.sort(orderHere).map(row).join("");
+    const none = !rows && !arrows ? `<li class="empty">${today && !open.length ? emptyWords : t.none}</li>` : "";
+    return `<section class="day"${today ? " data-today" : ""}><div class="day-head"><h3>${day ? dayName(day).split(" ")[0] : t.later}</h3>${day ? `<span>${md(day)}${day <= plus(TODAY, 1) ? ` ${t.wd[date(day).getDay()]}` : ""}</span>` : ""}</div>
+      ${today ? head : ""}<ul>${arrows}${rows}${none}</ul></section>`;
+  };
+  document.getElementById("page").innerHTML = `
+    <div class="bar"><div class="chips"><span class="chip" aria-pressed="true">${t.all}<span class="c">${open.length}</span></span>${areas.map((area) => `<span class="chip" data-k="${K[area]}"><i></i>${t.areas[area]}<span class="c">${open.filter((todo) => todo.area === area).length}</span></span>`).join("")}</div>
+      <span class="views"><span data-on>${t.list}</span><span>${t.board}</span></span></div>
+    ${days.map((day) => section(day, todos.filter((todo) => todo.day === day))).join("")}`;
+
+  // now, foot: the line under the page. On a phone, now hides it behind Zirma's bubble; foot keeps it out.
+  const lineShown = mode === "foot" || (mode === "now" && (!narrow || dockOpen));
+  document.getElementById("under").innerHTML = mode === "list" ? "" : `${cardHtml()}
+    ${tell ? `<div class="tell"><span>${esc(tell.text)}</span>${tell.was ? `<button data-undo>${t.undo}</button>` : ""}</div>` : ""}
+    ${lineShown ? `<form class="line" id="line">${I.cube}${fieldHtml(mode === "now" ? t.phNow : t.ph)}<span class="kbd">⌘J</span><span class="ib">${I.clip}</span><span class="ib mic">${I.mic}</span><button class="go"${typed.trim() ? " data-ready" : ""} aria-label="send">${I.go}</button></form>` : ""}`;
+  const dockKs = ["", "zirma", "now", "blue", "yellow", "zirma"], dockIcons = [I.menu, I.home, I.cal, I.todo, I.note, I.chat];
+  document.getElementById("dock").innerHTML = narrow ? `<div class="dock"><div class="pills">${dockIcons.map((icon, n) => `<span data-k="${dockKs[n]}"${n === 3 ? " aria-current" : ""}>${icon}</span>`).join("")}</div>
+    <button class="z" data-act="bubble" aria-pressed="${mode === "now" && dockOpen}" aria-label="Zirma">${I.cube}</button></div>` : "";
+
+  const seg = (items) => `<span class="seg">${items.map(([label, on, act]) => `<button aria-pressed="${on}" data-act="${act}">${label}</button>`).join("")}</span>`;
+  document.getElementById("strip").innerHTML = `${seg(["now", "foot", "list"].map((one) => [t.modes[one], mode === one, `mode:${one}`]))}
+    <span class="lab">${t.try}</span>${t.samples.map((sample, n) => `<button class="try" data-try="${n}">${esc(sample)}</button>`).join("")}<span class="gap"></span>
+    ${seg([[t.some, !empty, "empty:0"], [t.none0, empty, "empty:1"]])}${seg([["中文", lang === "zh", "lang:zh"], ["EN", lang === "en", "lang:en"]])}${seg([[t.light, document.documentElement.dataset.scheme === "light", "scheme:light"], [t.dark, document.documentElement.dataset.scheme === "dark", "scheme:dark"]])}
+    ${seg([[t.wide, !narrow, "wide"], [t.narrow, narrow, "narrow"]])}<button class="try" data-act="again">${t.again}</button>`;
+  document.getElementById("cap").textContent = t.caps[mode];
+
+  const field = document.getElementById("line-in");
+  if (field && active !== null) { field.focus(); field.setSelectionRange(active, active); if (active >= field.value.length) field.scrollLeft = field.scrollWidth; }
+  follow();
+}
+/** The marks are drawn under the field; when the words are longer than the field, they scroll with it. */
+function follow() {
+  const field = document.getElementById("line-in"), mirror = document.getElementById("mirror");
+  if (field && mirror) requestAnimationFrame(() => { mirror.scrollLeft = field.scrollLeft; });
+}
+
+/* ── Hands ── */
+function reset() { timers.forEach(clearTimeout); timers = []; todos = SEED(); tell = null; card = null; typed = ""; went = []; dockOpen = false; }
+function submit() {
+  const text = typed;
+  typed = "";
+  if (mode === "list" && text.trim()) went = [];
+  said(text);
+  draw();
+  document.getElementById("line-in")?.focus();
+}
+/** A sample is typed out in the line, slowly enough to see what gets marked, then sent. */
+function type(text) {
+  if (mode === "now" && narrow) dockOpen = true;
+  typed = ""; draw();
+  document.getElementById("line-in")?.focus();
+  [...text].forEach((_, n) => later(() => { typed = text.slice(0, n + 1); draw(); const field = document.getElementById("line-in"); field?.focus(); field?.setSelectionRange(typed.length, typed.length); if (field) field.scrollLeft = field.scrollWidth; follow(); }, 55 * n));
+  later(submit, 55 * text.length + 700);
+}
+document.addEventListener("input", (event) => {
+  if (event.target.id !== "line-in") return;
+  typed = event.target.value;
+  document.getElementById("mirror").innerHTML = marked(typed);
+  event.target.closest("form").querySelector(".go").toggleAttribute("data-ready", !!typed.trim());
+  follow();
+});
+for (const kind of ["keyup", "click", "select", "scroll"]) document.addEventListener(kind, (event) => { if (event.target.id === "line-in") follow(); }, true);
+document.addEventListener("submit", (event) => { event.preventDefault(); submit(); });
+document.addEventListener("click", (event) => {
+  const el = event.target.closest("[data-act], [data-try], [data-done], [data-take], [data-skip], [data-undo], [data-close]");
+  if (!el) return;
+  const d = el.dataset, find = (id) => todos.find((todo) => todo.id === Number(id));
+  if (d.act) {
+    const [what, value] = d.act.split(":");
+    if (what === "mode") { reset(); mode = value; }
+    if (what === "empty") { empty = value === "1"; reset(); }
+    if (what === "lang") lang = value;
+    if (what === "scheme") document.documentElement.dataset.scheme = value;
+    if (what === "wide") { narrow = false; dockOpen = false; }
+    if (what === "narrow") narrow = true;
+    if (what === "again") reset();
+    if (what === "bubble") { if (mode === "now") dockOpen = !dockOpen; draw(); return document.getElementById("line-in")?.focus(); }
+  } else if (d.try) return type(T().samples[Number(d.try)]);
+  else if (d.done) { const todo = find(d.done); todo.done = true; later(() => { todos = todos.filter((one) => one !== todo); draw(); }, 700); }
+  else if (d.take) { const was = keep(); find(d.take).cal = { state: "on" }; say(T().calOn, was); }
+  else if (d.skip) { const todo = find(d.skip); todo.cal = undefined; todo.end = undefined; }
+  else if ("undo" in d) { todos = JSON.parse(tell.was); went = []; say(T().undone); }
+  else if ("close" in d) card = null;
+  draw();
+});
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey && event.key === "j") || (event.key === "/" && !/INPUT/.test(document.activeElement.tagName))) {
+    event.preventDefault();
+    if (mode === "now" && narrow && !dockOpen) { dockOpen = true; draw(); }
+    document.getElementById("line-in")?.focus();
+  }
+});
+draw();
+</script>
+</body>
+</html>

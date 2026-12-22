@@ -623,15 +623,15 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-kept-sources li .nt-link-row { flex: 1; min-width: 0; }
 .nt-kept-word { padding: 6px 8px; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
 
-/* Suggestions (4.5): struck words, the new words beside them, a small card with why and No / Yes. */
+/* Suggestions (4.5): struck words, the new words beside them, a small card with why and No / Yes. The card is the same
+   paper as the slip at the top of the page (tidy.css .nt-tidy): as wide as its words, Zirma's mark at its left, and the reason and the buttons on the slip's line (.nt-tidy-line). */
 .nt-sug-del { text-decoration: line-through; text-decoration-color: color-mix(in oklch, var(--warm) 80%, var(--ink)); color: var(--muted); }
 .nt-sug-ins { margin-left: 3px; padding: 0 3px; border-radius: 4px; background: var(--alf-soft); color: var(--alf); }
-.nt-sug-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 12px; padding: 8px 10px 8px 12px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); font-size: .8125rem; color: var(--ink); white-space: normal; user-select: none; }
-.nt-sug-card p { margin: 0; }
-.nt-sug-fact { flex: 1 1 100%; font-weight: 600; overflow-wrap: anywhere; }
-.nt-sug-why { flex: 1 1 14em; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
-.nt-sug-acts { display: flex; gap: 6px; margin-left: auto; }
-.nt-sug-acts .nt-btn { min-height: 28px; padding: 3px 12px; }
+.nt-sug-card { position: relative; width: fit-content; max-width: 100%; margin: 6px 0 12px; padding: 4px 6px 4px 37px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); font-size: .8125rem; color: var(--ink); white-space: normal; user-select: none; }
+.nt-sug-card > svg { position: absolute; top: 9px; left: 11px; width: 18px; height: 18px; color: var(--alf); }
+.nt-sug-card p { margin: 0; min-height: 0; line-height: 20px; }
+.nt-sug-card .nt-sug-fact { padding: 4px 6px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.nt-sug-card .nt-sug-why { min-width: 0; padding: 4px 0; color: var(--muted); overflow-wrap: anywhere; }
 .nt-sug-move { margin-top: 0; }
 .nt-entry-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .nt-sug-loose { margin: 0 0 4px; font-size: .8125rem; }
@@ -649,7 +649,7 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 
 /* The answer under asked words (notes-zirma.md 2.6): drawn by the editor after their block, never in the file. */
 .nt-answer-host { display: block; }
-.nt-answer { margin: 6px 0 14px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); color: var(--ink); font-size: .875rem; line-height: 1.6; white-space: normal; user-select: text; cursor: auto; }
+.nt-answer { margin: 6px 0 14px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); color: var(--ink); font-size: .875rem; line-height: 1.6; white-space: normal; user-select: text; cursor: auto; }
 .nt-answer-head { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 6px 0 12px; color: var(--muted); font-size: .75rem; }
 .nt-answer-head > svg { width: 14px; height: 14px; flex: none; color: var(--alf); }
 .nt-answer-head b { color: var(--ink); font-weight: 600; }

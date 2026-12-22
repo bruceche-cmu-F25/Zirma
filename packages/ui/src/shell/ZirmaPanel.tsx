@@ -68,7 +68,7 @@ export function ZirmaPanel({ selected, title, figure, phone, highlighted, view, 
           </button>
         )}
         <button type="button" className="icon-btn" onClick={onClose} aria-label={t("panel.close")} title={phone ? t("panel.close") : t("panel.closeKey", { key: `${MOD}.` })}>
-          <Icon name={phone ? "down" : "panel"} />
+          <Icon name={phone ? "down" : "close"} />
         </button>
       </TalkHead>
       {!selected && talks?.last && (
