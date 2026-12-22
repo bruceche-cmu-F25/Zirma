@@ -583,6 +583,10 @@ function groupOf(op: ModuleOp, together: NonNullable<ModuleOp["together"]>, step
   return steps.filter((one) => one.op === op.name && keyOf(one) === key);
 }
 
+/** The proposal whose accepted steps are being written, if any. A module with files can use getProposal
+ * after a restart to tell whether the database committed those writes. */
+export const acceptingProposal = (): string | undefined => coreContext()?.proposalId;
+
 /** Runs one proposal step as the device operation it is, with the same input checks as a click. On a yes, the first
  * step checks the whole selection first, and steps that go in together (`ModuleOp.together`) run as one when the
  * first of them comes up. Throws on failure (including an operation that answers with `{ error }`), so the

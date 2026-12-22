@@ -10,7 +10,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { operatorLog, type World } from "@zirma/module-kit";
+import { acceptingProposal, getProposal, operatorLog, type World } from "@zirma/module-kit";
 import { fingerprint, LibraryError, TRASH_DIR, VERSIONS_DIR, type Library } from "./library.ts";
 
 /** A page's text and its fingerprint, as the file holds it now. */
@@ -56,11 +56,14 @@ export function pageWrites(world: World, library: Library): PageWrites {
   });
   return {
     save(page, base, text) {
-      const swap = files.swap(page, base, text);
+      const proposal = acceptingProposal();
+      const pending = proposal && base !== null && world.path !== ":memory:"
+        ? prepareEdit(world, library, proposal, page, fingerprint(text)) : null;
+      const swap = files.swap(page, base, text, pending);
       if ("refused" in swap) return { left: swap.refused };
       if ("displaced" in swap) return { left: swap.displaced };
       const { written, was } = swap;
-      onRollback(page, () => (was === null ? files.removeIfHeld(page, written) : "written" in files.swap(page, written, was)));
+      if (!pending) onRollback(page, () => (was === null ? files.removeIfHeld(page, written) : "written" in files.swap(page, written, was)));
       return { written };
     },
     create(page, text) {
@@ -125,17 +128,17 @@ class PageFiles {
    * first and compared once more. If that file was not `base` (another app wrote it in the instant), it goes back in
    * place of ours: `displaced`. `was`: the text a write replaced (null: there was no file).
    */
-  swap(id: string, base: string | null, text: string): { written: string; was: string | null } | { refused: Held | null } | { displaced: Held | null } {
+  swap(id: string, base: string | null, text: string, pending: PendingFiles | null = null): { written: string; was: string | null } | { refused: Held | null } | { displaced: Held | null } {
     const path = this.library.file(id);
     const current = this.library.read(id);
     if ((base === null && current) || (base !== null && current?.fp !== base)) return { refused: current ? { text: current.text, fp: current.fp } : null };
     mkdirSync(dirname(path), { recursive: true });
-    const temporary = join(dirname(path), `.${randomBytes(6).toString("hex")}.zirma-saving`);
-    writeFileSync(temporary, text);
+    const temporary = pending?.temporary ?? join(dirname(path), `.${randomBytes(6).toString("hex")}.zirma-saving`);
+    writeFileSync(temporary, text, { flush: !!pending });
     this.library.beforeSwap?.(id);
     let aside: string | null = null;
     if (existsSync(path)) {
-      aside = this.versionPath(id);
+      aside = pending?.original ?? this.versionPath(id);
       mkdirSync(dirname(aside), { recursive: true });
       renameSync(path, aside);
     }
@@ -147,7 +150,7 @@ class PageFiles {
         renameSync(aside, path);
         return { displaced: { text: was, fp: fingerprint(was) } };
       }
-      unlinkSync(aside);
+      if (!pending) unlinkSync(aside);
       return { written, was };
     }
     // The file was there when read and is gone now: another app removed it in the instant, and that stays so.
@@ -243,4 +246,78 @@ class PageFiles {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     return join(this.library.root, VERSIONS_DIR, `${id.replace(/\//g, " ∕ ")} ${stamp} ${randomBytes(3).toString("hex")}.md`);
   }
+}
+
+/** A proposed edit can be one of several writes under one SQLite decision. Keep the actual file displaced by
+ * each swap until the outer transaction ends. The record beside the database names it, without copying the
+ * page's words. Publish that record before moving either file. Recovery runs in reverse write order, as a
+ * proposal can bring lines to a page and edit the same page again. */
+interface EditRecord { root: string; proposal: string; page: string; written: string }
+interface PendingFiles { original: string; temporary: string; record: string }
+let sequence = 0;
+const recordsDir = (world: World) => world.path + ".note-writes";
+
+function pendingFiles(world: World, library: Library, page: string, key: string): PendingFiles {
+  const prefix = join(dirname(library.file(page)), "." + key);
+  return { original: prefix + ".zirma-original", temporary: prefix + ".zirma-saving", record: join(recordsDir(world), key + ".json") };
+}
+
+function prepareEdit(world: World, library: Library, proposal: string, page: string, written: string): PendingFiles {
+  const key = String(++sequence).padStart(12, "0") + "-" + randomBytes(12).toString("hex");
+  const files = pendingFiles(world, library, page, key);
+  const entry: EditRecord = { root: realpathSync(library.root), proposal, page, written };
+  mkdirSync(recordsDir(world), { recursive: true, mode: 0o700 });
+  const draft = files.record + ".tmp";
+  writeFileSync(draft, JSON.stringify(entry), { flag: "wx", mode: 0o600, flush: true });
+  renameSync(draft, files.record);
+
+  // A released savepoint can still roll back with its parent. Only an outer commit lets us discard the original.
+  const finish = (committed: boolean) => {
+    off();
+    try { finishEdit(library, entry, files, committed); }
+    catch (error) { operatorLog("notes: leaving a pending edit for recovery: " + String(error)); }
+  };
+  const off = world.onCommit(() => finish(true));
+  world.onRollback(() => finish(false));
+  return files;
+}
+
+function finishEdit(library: Library, entry: EditRecord, files: PendingFiles, committed: boolean): void {
+  const { original, temporary, record } = files;
+  if (committed) rmSync(original, { force: true });
+  else if (existsSync(original)) {
+    const target = library.file(entry.page);
+    // Put our version back in its temporary place. If interrupted here, the same two files remain as in
+    // the original swap, between the two renames. Check the displaced bytes again to protect a concurrent edit.
+    if (library.read(entry.page)?.fp === entry.written) renameSync(target, temporary);
+    if (!existsSync(target) && existsSync(temporary)) {
+      const ours = fingerprint(readFileSync(temporary, "utf8")) === entry.written;
+      renameSync(ours ? original : temporary, target);
+    }
+    // An external edit or deletion after our swap wins. Leave the pre-edit file available for recovery.
+    if (existsSync(original)) operatorLog("notes: page changed during recovery, earlier version kept at " + original);
+  }
+  rmSync(temporary, { force: true });
+  rmSync(record, { force: true });
+}
+
+/** Called before the library is used after a restart. SQLite either kept the decision and all its history,
+ * or rolled them back. Return the paths to reindex, including any files changed elsewhere in the meantime. */
+export function recoverEdits(world: World, library: Library): string[] {
+  const dir = recordsDir(world);
+  if (world.path === ":memory:" || !existsSync(dir)) return [];
+  const pages = new Set<string>();
+  for (const name of readdirSync(dir).sort().reverse()) {
+    const match = /^(\d{12}-[a-f0-9]{24})\.json(\.tmp)?$/.exec(name);
+    if (!match) continue;
+    const path = join(dir, name);
+    if (match[2]) { unlinkSync(path); continue; }
+    const entry: EditRecord = JSON.parse(readFileSync(path, "utf8"));
+    if (entry.root !== realpathSync(library.root)) continue;
+    const files = pendingFiles(world, library, entry.page, match[1]);
+    const committed = getProposal(world, entry.proposal).state === "executed";
+    finishEdit(library, entry, files, committed);
+    pages.add(entry.page);
+  }
+  return [...pages];
 }
