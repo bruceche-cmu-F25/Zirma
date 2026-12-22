@@ -50,7 +50,7 @@ const SOURCES = ["packages/core/src", "packages/server/src", "packages/module-ki
 const ALLOWED: Record<string, string> = {
   // How many results the welcome counts: a result is completed or failed; one interrupted is counted apart. A rule of
   // the digest, not a phase (core-state-rules.md §3.1).
-  "packages/core/src/result-delivery.ts completed,failed": "the welcome digest's rule",
+  "packages/core/src/away.ts completed,failed": "the welcome digest's rule",
 };
 
 function sourceFiles(dir: string): string[] {

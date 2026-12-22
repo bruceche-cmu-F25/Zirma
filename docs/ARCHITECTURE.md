@@ -228,6 +228,8 @@ queued → running ⇄ waiting_permission / waiting_input
 
 通知的状态：`pending → claimed → presented → acknowledged`，或者 `expired`。
 
+一条通知离开「还开着」（pending、claimed、presented）只有四条路，都在 `packages/core/src/notices.ts`：用户关掉（`acknowledgeNotice`）、说的事定了（`settleNotices`，记为 acknowledged）、说的事不再成立（`retireNotices`，记为 expired）、到期。只有它和算「欢迎回来」汇总的 `away.ts` 读写通知表；一条收件箱里的结果不管从哪条路关掉，覆盖它的欢迎汇总都在同一个事务里重算。规矩写在 `notices.ts` 开头（[core-state-rules.md](design/core-state-rules.md) 3.2 节）。
+
 - **以呈现为送达**：客户端回报"开始播放"或"已显示"才算送达，模型生成了不算。
 - **不重播**：开始播放后被打断，不再重播。多个客户端不会重复呈现同一条。
 - **汇报不是指令**：通知的内容不能被当成用户指令去触发工具。

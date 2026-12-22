@@ -15,8 +15,8 @@ import { CONVERSATION_ID, ConversationError, checkTuning, createConversation, re
 import { appendEvent, isRunWork, readRunEvents } from "./events.ts";
 import { attachFiles } from "./files.ts";
 import { iso, newId } from "./ids.ts";
-import { createNotice } from "./notices.ts";
-import { resultDestination, retireFailedEditions, retirePreviousEditions } from "./result-delivery.ts";
+import { createNotice, retireNotices, settleNotices, toldAboutRun } from "./notices.ts";
+import { resultDestination } from "./result-delivery.ts";
 import { FAILED_STREAK, failedStreak, heldForRetry, scheduledAttempt } from "./automation-retries.ts";
 import { TEMPLATE_TEXT } from "./automation-templates.ts";
 import { localeOf } from "./settings.ts";
@@ -181,8 +181,7 @@ function receiptsOf(db: DatabaseSync, runId: string): string[] {
 
 /** The question or interrupted attempt is no longer waiting for a decision. */
 function closeWaitingNotices(db: DatabaseSync, runId: string, now: number): void {
-  db.prepare(`UPDATE core_notices SET state = 'acknowledged', claimed_by = NULL, claim_until = NULL, updated_at = ?
-    WHERE kind IN ('run_request', 'run_interrupted') AND state IN ('pending', 'claimed', 'presented') AND json_extract(payload, '$.runId') = ?`).run(iso(now), runId);
+  settleNotices(db, { waitingOn: runId }, { now });
 }
 
 /** What a notice calls a run (`goal`): the user's words, or for an automation's run, the automation's name, which is
@@ -223,8 +222,9 @@ function tellResult(db: DatabaseSync, run: Run, outcome: RunOutcome, eventSeq: n
       ...(outcome.error ? { error: outcome.error } : {}), ...(streak === FAILED_STREAK ? { streak } : {}),
     },
   });
-  if (streak === FAILED_STREAK) retireFailedEditions(db, run.automationId!, run.id);
-  if (destination.keep === "latest" && outcome.status === "completed" && run.automationId) retirePreviousEditions(db, run.automationId, run.id);
+  // Whatever the Inbox held of this automation's that the new notice stands for is taken back.
+  if (streak === FAILED_STREAK) retireNotices(db, { editionsOf: run.automationId!, status: "failed", except: run.id }, { now });
+  if (destination.keep === "latest" && outcome.status === "completed" && run.automationId) retireNotices(db, { editionsOf: run.automationId, status: "completed", except: run.id }, { now });
 }
 
 /** For the automations' clock: says what was held back while a firing could still be tried again, now that no try is
@@ -234,7 +234,7 @@ export function releaseHeldRun(world: World, id: string, options: { now?: number
   world.tx((db) => {
     const run = load(db, id);
     if (run.state !== "failed" && run.state !== "interrupted") return;
-    if (db.prepare("SELECT 1 FROM core_notices WHERE kind IN ('run_result', 'run_interrupted') AND json_extract(payload, '$.runId') = ? LIMIT 1").get(id)) return;
+    if (toldAboutRun(db, id)) return;
     const event = db.prepare("SELECT seq FROM core_events WHERE run_id = ? AND kind = ? ORDER BY seq DESC LIMIT 1").get(id, `run.${run.state}`);
     if (!event) return;
     if (run.state === "interrupted") createNotice(db, { eventSeq: event.seq as number, kind: "run_interrupted", payload: { runId: id, conversationId: run.conversationId, ...said(db, run) }, now });
