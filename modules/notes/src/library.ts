@@ -33,7 +33,7 @@ export interface PageFile {
   zirma: boolean;
   mtime: number;
   /** When the file (or folder) was made, as the disk says. A save by Zirma writes a new file, so this is only a first
-   * guess: the index keeps the first one it saw (domain.ts). */
+   * guess: the index keeps the first one it saw (page-index.ts). */
   born: number;
   size: number;
 }

@@ -1,9 +1,9 @@
 /** How the pages beside each other are ordered, chosen for each level on each device (docs/design/notes-seams.md
  * §3.5): the pages at the top, Zirma's pages at the top, and the pages under each page. Kept in the world, a row per
  * device and level, so a level's order goes wherever its page moves, whoever moved it (follow.ts), and goes when the
- * page does (domain.ts `dropIndexed`); a phone and the Mac still each have their own. */
+ * page does (page-index.ts `dropIndexed`); a phone and the Mac still each have their own. */
 import type { Migration, World } from "@zirma/module-kit";
-import { getPage } from "./domain.ts";
+import { getPage } from "./page-index.ts";
 import { ZIRMA_DIR } from "./library.ts";
 import type { LevelOrder, PageOrder } from "./types.ts";
 

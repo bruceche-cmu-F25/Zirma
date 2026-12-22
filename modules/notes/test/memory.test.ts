@@ -12,7 +12,7 @@ import { invokeOp, runQuery, runTools, type SaidHere } from "@zirma/module-kit";
 import { aboutId, createNotesModule, openSuggestions, readKept, rememberSaid, type MemoryStates } from "../src/index.ts";
 import { composeKept } from "../src/kept-format.ts";
 import { forgetFact, looksSecret, mergeAbout, suggestRemember, supports } from "../src/layer.ts";
-import { deletedPages } from "../src/domain.ts";
+import { deletedPages } from "../src/history.ts";
 import { existsSync } from "node:fs";
 
 function setup(locale: "zh" | "en" = "zh") {

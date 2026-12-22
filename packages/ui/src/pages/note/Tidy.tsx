@@ -1,5 +1,5 @@
 /** Tidying a page (docs/design/notes-zirma.md 2.2, 2.3): the one line at the top of a page that something was pasted
- * into.
+ * into, on its slip of paper (Slip.tsx).
  *
  * The line never does anything by itself. Pasted words land as they are; "Tidy into a note" is what hands the page to
  * the model, and until it is pressed nothing leaves this machine. While the model works the page can still be read
@@ -8,8 +8,8 @@ import type { ReactNode } from "react";
 import type { TidyState } from "@zirma/module-notes/types";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import "./tidy.css";
 import type { FileInfo } from "./addresses.ts";
+import { Slip } from "./Slip.tsx";
 import { fileName } from "./tidying.ts";
 
 /** What the line offers to tidy the page with: words pasted into an empty page (Z2), as it counts them; or, on a page
@@ -65,7 +65,8 @@ export type TidyLineProps =
 
 export function TidyLine(props: TidyLineProps) {
   const close = (onClose: () => void) => <button type="button" className="nt-ib" onClick={onClose} aria-label={t("common.close")}><Icon name="close" /></button>;
-  let said: ReactNode, acts: ReactNode, under: ReactNode = null;
+  // `own`: the words are about what Zirma does or did, without its name (the slip's mark is its name).
+  let said: ReactNode, acts: ReactNode, under: ReactNode = null, own = false;
   switch (props.kind) {
     case "offer": {
       const { file, added } = props.pasted;
@@ -82,10 +83,12 @@ export function TidyLine(props: TidyLineProps) {
       break;
     }
     case "running":
-      said = <span className="nt-tidy-busy" role="status">{props.explaining ? t("notes.study.explaining", { name: props.explaining }) : t(props.merging ? "notes.study.running" : "notes.tidy.running")}</span>;
+      own = true;
+      said = props.explaining ? t("notes.study.explaining", { name: props.explaining }) : t(props.merging ? "notes.study.running" : "notes.tidy.running");
       acts = <button type="button" className="nt-btn" onClick={props.onStop}>{t("notes.tidy.stop")}</button>;
       break;
     case "done":
+      own = true;
       said = !props.state.changed ? t("notes.tidy.same")
         : props.state.mode === "explain" && props.state.material ? t("notes.study.explained", { name: fileName(props.state.material) })
         : props.state.material && !props.state.own ? t("notes.study.made", { name: fileName(props.state.material) })
@@ -111,14 +114,17 @@ export function TidyLine(props: TidyLineProps) {
       acts = <><button type="button" className="nt-btn" onClick={props.onAgain}>{t("notes.tidy.again")}</button>{close(props.onClose)}</>;
       break;
     case "made":
+      own = true;
       said = t(props.pasted ? "notes.tidy.made" : "notes.tidy.madeNew");
       acts = <><button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>{close(props.onClose)}</>;
       break;
     case "drafted":
+      own = true;
       said = t("notes.drafted");
       acts = <><button type="button" className="nt-btn" onClick={props.onUndo}>{t("notes.undo")}</button>{close(props.onClose)}</>;
       break;
     case "put":
+      own = props.added === undefined;
       said = props.added === undefined ? t("notes.wrote") : t("notes.put.done", { n: count(props.added) });
       acts = <>
         {props.onMerge && <button type="button" className="nt-btn" disabled={props.busy} onClick={props.onMerge}>{t("notes.put.merge")}</button>}
@@ -132,6 +138,7 @@ export function TidyLine(props: TidyLineProps) {
       acts = close(props.onClose);
       break;
     case "found":
+      own = true;
       said = t("notes.offer.waiting", { n: count(props.n) });
       acts = <><button type="button" className="nt-btn" onClick={props.onNone}>{t("notes.offer.none")}</button><button type="button" className="nt-btn nt-pri" onClick={props.onLook}>{t("notes.offer.look")}</button></>;
       break;
@@ -141,11 +148,6 @@ export function TidyLine(props: TidyLineProps) {
       break;
   }
   return (
-    <div className="nt-tidy" role="group" aria-label={t("notes.tidy.label")} data-kind={props.kind}>
-      <Icon name="zirma" />
-      <p className="nt-tidy-said">{said}</p>
-      <div className="nt-tidy-acts">{acts}</div>
-      {under}
-    </div>
+    <Slip kind={props.kind} label={t("notes.tidy.label")} own={own} busy={props.kind === "running"} said={said} acts={acts}>{under}</Slip>
   );
 }

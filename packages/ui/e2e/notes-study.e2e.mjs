@@ -26,8 +26,8 @@ const merged = (path, change = (text) => text) => change([
 
 const WORDS = {
   en: {
-    offer: /^Added “Lecture 20 slides\.pdf” · 3 pages$/, button: "Tidy this page with it", sends: /sends the page and the file's text/, running: /reading the file/, explain: "Explain it", explainNew: "Explain it on a page of its own", explaining: /explaining “Lecture 20 slides( \d)?\.pdf”/,
-    done: /tidied this page with “Lecture 20 slides\.pdf” · all 4 of your lines are here$/, altered: /changed 1 of your lines/, slide: /Lecture 20 slides\.pdf · page 2/, counts: /4 lines yours · 2 from files/,
+    offer: /^Added “Lecture 20 slides\.pdf” · 3 pages$/, button: "Tidy this page with it", sends: /sends the page and the file's text/, running: /^Reading the file/, explain: "Explain it", explainNew: "Explain it on a page of its own", explaining: /Explaining “Lecture 20 slides( \d)?\.pdf”/,
+    done: /^Tidied this page with “Lecture 20 slides\.pdf” · all 4 of your lines are here$/, altered: /changed 1 of your lines/, slide: /Lecture 20 slides\.pdf · page 2/, counts: /4 lines yours · 2 from files/,
   },
   zh: {
     offer: /^加了《Lecture 20 slides\.pdf》· 3 页$/, button: "用它重新整理这一页", sends: /发给你选的模型/, running: /在读材料/, explain: "讲解它", explainNew: "讲解它（另起一页）", explaining: /在讲解《Lecture 20 slides( \d)?\.pdf》/,

@@ -2,7 +2,7 @@
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-agent.md §3.3, §3.3b
  * (N6): an empty page of the user's says what can be done, takes files, and offers the user's ways to start it; a
  * click puts the words in the bar, files go to the bar and the same ways show above it; sent with no words, the first
- * is meant. What Zirma then writes into the empty page is said at its top, 「Zirma 起草了这一页」, and taking it back
+ * is meant. What Zirma then writes into the empty page is said at its top, 「起草了这一页」, and taking it back
  * leaves the page empty again. The 「页」 button explains itself once. Nothing overlaps, in Chinese and English, at a
  * desk's width and on a phone. The model is a stand-in that writes the page with note_put, as the real one is told to. */
 import assert from "node:assert/strict";
@@ -14,8 +14,8 @@ import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { page: "Kafka", hint: "Write something…", drop: "Drop a link, PDF or picture here", starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], drafted: "Zirma drafted this page", undo: "Undo", tip: "Bring other pages into the talk" },
-  zh: { page: "Kafka", hint: "写点什么…", drop: "把链接、PDF、图片拖到这里", starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], drafted: "Zirma 起草了这一页", undo: "撤回", tip: "带上别的页一起聊" },
+  en: { page: "Kafka", hint: "Write something…", drop: "Drop a link, PDF or picture here", starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], drafted: "Drafted this page", undo: "Undo", tip: "Bring other pages into the talk" },
+  zh: { page: "Kafka", hint: "写点什么…", drop: "把链接、PDF、图片拖到这里", starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], drafted: "起草了这一页", undo: "撤回", tip: "带上别的页一起聊" },
 };
 const DRAFT = "## Partitions\n\n- a topic is split into partitions";
 

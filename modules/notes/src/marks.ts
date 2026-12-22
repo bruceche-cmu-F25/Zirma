@@ -1,6 +1,6 @@
 /** What Zirma wrote, and from where (docs/design/notes-agent.md §3.6 #2, #4; §3.7; §3.10 #3, #4).
  *
- * Every write of Zirma's to a page is recorded in the page's history, with `actor` "alfred" (domain.ts `recordEdit`,
+ * Every write of Zirma's to a page is recorded in the page's history, with `actor` "alfred" (history.ts `recordEdit`,
  * `recordStep`); that is the one way such a write is recorded, and it comes here, so nothing that writes a page as
  * Zirma can leave this out. Here the write is given the turn it came from (its run, and the conversation the user can
  * open), the conversation gets a `wrote` ref (core refs.ts), and each block it added to one of the user's pages is
