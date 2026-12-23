@@ -6,13 +6,15 @@
  */
 import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { commitPreview, sessionBranch, sessionPullRequest } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import type { SessionBranch, SessionChanges, SessionProcess, SessionPullRequest } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said, useProblem } from "../../shell/Problem.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 
 const errorOf = (reason: unknown) => (reason instanceof ApiError && reason.code && reason.code.startsWith("git_") && reason.code !== "git_failed"
@@ -22,6 +24,9 @@ const errorOf = (reason: unknown) => (reason instanceof ApiError && reason.code 
  * request it updates, if one is open. */
 interface Review { branch: string; main: string | null; review: NonNullable<SessionBranch["publish"]>; pr: SessionPullRequest["pr"] }
 
+/** Whether GitHub is asked about the branch's pull request: a pushed branch that is not the main one. */
+const mayHavePr = (branch: SessionBranch | null): branch is SessionBranch & { branch: string } => !!branch?.branch && branch.branch !== branch.main && branch.upstream;
+
 /** Whether the branch can go out with a pull request: not the main one, somewhere to push it, and something new on it. */
 const publishable = (branch: SessionBranch | null): branch is SessionBranch & { branch: string; publish: NonNullable<SessionBranch["publish"]> } =>
   !!branch?.branch && !!branch.publish && branch.branch !== branch.main && branch.remote && (branch.ahead > 0 || !branch.upstream);
@@ -30,28 +35,22 @@ const publishable = (branch: SessionBranch | null): branch is SessionBranch & { 
 export function Ship({ id, title, changes, onChanged }: { id: string; title: string; changes: SessionChanges | null; onChanged(): void }) {
   const api = useClient();
   const tell = useTell();
-  const [branch, setBranch] = useState<SessionBranch | null>(null);
-  const [pr, setPr] = useState<SessionPullRequest["pr"] | undefined>(undefined);
+  // Where the branch stands, and its pull request, followed (coreReads.ts). A branch that cannot be read hides the line.
+  const branchRead = useRead(sessionBranch(id));
+  const branch = branchRead.data ?? null;
+  const prRead = useRead(mayHavePr(branch) ? sessionPullRequest(id, branch.branch) : null);
+  const pr = prRead.data?.pr;
   // Freeze the review while the card is open, even if the panel refreshes behind it.
   const [card, setCard] = useState<"commit" | Review | null>(null);
   const [opening, setOpening] = useState(false);
   const files = changes?.files.length ?? 0;
-  /** Where the branch stands, read now (the line under the buttons follows at once), and its pull request. */
-  const read = useCallback(async () => {
-    const next = await api.branch(id);
-    setBranch(next);
-    // GitHub is asked only where a pull request could be: a pushed branch that is not the main one.
-    const found = next.branch && next.branch !== next.main && next.upstream ? await api.pullRequest(id).then((answer) => answer.pr, () => null) : null;
-    setPr(found);
-    return { next, found };
-  }, [id]);
-  const load = useCallback(() => { read().catch(() => setBranch(null)); }, [read]);
-  useEffect(load, [load, changes?.base]);
   /** What the publish card is to send, read fresh: the panel's reading may be minutes old, and Zirma may have committed
-   * since. Null when the branch can no longer go out (the line under the buttons then says why). */
+   * since. Null when the branch can no longer go out: the line under the buttons is then read again, and says why. */
   const review = async (): Promise<Review | null> => {
-    const { next, found } = await read();
-    return publishable(next) ? { branch: next.branch, main: next.main, review: next.publish, pr: found } : null;
+    const next = await api.branch(id);
+    if (!publishable(next)) { void branchRead.again(); return null; }
+    const found = mayHavePr(next) ? await api.pullRequest(id).then((answer) => answer.pr, () => null) : null;
+    return { branch: next.branch, main: next.main, review: next.publish, pr: found };
   };
   const openPublish = () => {
     setOpening(true);
@@ -82,9 +81,9 @@ export function Ship({ id, title, changes, onChanged }: { id: string; title: str
           {!onMain && !branch.remote && <span>{t("ship.noRemote")}</span>}
         </p>
       )}
-      {card === "commit" && <CommitCard id={id} title={title} changes={changes} onClose={() => setCard(null)} onDone={() => { setCard(null); onChanged(); load(); }} />}
+      {card === "commit" && <CommitCard id={id} title={title} changes={changes} onClose={() => setCard(null)} onDone={() => { setCard(null); onChanged(); void branchRead.again(); }} />}
       {card && card !== "commit" && (
-        <PublishCard id={id} title={title} {...card} renew={renew} onChanged={onChanged} onClose={() => setCard(null)} onDone={(next) => { setCard(null); setPr(next); load(); }} />
+        <PublishCard id={id} title={title} {...card} renew={renew} onChanged={onChanged} onClose={() => setCard(null)} onDone={() => { setCard(null); void branchRead.again(); void prRead.again(); }} />
       )}
     </>
   );
@@ -95,17 +94,12 @@ function CommitCard({ id, title, changes, onClose, onDone }: { id: string; title
   const [message, setMessage] = useState(title);
   const [files, setFiles] = useState(changes.files);
   const [paths, setPaths] = useState(changes.suggested ?? []);
-  const [review, setReview] = useState<{ paths: string[]; token: string; patch: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useProblem();
-  const current = review?.paths === paths ? review : null;
-  useEffect(() => {
-    if (!paths.length) return;
-    let live = true;
-    api.commitPreview(id, paths).then((result) => { if (live) setReview({ ...result, paths }); },
-      (reason) => { if (live) setError(errorOf(reason)); });
-    return () => { live = false; };
-  }, [id, paths]);
+  // What committing the files ticked now would be: read for each set of them, and not again while it is shown.
+  const preview = useRead(paths.length ? commitPreview(id, paths) : null);
+  const current = paths.length ? preview.data : undefined;
+  const problem = error ?? (preview.failed ? said(errorOf(preview.failed)) : null);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!message.trim() || !current || busy) return;
@@ -116,12 +110,15 @@ function CommitCard({ id, title, changes, onClose, onDone }: { id: string; title
       onDone();
     } catch (reason) {
       setError(errorOf(reason));
+      // The files moved under the card: those still changed stay ticked, and what they would commit is read again
+      // before it can be sent (a set of them that is another one is read as it is shown).
       if (reason instanceof ApiError && (reason.code === "git_changed" || reason.code === "git_nothing")) {
-        setReview(null);
         try {
           const next = await api.changes(id);
+          const kept = paths.filter((path) => next.files.some((file) => file.path === path));
           setFiles(next.files);
-          setPaths(paths.filter((path) => next.files.some((file) => file.path === path)));
+          setPaths(kept);
+          if (kept.length === paths.length) await preview.again();
         } catch (refreshError) { setError(errorOf(refreshError)); }
       }
       setBusy(false);
@@ -140,7 +137,7 @@ function CommitCard({ id, title, changes, onClose, onDone }: { id: string; title
         {current && <pre className="diff ship-patch" tabIndex={0} aria-label={t("ship.preview")}>{current.patch}</pre>}
         <textarea className="ev-field" value={message} onChange={(event) => setMessage(event.target.value)} rows={2} maxLength={5000} aria-label={t("ship.message")} placeholder={t("ship.message")} autoFocus />
         <div className="ev-foot">
-          <span className={error ? "ev-error" : "quiet"} role={error ? "alert" : undefined}>{error ?? t("ship.commitNote")}</span>
+          <span className={problem ? "ev-error" : "quiet"} role={problem ? "alert" : undefined}>{problem ?? t("ship.commitNote")}</span>
           <button type="button" className="ghost" onClick={onClose}>{t("common.cancel")}</button>
           <button type="submit" disabled={!message.trim() || busy || !current}>{busy ? t("ship.committing") : t("ship.commit")}</button>
         </div>
@@ -155,7 +152,8 @@ function PublishCard({ id, title, branch, main, review, pr, renew, onChanged, on
   renew(): Promise<Review | null>;
   /** The session's changes may have moved too. */
   onChanged(): void;
-  onClose(): void; onDone(pr: SessionPullRequest["pr"]): void;
+  /** Sent: the branch and its pull request are read again. */
+  onClose(): void; onDone(): void;
 }) {
   const api = useClient();
   const update = pr?.state === "OPEN";
@@ -170,7 +168,7 @@ function PublishCard({ id, title, branch, main, review, pr, renew, onChanged, on
     setBusy(true);
     setError(null);
     api.publish(id, name.trim(), body, review.token).then((done) => {
-      onDone(done.url ? { url: done.url, number: Number(/\/pull\/(\d+)/.exec(done.url)?.[1] ?? pr?.number ?? 0), state: "OPEN" } : pr);
+      onDone();
       if (done.url) window.open(done.url, "_blank", "noopener");
     }, (reason) => {
       if (!(reason instanceof ApiError && reason.code === "git_changed")) { setError(errorOf(reason)); setBusy(false); return; }

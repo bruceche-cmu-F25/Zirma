@@ -1,5 +1,5 @@
 /** One message, open: its text, what was answered, and the reply being made under it. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MailDetail, MailMessage, MailSent, SendInput } from "@zirma/module-mail/types";
 import { useClient } from "../../client.tsx";
 import { ApiError } from "../../api.ts";
@@ -14,6 +14,8 @@ import { ArchiveButton, FavoriteButton, MailBack, WatchButton, type ArchiveProps
 import { useTell } from "../../shell/Tell.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
+import { query } from "../../reads.ts";
+import { useRead } from "../../useRead.ts";
 interface ReaderProps {
   message: MailMessage;
   draft: Draft | undefined;
@@ -55,31 +57,29 @@ function MailText({ text, subject }: { text: string; subject: string }) {
 export function Reader({ message, draft, writing, sent, canSend, favorite, archive, watch, line, acts, written, onWritten, onDraft, onOwn, onBack }: ReaderProps) {
   const api = useClient();
   const tell = useTell();
-  // `gone`: the home node read the account and the message is not in it. A read that failed on the way is not that:
-  // it is said as a failure, with Retry (errors.md §4.4).
-  const [detail, setDetail] = useState<MailDetail | "loading" | "gone" | { failed: unknown }>("loading");
-  const [tries, setTries] = useState(0);
+  // The message as Zirma Mail has it, read again as the mail changes (reads.md). `gone`: the home node read the account
+  // and the message is not in it. A read that failed on the way is not that: it is said as a failure, with Retry
+  // (errors.md §4.4).
+  const read = useRead(query<MailDetail>("mail.message", { id: message.id, account: message.account }));
+  const detail = read.data;
+  const gone = !detail && read.failed instanceof ApiError && read.failed.code === "missing";
   const [error, setError] = useProblem();
+  // Marked read once, when it is seen: a read again before the mark is in still says unread.
+  const key = messageKey(message);
+  const marked = useRef<string | null>(null);
   useEffect(() => {
-    let alive = true;
-    setDetail("loading");
-    api.query<MailDetail>("mail.message", { id: message.id, account: message.account })
-      .then((result) => { if (alive) setDetail(result); })
-      .catch((failed: unknown) => { if (alive) setDetail(failed instanceof ApiError && failed.code === "missing" ? "gone" : { failed }); });
-    return () => { alive = false; };
-  }, [message.id, message.account, tries]);
-  useEffect(() => {
-    if (typeof detail !== "object" || "failed" in detail || !detail.unread) return;
+    if (!detail?.unread || marked.current === key) return;
     const markRead = () => {
       if (document.hidden) return;
       document.removeEventListener("visibilitychange", markRead);
-      void api.op("mail.mark_read", { account: detail.account, id: detail.id }).catch((reason: Error) => setError(reason));
+      marked.current = key;
+      void api.op("mail.mark_read", { account: detail.account, id: detail.id }).catch((reason: Error) => { marked.current = null; setError(reason); });
     };
     document.addEventListener("visibilitychange", markRead);
     markRead();
     return () => document.removeEventListener("visibilitychange", markRead);
-  }, [detail]);
-  const replyKey = `mail:reply:${messageKey(message)}`;
+  }, [detail, key]);
+  const replyKey = `mail:reply:${key}`;
   const start = (words?: string) => { setError(null); return onDraft(words).catch((reason: Error) => { setError(reason); throw reason; }); };
   const inLine = () => line.attach(line.about === replyKey ? null : {
     key: replyKey, label: t("mail.reply.about", { who: short(message.from, 24) }), placeholder: t("mail.reply.placeholder"),
@@ -93,7 +93,7 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
       <p className="mail-from"><b>{message.from}</b>{message.from !== message.fromEmail && <span className="quiet"> &lt;{message.fromEmail}&gt;</span>}</p>
       <p className="quiet small">
         {new Date(message.receivedAt).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" })}
-        {typeof detail === "object" && !("failed" in detail) && detail.to && ` · ${t("mail.to")} ${detail.to}`}
+        {detail?.to && ` · ${t("mail.to")} ${detail.to}`}
       </p>
       <div className="mail-message-actions">
         <FavoriteButton {...favorite} />
@@ -103,12 +103,12 @@ export function Reader({ message, draft, writing, sent, canSend, favorite, archi
           <button type="button" className="ghost small" disabled={favorite.pending} onClick={() => favorite.onChange(message, true)}>{t("mail.favorite.sync")}</button>}
         {!favorite.canModify && <a className="small" href="#p=core.settings" onClick={(event) => { event.preventDefault(); openSettings("accounts"); }}>{t("mail.favorite.enable")}</a>}
       </div>
-      {detail === "loading" && <p className="quiet">{t("mail.loading")}</p>}
-      {detail === "gone" && <p className="quiet">{t("mail.gone")}</p>}
-      {typeof detail === "object" && "failed" in detail && <ReadFailed error={detail.failed} retry={() => setTries((n) => n + 1)} />}
-      {typeof detail === "object" && !("failed" in detail) && (
+      {!detail && !read.failed && <p className="quiet">{t("mail.loading")}</p>}
+      {gone && <p className="quiet">{t("mail.gone")}</p>}
+      {!detail && !gone && !!read.failed && <ReadFailed error={read.failed} retry={read.again} />}
+      {detail && (
         <>
-          <MailText key={messageKey(message)} text={detail.body || detail.snippet} subject={message.subject} />
+          <MailText key={key} text={detail.body || detail.snippet} subject={message.subject} />
           {detail.attachments.length > 0 && <p className="quiet small">{t("mail.attachments", { names: detail.attachments.join(", ") })}</p>}
           {detail.bodyIncomplete && <p className="quiet small">{t("mail.incomplete")}</p>}
         </>

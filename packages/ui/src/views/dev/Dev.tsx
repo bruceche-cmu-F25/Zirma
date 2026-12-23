@@ -7,9 +7,11 @@ import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
  * page to ask from. Behind both moves a field of characters (shell/AsciiField.tsx): this is where code is written.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
-import { SESSION_MODES, type Conversation as ConversationRow, type Project, type SessionChanges, type SessionMode, type StateResponse, type ThinkingLevel } from "@zirma/protocol";
+import { SESSION_MODES, type Conversation as ConversationRow, type Project, type SessionMode, type StateResponse, type ThinkingLevel } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
+import { sessionChanges } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { sessionsOf } from "./sessions.ts";
 import { Conversation } from "../../conversation/Conversation.tsx";
 import { TuningOptions, TuningToggle } from "../../conversation/SessionBar.tsx";
@@ -87,9 +89,10 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   const project = state.projects?.find((candidate) => candidate.id === conversation?.projectId);
   // Open by default where there is room beside the session; on a narrow screen it opens over it, when asked.
   const [panel, setPanel] = useState(() => matchMedia("(min-width: 1001px)").matches && stored(PANEL_KEY) !== "closed");
-  const [changes, setChanges] = useState<SessionChanges | null>(null);
-  /** Why the changed files could not be read, while none have been (errors.md §4.4). */
-  const [changesFailed, setChangesFailed] = useState<unknown>(null);
+  // The changed files, read again whenever this session's runs change something or finish (coreReads.ts). `failed`:
+  // why they could not be read, while none have been (errors.md §4.4).
+  const changesRead = useRead(sessionChanges(id));
+  const changes = changesRead.data ?? null;
   const [open, setOpen] = useState<{ path: string; diff: string | null } | null>(null);
   // A background process's output, in the same drawer as a diff.
   const [logs, setLogs] = useState<SessionProcess | null>(null);
@@ -101,26 +104,9 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   const canBrowse = !!desktop?.browser;
   const togglePanel = () => setPanel((value) => { store(PANEL_KEY, value ? "closed" : "open"); return !value; });
 
-  // The changed files, read again whenever this session's runs change something or finish.
-  const timer = useRef<number | null>(null);
-  const [reloads, setReloads] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one subscription per session; what it calls is read when an event comes
-  useEffect(() => {
-    let alive = true;
-    const load = () => api.changes(id).then((next) => { if (alive) { setChanges(next); setChangesFailed(null); } }, (error: unknown) => { if (alive) setChangesFailed(error); });
-    void load();
-    const off = onEvent((event) => {
-      if (event.kind !== "file.changed" && event.kind !== "run.completed" && event.kind !== "run.failed") return;
-      if (event.kind !== "file.changed") processes.reload();
-      if (timer.current === null) timer.current = window.setTimeout(() => { timer.current = null; void load(); }, 300);
-    });
-    return () => {
-      alive = false;
-      off();
-      if (timer.current !== null) window.clearTimeout(timer.current);
-      timer.current = null;
-    };
-  }, [id, onEvent, reloads]);
+  // A run that ends may have started or stopped a process.
+  const reloadProcesses = processes.reload;
+  useEffect(() => onEvent((event) => { if (event.kind === "run.completed" || event.kind === "run.failed") reloadProcesses(); }), [onEvent, reloadProcesses]);
   const show = (path: string) => {
     const selection = { path, diff: null };
     setLogs(null);
@@ -214,7 +200,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
           </section>
           <section>
             <h3>{t("dev.changes")}{files.length > 0 && <span className="mono"><span className="add">+{added}</span> <span className="del">−{removed}</span></span>}</h3>
-            {!changes && changesFailed !== null && <ReadFailed error={changesFailed} retry={() => setReloads((n) => n + 1)} />}
+            {!changes && !!changesRead.failed && <ReadFailed error={changesRead.failed} retry={changesRead.again} />}
             {files.length === 0 ? changes && <p className="small quiet">{t("dev.noChanges")}</p> : (
               <ul className="dev-files">
                 {files.map((file) => (
@@ -229,7 +215,7 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
               </ul>
             )}
             {changes?.base && <p className="small quiet">{t("dev.since", { base: changes.base.slice(0, 7) })}</p>}
-            <Ship id={id} title={conversation?.title ?? ""} changes={changes} onChanged={() => setReloads((n) => n + 1)} />
+            <Ship id={id} title={conversation?.title ?? ""} changes={changes} onChanged={() => void changesRead.again()} />
           </section>
           <section>
             <h3>{t("proc.title")}{processes.list.some((process) => process.exit === null) && <span className="mono">{processes.list.filter((process) => process.exit === null).length}</span>}</h3>

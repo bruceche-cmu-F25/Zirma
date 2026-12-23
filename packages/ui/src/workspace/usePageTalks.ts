@@ -2,10 +2,10 @@
  * panel holds when the page opens: the page's latest, while its last word is under two hours old; otherwise a new
  * one, with the latest offered. Any module's page with a thing open (ViewContext.open) has them; the core records
  * which conversation was asked from which page (core/src/refs.ts). */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Conversation, ThingConversation, ViewContext } from "@zirma/protocol";
-import { useClient } from "../client.tsx";
-import { quietly } from "../failure.ts";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { Conversation, RefsResponse, ViewContext } from "@zirma/protocol";
+import type { Read } from "../reads.ts";
+import { useRead } from "../useRead.ts";
 import { PAGE_CONTINUE_MS } from "../shell/ask.ts";
 import type { PageTalks } from "../shell/pageTalks.ts";
 
@@ -21,6 +21,14 @@ function thingOf(context: ViewContext | undefined): { module: string; id: string
   return module ? { module, id: context.open.id } : null;
 }
 
+/** The conversations begun on one thing, read again when a conversation starts, ends or says something: one of them
+ * may be this thing's (reads.md). A read that fails says nothing: the page is still asked on, in a new conversation. */
+const begunOn = (module: string, id: string): Read<RefsResponse> => ({
+  key: `core refs ${module} ${id}`,
+  run: (api) => api.refs(module, id),
+  follows: (state) => `${state.conversations.length} ${state.conversations.reduce((latest, one) => (one.updatedAt > latest ? one.updatedAt : latest), "")}`,
+});
+
 export function usePageTalks({ context, conversations, selected, select, open, isScoped, justAsked }: {
   context: ViewContext | undefined;
   conversations: readonly Conversation[];
@@ -34,36 +42,26 @@ export function usePageTalks({ context, conversations, selected, select, open, i
   /** The conversation this window's last question went to: it may be held before the list of conversations has it. */
   justAsked(id: string): boolean;
 }): PageTalks {
-  const api = useClient();
   const thing = thingOf(context);
   const key = thing ? `${thing.module}:${thing.id}` : null;
-  // Read again when a conversation starts, ends or says something: one of them may be this page's.
-  const newest = conversations.reduce((latest, one) => (one.updatedAt > latest ? one.updatedAt : latest), "");
-  const [found, setFound] = useState<{ key: string; list: ThingConversation[] } | null>(null);
-  const module = thing?.module, id = thing?.id;
-  useEffect(() => {
-    if (!module || !id || !key) return;
-    let current = true;
-    void quietly(api.refs(module, id).then(({ conversations: list }) => { if (current) setFound({ key, list }); }), "best-effort");
-    return () => { current = false; };
-  }, [api, module, id, key, newest, conversations.length]);
+  const found = useRead(thing ? begunOn(thing.module, thing.id) : null).data?.conversations;
 
   // Titles and times as the conversation list has them now; archived ones are not in it.
   const list = useMemo(() => {
-    if (!found || found.key !== key) return [];
+    if (!found) return [];
     const byId = new Map(conversations.map((one) => [one.id, one]));
-    return found.list.flatMap((one) => {
+    return found.flatMap((one) => {
       const live = byId.get(one.id);
       return live ? [{ ...one, title: live.title, updatedAt: live.updatedAt }] : [];
     }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [found, key, conversations]);
+  }, [found, conversations]);
   // The one a question on the page goes on with: the newest begun here (the list has only those). One about pages the
   // user chose (规整) is gone on with only on purpose.
   const latest = list.find((one) => !isScoped(one.id)) ?? null;
 
   // Once each time a page opens, when its conversations are known.
   const decided = useRef<string | null>(null);
-  const loaded = !!found && found.key === key;
+  const loaded = !!found;
   useEffect(() => {
     if (!key) { decided.current = null; return; }
     if (!loaded || decided.current === key) return;
