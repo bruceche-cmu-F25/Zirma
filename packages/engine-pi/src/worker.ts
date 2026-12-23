@@ -53,7 +53,7 @@ import { ownSkills, zirmaRules } from "./resources.ts";
 import { LOOKERS, lookCall } from "./looking.ts";
 import { loadZirmaMcpConfig, mcpPath } from "./mcp-config.ts";
 import { createMcpTransport, createMcpVault, type McpSecrets } from "./mcp-store.ts";
-import { modelTurn, titlePrompt, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
+import { modelTurn, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
 import { Skills } from "./skills.ts";
 import { titleThinkingLevel } from "./title-thinking.ts";
 import { failureCode, turnFailure } from "./turn-failure.ts";
@@ -249,11 +249,6 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
   const state: Warm = { session: null as unknown as AgentSession, shape, development: Boolean(job.workspace), run: null, idle: null, speed: null };
   const definitions = zirmaTools(state, job);
   const root = job.workspace ? real(job.workspace.root) : null;
-  // The user's other trusted projects: free to look in, and named so "my other repo" needs no question.
-  const others = (job.workspace?.others ?? []).map((other) => ({ name: other.name, root: real(other.root) })).filter((other) => other.root !== root);
-  const elsewhere = others.length
-    ? `\n\nThe user's other projects on this computer (read, search and list them freely when the request involves one; changing anything there asks first):\n${others.map((other) => `- ${other.name}: ${other.root}`).join("\n")}`
-    : "";
   // The servers, and each one's secrets, read once here: Pi asks for both without waiting.
   const mcp = loadZirmaMcpConfig(config);
   const mcpSecrets = new Map<string, McpSecrets>();
@@ -269,7 +264,8 @@ async function open(job: RunJob, options: { fresh?: boolean } = {}): Promise<War
     ...(root ? { agentsFilesOverride: () => ({ agentsFiles: loadProjectContextFiles({ cwd: root, agentDir: resourcesDir }) }) } : {}),
     noPromptTemplates: true,
     noThemes: true,
-    systemPrompt: job.workspace ? `${job.instructions}\n\nProject: ${job.workspace.name}\nFolder: ${root}${elsewhere}` : job.instructions,
+    // Zirma's instructions as they are: a development session's project and folder are in them already (turn-prompt.md).
+    systemPrompt: job.instructions,
     extensionFactories: [
       { name: "zirma-gate", factory: gate(state, new Set(definitions.map((tool) => tool.name)), root), hidden: true },
       // The tools' own rules, which Pi leaves out of a prompt that is not its own (resources.ts).
@@ -521,17 +517,18 @@ async function models(): Promise<ModelInfo[]> {
   }));
 }
 
-/** One plain call, no tools and no session: a short title for a new conversation (protocol.ts titlePrompt). */
-async function title(job: { goal: string; reply: string; model: string | null }): Promise<string> {
+/** One plain call, no tools and no session: a short title for a new conversation, asked as Zirma wrote it. */
+async function title(job: Pick<Extract<ToWorker, { type: "title" }>, "ask" | "model">): Promise<string> {
+  // A home node still running code from before its source changed sends no words to ask with.
+  if (!job.ask) throw new Error("The home node is older than this engine worker: restart it");
   const runtime = await ModelRuntime.create(modelOptions);
   const slash = job.model?.indexOf("/") ?? -1;
   const chosen = job.model && slash > 0 ? runtime.getModel(job.model.slice(0, slash), job.model.slice(slash + 1)) : undefined;
   const model = chosen ?? await engineDefault(runtime, SettingsManager.create(cwd, agentDir));
   if (!model) throw new Error("No model to name the conversation with");
-  const prompt = titlePrompt(job.goal, job.reply);
   const thinking = titleThinkingLevel(model);
   // Too small and too unique to reuse a cached prefix or to write a cache nobody reads.
-  const answer = await runtime.completeSimple(model, { systemPrompt: prompt.system, messages: [{ role: "user", content: prompt.user, timestamp: Date.now() }] },
+  const answer = await runtime.completeSimple(model, { systemPrompt: job.ask.system, messages: [{ role: "user", content: job.ask.user, timestamp: Date.now() }] },
     { maxTokens: 1024, cacheRetention: "none", signal: AbortSignal.timeout(30_000), ...(thinking !== "off" ? { reasoning: thinking } : {}) });
   if (answer.stopReason === "error" || answer.stopReason === "aborted") throw new Error(answer.errorMessage ?? "The model did not answer");
   return answer.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");

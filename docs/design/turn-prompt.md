@@ -1,6 +1,6 @@
 # 一次提问怎么说给模型：话在 Zirma 这边写，适配器只转交
 
-> 状态：v0.1（2026-12-22），2026-12-23 已批准（合并 #458）。P1 已做，P2 没开始（第 8 节）。
+> 状态：v0.1（2026-12-22），2026-12-23 已批准（合并 #458）。P1（#470）和 P2 都已做（第 8 节）。
 > 起因：2026-12-20 的架构评审第 8 条：「提示词规则（`composePrompt`）在 `engine-pi` 里，以后的 ACP 适配器会照抄一份」。
 > 依据：代码 `packages/engine-pi/src/{protocol,worker,pool}.ts`、`packages/engine-pi/test/prompt.test.ts`、`packages/core/src/executor.ts`（`EngineRequest`、`EnginePort`、`ExecuteOptions`、`gateWords`）、`packages/server/src/{profiles,home,titles}.ts`；设计 [engine-seam.md](engine-seam.md)（已批准，「核心拥有规则，模块拥有业务含义，引擎负责执行」）、`ARCHITECTURE.md` §5.5（第二个适配器是 ACP）、[dev-mode.md](dev-mode.md) §4.3。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
@@ -145,6 +145,12 @@ recap: string | null;
 - 对照：改之前用旧的 `composePrompt`、`composeHistory` 拼了 25 种开场、3 种前情，存在 `server/test/fixtures/turn-prompts.json`；改之后逐字相同（`server/test/turn-prompt.test.ts`）。标题的对照留到 P2。
 - 守护测试挪到了 P1：P1 做完，`engine-pi/src` 里就已经不出现任何模块工具的名字（只查带下划线的名字，单个词的 `propose` 和句子里的词分不开）。
 - 只有一处和以前不完全一样：开发会话里 `/skill:` 开头的消息，「要不要换语言回答」以前看的是展开后的技能全文，现在看用户自己打的字（§3.1 写的就是这样）。只有技能正文是中文、用户一个中文字都没打，或者反过来，结果才会不同。
+
+**P2 做了（2026-12-23）：**
+- 项目那几行由 `turnPrompt.place` 写。核心用放行时比对的 `realPath` 求出项目和别的项目的真实路径，去掉和项目同一个文件夹的那个，接在系统提示词后面。worker 把 `instructions` 原样当系统提示词。
+- 起标题的话是 `server/src/turn-prompt.ts` 的 `titleAsk`，`titles.ts` 把它作为 `ask` 交给 `EnginePort.title`。worker 收到的标题请求只有 `ask` 和 `model`。`engine-pi` 里的 `titlePrompt` 删掉了。
+- 对照：标题 3 种、项目那几行 2 种，改之前从旧代码记下来，加进同一个 `turn-prompt.json`，改之后逐字相同。另有一条测试从主节点走一遍：项目加进来之后文件夹挪了、原处留了个链接，另一个项目就是挪过去的那个文件夹；系统提示词里写的是真实路径，那个项目不在「别的项目」里。
+- 现在 `engine-pi` 里一句 Zirma 的规矩都没有了：只剩 Pi 自己的（`/skill:` 展开、工具规则）和发来的文件那段（§3.4，等接 ACP 时再定）。
 
 ## 9. 没有选的做法
 

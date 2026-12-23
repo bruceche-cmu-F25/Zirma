@@ -1,5 +1,6 @@
-/** What each turn puts around the user's words for the model: the day, the page they asked from, how to answer, and
- * the earlier turns for a session that starts empty (docs/design/turn-prompt.md). Written here, where the modules are
+/** What each turn puts around the user's words for the model: the day, the page they asked from, how to answer, the
+ * earlier turns for a session that starts empty, and where a development session works; and what a model is asked to
+ * name a new conversation (docs/design/turn-prompt.md). Written here, where the modules are
  * put together, because some of it names their tools (note_read, web_fetch); the core places it in the request and
  * every engine adapter hands it on unchanged, so two engines' models read the same rules. */
 import type { TurnPrompt, ViewContext } from "@zirma/core";
@@ -113,4 +114,23 @@ export const turnPrompt: TurnPrompt = {
       ...history.map((turn) => `${turn.role === "user" ? "User" : assistant ?? "Assistant"}: ${turn.text}`),
     ].join("\n");
   },
+
+  /** The project and its folder, and the user's other projects: free to look in, and named so "my other repo" needs no
+   * question. */
+  place({ name, root, others }) {
+    const elsewhere = others.length
+      ? `\n\nThe user's other projects on this computer (read, search and list them freely when the request involves one; changing anything there asks first):\n${others.map((other) => `- ${other.name}: ${other.root}`).join("\n")}`
+      : "";
+    return `Project: ${name}\nFolder: ${root}${elsewhere}`;
+  },
 };
+
+/** What a model is asked to name a new conversation: the first message and the start of the reply, and the rule to
+ * write the title in the language the user wrote in. */
+export function titleAsk(goal: string, reply: string): { system: string; user: string } {
+  return {
+    system: "You name conversations for a chat list. Reply with the title only: at most 6 words in English, or at most 14 characters in Chinese, "
+      + "in the language of the user's message. No quotes, no full stop, no emoji. Name the topic, not the request (\"Lisbon trip with kids\", not \"Help me plan\").",
+    user: `User: ${goal.slice(0, 1500)}\n\nAssistant: ${reply.slice(0, 1500)}`,
+  };
+}
