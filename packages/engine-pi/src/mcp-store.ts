@@ -9,7 +9,6 @@
  * Tokens are refreshed by whoever needs them next, a worker or the home node, and many servers rotate the refresh
  * token, so two refreshes at once would lose the grant: a lock directory beside the data keeps processes apart.
  */
-import { mkdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { StdioTransport, StreamableHttpTransport, type McpTransport } from "@earendil-works/pi-mcp";
@@ -18,6 +17,7 @@ import {
 } from "@earendil-works/pi-mcp/oauth";
 import type { SecretStore } from "@zirma/core";
 import { zirmaMeta } from "./mcp-config.ts";
+import { dirLocks } from "./dir-lock.ts";
 
 /** The name Zirma registers under with an authorization server; the user sees it on the consent page. */
 export const MCP_CLIENT_NAME = "Zirma";
@@ -37,10 +37,7 @@ export interface McpVault {
   forget(name: string): Promise<void>;
 }
 
-const LOCK_STALE_MS = 30_000;
-const LOCK_WAIT_MS = 15_000;
 const CACHE_MS = 2000;
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 export function createMcpVault(options: { secrets: Pick<SecretStore, "get" | "set" | "delete">; lockDir: string }): McpVault {
   const cache = new Map<string, { at: number; value: string | undefined }>();
@@ -63,28 +60,9 @@ export function createMcpVault(options: { secrets: Pick<SecretStore, "get" | "se
   const oauthEntry = (name: string) => `mcp-oauth:${name}`;
   const secretEntry = (name: string) => `mcp-secret:${name}`;
 
-  /** One at a time in this process, then one process at a time. */
-  const queues = new Map<string, Promise<unknown>>();
-  async function acquire(lockPath: string): Promise<void> {
-    const deadline = Date.now() + LOCK_WAIT_MS;
-    for (;;) {
-      try { mkdirSync(lockPath); return; } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        try { if (Date.now() - statSync(lockPath).mtimeMs > LOCK_STALE_MS) { rmSync(lockPath, { recursive: true, force: true }); continue; } } catch { continue; }
-        if (Date.now() > deadline) throw new McpRefreshLockBusyError();
-        await sleep(40);
-      }
-    }
-  }
-  function locked<T>(name: string, action: () => Promise<T>): Promise<T> {
-    const lockPath = join(options.lockDir, `mcp-${name}.lock`);
-    const run = (queues.get(name) ?? Promise.resolve()).then(async () => {
-      await acquire(lockPath);
-      try { return await action(); } finally { rmSync(lockPath, { recursive: true, force: true }); }
-    });
-    queues.set(name, run.catch(() => undefined));
-    return run;
-  }
+  /** One refresh of a server's tokens at a time, in this process and across processes (dir-lock.ts). */
+  const locks = dirLocks({ busy: () => new McpRefreshLockBusyError() });
+  const locked = <T>(name: string, action: () => Promise<T>) => locks.locked(join(options.lockDir, `mcp-${name}.lock`), action);
 
   return {
     oauth(name, serverUrl) {
