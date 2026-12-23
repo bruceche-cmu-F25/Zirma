@@ -1,9 +1,11 @@
-/** A folder owns its desks. A tab is just an open reference to one of them (desk.md §14). */
+/** A folder owns its desks. A tab is just an open reference to one of them (desk.md §14). What a desk is kept as in the
+ * folder, and how this device comes by the list of them, is benchBook.ts. */
 import { inUse, keepDesk, movedTo, placesMoved, readDesk } from "./onDesk.ts";
 import { keepShare, readShare } from "./split.ts";
 import { readValue, writeValue } from "./deskStore.ts";
 
-export interface SavedDesk { id: string; name: string; next: string; archived: boolean }
+/** `from`: one just made as a copy of that desk. */
+export interface SavedDesk { id: string; name: string; next: string; archived: boolean; from?: string }
 export interface Desks {
   rows: SavedDesk[];
   tabs: string[];
@@ -12,14 +14,11 @@ export interface Desks {
 }
 export const emptyDesks = (): Desks => ({ rows: [], tabs: [], last: null, folded: [] });
 export const deskScope = (goal: string, id: string) => goal + "/" + id;
+/** Where the directory of a goal's desks was before they were pages of its folder (v0.9). Read once, never written. */
 const directory = (goal: string) => "zirma.desks.v1." + goal;
 export const activeRow = (book: Desks, id: string | null) => book.rows.find(row => row.id === id && !row.archived);
-export const newId = () => crypto.randomUUID();
-export function firstId(book: Desks) {
-  let id = "first";
-  for (let n = 1; book.rows.some(row => row.id === id); n++) id = "next-" + n;
-  return id;
-}
+/** A desk's id, for good: it is in the desk's page and in its address, so it is short. */
+export const newId = () => "b" + crypto.randomUUID().replaceAll("-", "").slice(-16);
 
 export function parseDesks(value: unknown): Desks | null {
   const raw = value as Partial<Desks> | null;
@@ -28,7 +27,7 @@ export function parseDesks(value: unknown): Desks | null {
   for (const row of raw.rows) {
     if (!row || typeof row.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(row.id) || seen.has(row.id)) continue;
     seen.add(row.id);
-    rows.push({ id: row.id, name: typeof row.name === "string" ? row.name : "", next: typeof row.next === "string" ? row.next : "", archived: row.archived === true });
+    rows.push({ id: row.id, name: typeof row.name === "string" ? row.name : "", next: typeof row.next === "string" ? row.next : "", archived: row.archived === true, ...(typeof row.from === "string" ? { from: row.from } : {}) });
   }
   const live = new Set(rows.filter(row => !row.archived).map(row => row.id));
   const tabs = Array.isArray(raw.tabs) ? [...new Set(raw.tabs.filter(id => live.has(id)))] : [];
@@ -42,9 +41,9 @@ export function activate(book: Desks, id: string): Desks {
   const tabs = book.tabs.includes(id) ? book.tabs : [...book.tabs, id];
   return tabs === book.tabs && book.last === id ? book : { ...book, last: id, tabs };
 }
-export function addDesk(book: Desks, id: string, name: string, next = ""): Desks {
+export function addDesk(book: Desks, id: string, name: string, from?: string): Desks {
   if (book.rows.some(row => row.id === id)) return book;
-  return activate({ ...book, rows: [...book.rows, { id, name, next, archived: false }], folded: book.folded.filter(k => k !== "desks") }, id);
+  return activate({ ...book, rows: [...book.rows, { id, name, next: "", archived: false, ...(from === undefined ? {} : { from }) }], folded: book.folded.filter(k => k !== "desks") }, id);
 }
 export function closeTab(book: Desks, id: string): Desks {
   const index = book.tabs.indexOf(id);
@@ -78,21 +77,14 @@ export function copyLayout(from: string, to: string, desk = readDesk(from)): voi
   const places = readValue("zirma.desk." + from + ".places");
   if (Array.isArray(places)) writeValue("zirma.desk." + to + ".places", places);
 }
-export function saveDesks(goal: string, book: Desks) {
-  writeValue(directory(goal), book, ["zirma.desk." + goal + "/", "zirma.desk-split." + goal + "/"]);
-}
-
-/** Idempotent, data first and directory last. Keep the pre-v0.9 keys untouched for rollback. */
-export function loadDesks(goal: string): Desks {
-  const found = parseDesks(readValue(directory(goal)));
-  if (found) return found;
+/** The desks this device kept by itself before they were pages of the folder: its directory, or the one desk a goal had
+ * before v0.9, which has no name. Null when there were none. `scope` is where a desk's layout is kept. */
+export function oldDesks(goal: string): { book: Desks; scope(id: string): string } | null {
+  const book = parseDesks(readValue(directory(goal)));
+  if (book) return book.rows.length ? { book, scope: id => deskScope(goal, id) } : null;
   const old = readDesk(goal);
-  if (!inUse(old) && !old.talks.length && !old.links.length && !Object.keys(old.near).length) return emptyDesks();
-  const book = addDesk(emptyDesks(), "first", "");
-  const scope = deskScope(goal, "first");
-  copyLayout(goal, scope, old);
-  saveDesks(goal, book);
-  return book;
+  if (!inUse(old) && !old.talks.length && !old.links.length && !Object.keys(old.near).length) return null;
+  return { book: addDesk(emptyDesks(), "first", ""), scope: () => goal };
 }
 export function moveAcrossDesks(goal: string, book: Desks, current: string, from: string, to: string) {
   for (const row of book.rows) {
@@ -103,11 +95,6 @@ export function moveAcrossDesks(goal: string, book: Desks, current: string, from
     if (next !== old) keepDesk(scope, next);
   }
 }
-export function savedScope(goal: string, id?: string): string {
-  const book = loadDesks(goal);
-  return deskScope(goal, id ?? book.last ?? firstId(book));
-}
-
 /** Reading a desk counts as a visit, regardless of file modification times. */
 const visits = "zirma.desks.recent";
 export function recentDesks(): { goal: string; id: string | null }[] {

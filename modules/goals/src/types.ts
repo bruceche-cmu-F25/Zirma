@@ -42,7 +42,28 @@ export interface GoalSummary {
   /** The folder's colour, one of the seven the areas of life have (tokens.css `data-k`): the user's (`color:` in the
    * goal's file), else one that stays with the goal. */
   hue: GoalHue;
+  /** Its workbenches, archived ones too, each level in the order the user put it in (docs/design/desk.md §17.7). */
+  benches: GoalBench[];
 }
+
+/** One of a thing's workbenches: a page under the folder's cover (`工作台/推一遍反向传播.md`), so it goes with the folder.
+ * What is on it is read by itself (`goal.bench`). How a device has it laid out stays on that device. */
+export interface GoalBench {
+  /** Stable: kept in its page, so renaming or moving the page loses nothing. */
+  id: string;
+  /** As the user wrote it, also where a file could not be called that. */
+  name: string;
+  /** 「下次」: the user's line to themselves; empty when they left none. */
+  next: string;
+  archived: boolean;
+  /** The bench whose folder its page is in; null at the outermost level. */
+  parent: string | null;
+  page: string;
+}
+
+/** One of a workbench's own materials: a page of the notes, a web page or a conversation. A reference: the thing itself
+ * stays where it is, and two benches may hold the same one. */
+export type BenchItem = { kind: "page"; page: string } | { kind: "web"; url: string } | { kind: "chat"; id: string };
 
 export const GOAL_STATES = ["active", "paused", "done"] as const;
 export type GoalState = (typeof GOAL_STATES)[number];
@@ -152,7 +173,7 @@ export interface GoalHands {
   doneThisWeek: number;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.templates_set", "goal.template_save", "goal.place"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.step", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.templates_set", "goal.template_save", "goal.place", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_add"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
 /** A web address's site as a desk keeps it for 「让 Zirma 看这个网站」: its host, lower-cased, without `www.`; null

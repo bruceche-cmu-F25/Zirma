@@ -170,7 +170,7 @@ export function useDeskNav({ goal, goalName, bar, book, current, names, startEmp
       if (dialog.kind === "rename") return update(editDesk(book, dialog.row.id, { name: name.trim() }));
       const id = newId();
       if (dialog.kind === "copy") copyLayout(deskScope(goal, dialog.row.id), deskScope(goal, id));
-      update(addDesk(book, id, name.trim()), id);
+      update(addDesk(book, id, name.trim(), dialog.kind === "copy" ? dialog.row.id : undefined), id);
     };
     const title = dialog.kind === "next" ? label(dialog.row) + " · " + t("desks.next") : t(dialog.kind === "rename" ? "desks.rename" : dialog.kind === "copy" ? "desks.copy" : "desks.new");
     return (

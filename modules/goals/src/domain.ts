@@ -1,13 +1,14 @@
 /** The goals module's rules (docs/design/goals.md 4.1): a goal is a folder in the notes; its files are the truth.
  * `goal_goals` is an index of them that can be dropped and built again; `goal_steps` is the record of which steps
  * the user said are done, and when (a fact, kept by the step's block id so renaming a step loses nothing). */
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { BENCH_NAMES, benchText, newWidget, parsePage, setProperty } from "@zirma/module-notes/markdown";
+import { BENCHES_MIGRATIONS, readBenches } from "./bench-page.ts";
 import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
 import { setTemplates, templateOfBench, templates, TEMPLATES_MIGRATIONS, withTemplate } from "./templates.ts";
-import { GOAL_HUES, GOAL_STATES, readsOf, type GoalDetail, type GoalSettled, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
+import { GOAL_HUES, GOAL_STATES, readsOf, type GoalBench, type GoalDetail, type GoalSettled, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "goal:1",
@@ -59,7 +60,7 @@ CREATE TABLE goal_tidy (
   // goal:3 (templates.ts): the user's templates; where each folder stands (worked on, put down, done) and in which
   // colour; and `goal_places`, the order the user has put the folders in. That order is theirs and in no file, so it
   // is kept apart from `goal_goals`, which is built again from the files.
-}, ...TEMPLATES_MIGRATIONS];
+}, ...TEMPLATES_MIGRATIONS, ...BENCHES_MIGRATIONS];
 
 /** What a goal's folder and files are called when Zirma makes them, in the user's language. A folder made in the
  * other language (or by hand) is read the same. `bench` is the folder's cover, its workbench (workbench.md §4.1);
@@ -183,9 +184,11 @@ interface Indexed {
   goal_page: string; picture_page: string | null; route_page: string | null; parts: number; topics: number; stages: string; created: string | null;
   /** As the goal's file says them; null for a file that says nothing, or something the shelf does not know. */
   state: GoalState | null; hue: GoalHue | null;
+  benches: string;
 }
 
-function readFolder(world: World, notes: NotesPages, library: Library, folder: string, keeps: (id: string) => boolean): Indexed | null {
+/** `known`: the goal's benches as the index has them, told by its id. */
+function readFolder(world: World, notes: NotesPages, library: Library, folder: string, keeps: (id: string) => boolean, known: (id: string) => readonly GoalBench[]): Indexed | null {
   const goal = findPage(library, folder, "goal");
   if (!goal) return null;
   const file = readGoal(goal.text);
@@ -204,10 +207,16 @@ function readFolder(world: World, notes: NotesPages, library: Library, folder: s
     parts: parts.length, topics: parts.reduce((sum, part) => sum + part.items.length, 0),
     stages: JSON.stringify(stagesOf(route ? readOutline(route.text) : null)), created,
     state: isState(file.state) ? file.state : null, hue: isHue(file.color) ? file.color : null,
+    benches: JSON.stringify(readBenches(world, notes, {
+      covers: pageIds(folder, "bench"), cover: findPage(library, folder, "bench")?.text ?? null,
+      known: new Map(known(id).map((bench) => [bench.id, bench.page])),
+    })),
   };
 }
 
-const COLUMNS = ["id", "folder", "name", "sentence", "deadline", "pace", "goal_page", "picture_page", "route_page", "parts", "topics", "stages", "created", "state", "hue"] as const;
+const benchesIn = (row: Record<string, unknown>) => JSON.parse(row.benches as string) as GoalBench[];
+
+const COLUMNS = ["id", "folder", "name", "sentence", "deadline", "pace", "goal_page", "picture_page", "route_page", "parts", "topics", "stages", "created", "state", "hue", "benches"] as const;
 
 /** Reads the goals' folders into the index. Says whether anything changed; when it did, devices are told. */
 export function indexGoals(world: World, notes: NotesPages): boolean {
@@ -215,7 +224,9 @@ export function indexGoals(world: World, notes: NotesPages): boolean {
   const folders = goalFolders(library);
   // A folder copied in the Finder carries the original's id. The folder the index already knows by that id keeps it
   // (and so its record of steps); with none known, the first does. The other gets an id of its own.
-  const known = new Map(world.db.prepare("SELECT id, folder FROM goal_goals").all().map((row) => [row.id as string, row.folder as string]));
+  const rows = world.db.prepare("SELECT id, folder, benches FROM goal_goals").all();
+  const known = new Map(rows.map((row) => [row.id as string, row.folder as string]));
+  const benches = new Map(rows.map((row) => [row.id as string, benchesIn(row)]));
   const keeper = new Map<string, string>();
   for (const folder of folders) {
     const id = orElse(`goals: read the goal in ${folder}`, () => { const goal = findPage(library, folder, "goal"); return goal ? readGoal(goal.text).id : null; }, null);
@@ -223,7 +234,7 @@ export function indexGoals(world: World, notes: NotesPages): boolean {
   }
   const found = new Map<string, Indexed>();
   for (const folder of folders) {
-    const one = orElse<Indexed | null>(`goals: read the folder ${folder}`, () => readFolder(world, notes, library, folder, (id) => keeper.get(id) === folder), null);
+    const one = orElse<Indexed | null>(`goals: read the folder ${folder}`, () => readFolder(world, notes, library, folder, (id) => keeper.get(id) === folder, (id) => benches.get(id) ?? []), null);
     if (one) found.set(one.id, one);
   }
   return world.tx((db) => {
@@ -257,6 +268,7 @@ function summary(world: World, row: Record<string, unknown>): GoalSummary {
     id: row.id as string, name: row.name as string, folder: row.folder as string, page: row.goal_page as string, sentence: row.sentence as string, deadline: row.deadline as string | null, pace: row.pace as number | null,
     parts: row.parts as number, topics: row.topics as number, stages,
     state: isState(row.state) ? row.state : "active", hue: isHue(row.hue) ? row.hue : hueOf(row.id as string),
+    benches: benchesIn(row),
   };
 }
 
@@ -279,6 +291,9 @@ export function placeGoals(world: World, ids: readonly string[]): { ok: true } {
   });
   return { ok: true };
 }
+
+/** One goal as the index has it. */
+export const goalOf = (world: World, id: string): GoalSummary => summary(world, rowOf(world, id));
 
 function rowOf(world: World, id: string): Record<string, unknown> {
   const row = world.db.prepare("SELECT * FROM goal_goals WHERE id = ?").get(id);
@@ -317,6 +332,7 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   return {
     id, name: row.name as string, folder: pages.folder, page: pages.goal, sentence: file.sentence, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
     state: isState(file.state) ? file.state : "active", hue: isHue(file.color) ? file.color : hueOf(id),
+    benches: benchesIn(row),
     parts: board.length, topics: board.reduce((sum, part) => sum + part.items.length, 0),
     stages: stages.map((stage) => ({ title: stage.title, steps: stage.steps.map(({ key, title, done: isDone }) => ({ key, title, done: isDone })) })),
     pages,
@@ -434,9 +450,13 @@ export function ensurePage(world: World, notes: NotesPages, lang: Lang, id: stri
   const folder = row.folder as string;
   const found = findPage(library, folder, which);
   if (found) return { page: found.id };
-  const made = notes.create(world, { parent: folder, title: NAMES[lang][which], ...(which === "bench" ? { text: benchPage(lang) } : {}) });
+  // The page alone was deleted, and those under it are still there: the page of that folder, not a second of the name.
+  const left = pageIds(folder, which).find((id) => existsSync(library.folder(id)));
+  const text = which === "bench" ? benchPage(lang) : dated("");
+  if (left && !notes.save(world, { id: left, base: null, text }).ok) throw new Refused("changed", "The page changed elsewhere; try again");
+  const page = left ?? notes.create(world, { parent: folder, title: NAMES[lang][which], text }).id;
   indexGoals(world, notes);
-  return { page: made.id };
+  return { page };
 }
 
 /** The user says a step is done, or takes that back. A step with no block id yet gets one in the route's file, so
@@ -487,10 +507,10 @@ export const RECENT_MAX = 6;
 
 /** The pages most lately changed in the things' folders (docs/design/workbench.md §16.14 「最近」), newest first, each
  * with the thing it is in: the way back to what the user was writing in, whichever thing it was. A thing's own file,
- * its cover and the note Zirma keeps in it are left out: they are about the work, not the work. */
+ * its cover, its workbenches and the note Zirma keeps in it are left out: they are about the work, not the work. */
 export function recentPages(world: World, notes: NotesPages, most = RECENT_MAX): GoalRecent[] {
   const goals = listGoals(world);
-  const own = new Set(goals.flatMap((goal) => (["goal", "bench", "now"] as const).flatMap((kind) => pageIds(goal.folder, kind))));
+  const own = new Set(goals.flatMap((goal) => [...(["goal", "bench", "now"] as const).flatMap((kind) => pageIds(goal.folder, kind)), ...goal.benches.map((bench) => bench.page)]));
   return notes.pages(world).flatMap((page) => {
     if (!page.file || own.has(page.id)) return [];
     const goal = goals.find((one) => page.id.startsWith(`${one.folder}/`));

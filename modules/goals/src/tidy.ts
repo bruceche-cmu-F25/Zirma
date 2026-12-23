@@ -97,16 +97,20 @@ export function askTidy(world: World, goalId: string, now = Date.now()): { goal:
 /** What counts as something happening to a goal: its pages written, its work changed, its automations run. */
 const NEWS = /^(note\.(saved|edited|created|renamed|deleted)|todo\.(added|updated|completed|deleted)|part\.(put|taken)|goal\.(created|updated|step_done|step_reopened)|automation\.fired)$/;
 
-/** The pages of a goal's folder whose writing is not something happening to the goal: Zirma's own note, and the
- * workbench (docs/design/workbench.md §4: arranging the desk is not working at it). By their names; nothing is read. */
-const asidePages = (folder: string): Set<string> => new Set([...pageIds(folder, "now"), ...pageIds(folder, "bench")]);
+/** Whether writing this page of a goal's folder is not something happening to the goal: Zirma's own note, and the
+ * workbench with the workbenches under it (docs/design/workbench.md §4: arranging the desk is not working at it). By
+ * its name; nothing is read, so one renamed or gone since is told too. */
+function isAside(folder: string): (page: string) => boolean {
+  const now = new Set(pageIds(folder, "now")), covers = pageIds(folder, "bench");
+  return (page) => now.has(page) || covers.some((cover) => page === cover || page.startsWith(`${cover}/`));
+}
 
 /** What the log says happened to a goal after a point in it. Only the log is asked: no file is opened. */
 function newsOf(world: World, goal: GoalSummary, folder: string, after: number): CoreEvent[] {
   const parts = partsOf(world, `goal:${goal.id}`).map((one) => one.part);
-  const aside = new Set([...asidePages(folder)].map((page) => `note:${page}`));
+  const aside = isAside(folder);
   return eventsAbout(world, { after, subjects: [`goal:${goal.id}`, ...parts], prefixes: [`note:${folder}/`], limit: 300 })
-    .filter((event) => NEWS.test(event.kind) && !aside.has(event.subject ?? ""));
+    .filter((event) => NEWS.test(event.kind) && !(event.subject?.startsWith("note:") && aside(event.subject.slice(5))));
 }
 
 interface NewsLine { at: string; text: string; show: string | null }
@@ -214,8 +218,8 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
   const todoShow = (title: string) => (lang === "zh" ? `待办「${title}」` : `the todo “${title}”`);
   for (const one of [...hands.mine, ...hands.others]) tags[one.ref] = todoShow(one.title);
   for (const one of hands.zirma) tags[one.ref] = lang === "zh" ? `自动任务「${one.title}」` : `the automation “${one.title}”`;
-  const aside = asidePages(folder);
-  const pages = deps.notes.pages(world).filter((page) => page.file && page.id.startsWith(`${folder}/`) && !aside.has(page.id));
+  const aside = isAside(folder);
+  const pages = deps.notes.pages(world).filter((page) => page.file && page.id.startsWith(`${folder}/`) && !aside(page.id));
   for (const page of pages) tags[`page:${page.id}`] = `[[${page.title}]]`;
   news.forEach((line, index) => { if (line.show) tags[`n${index + 1}`] = line.show; });
   if (note) tags.note = lang === "zh" ? "上次的近况" : "your last note";

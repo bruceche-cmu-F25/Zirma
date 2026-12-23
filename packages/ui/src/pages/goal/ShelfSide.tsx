@@ -1,5 +1,7 @@
 /** Folder search is also the goal switcher. Only explicit visits affect its recent order. */
-import { activeRow, loadDesks, recentDesks, type SavedDesk } from "./desks.ts";
+import { deskBook, idNow } from "./benchBook.ts";
+import { activeRow, recentDesks, type SavedDesk } from "./desks.ts";
+import { useBooksVersion } from "./useBenches.ts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PageBar } from "../../shell/page.ts";
@@ -26,19 +28,23 @@ export function foundIn(goals: readonly GoalSummary[], pages: readonly NotePage[
     const goal = goals.find((one) => page.id.startsWith(`${one.folder}/`));
     return goal ? [{ kind: "page", goal, page }] : [];
   }).slice(0, PAGES_FOUND);
-  const desks = goals.flatMap(goal => loadDesks(goal.id).rows.flatMap((row): Found[] =>
+  const desks = goals.flatMap(goal => deskBook(goal).rows.flatMap((row): Found[] =>
     !row.archived && has(row.name || t("thing.desk")) ? [{ kind: "desk", goal, row }] : []));
   return [...things, ...desks, ...inThings];
 }
 
 /** Actual visits only. A removed goal or archived desk has no shortcut. */
 function visited(goals: readonly GoalSummary[]) {
+  const seen = new Set<string>();
   return recentDesks().flatMap(({ goal: key, id }): Exclude<Found, { kind: "page" }>[] => {
     const goal = goals.find(one => one.id === key);
     if (!goal) return [];
     if (!id) return [{ kind: "thing", goal }];
-    const row = activeRow(loadDesks(key), id);
-    return row ? [{ kind: "desk", goal, row }] : [];
+    const row = activeRow(deskBook(goal), idNow(key, id));
+    // A visit under the id it had before is the same desk's.
+    if (!row || seen.has(key + "/" + row.id)) return [];
+    seen.add(key + "/" + row.id);
+    return [{ kind: "desk", goal, row }];
   });
 }
 
@@ -48,7 +54,8 @@ export function ShelfTools({ bar, goals, open, find }: {
   open(id: string, desk?: string | null): void;
   find(): void;
 }) {
-  const recent = useMemo(() => visited(goals).slice(0, 3), [goals]);
+  const version = useBooksVersion();
+  const recent = useMemo(() => visited(goals).slice(0, 3), [goals, version]);
   useLayoutEffect(() => {
     bar.hold(true);
     return () => bar.hold(false);
@@ -92,7 +99,7 @@ export function ShelfSide({ goals, pages, covers, onThing, onPage, onNew }: {
     const recent: Found[] = visited(goals);
     for (const goal of goals) {
       if (!recent.some(one => one.kind === "thing" && one.goal.id === goal.id)) recent.push({ kind: "thing", goal });
-      for (const row of loadDesks(goal.id).rows) {
+      for (const row of deskBook(goal).rows) {
         if (!row.archived && !recent.some(one => one.kind === "desk" && one.goal.id === goal.id && one.row.id === row.id)) recent.push({ kind: "desk", goal, row });
       }
     }

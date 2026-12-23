@@ -11,7 +11,7 @@ import { folderOf, hostOf, jotPage, pageNamed } from "../src/pages/note/widgets/
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
 });
-const goal = (id: string, folder: string): GoalSummary => ({ id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [] });
+const goal = (id: string, folder: string): GoalSummary => ({ id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [], state: "active", hue: "blue", benches: [] });
 
 test("a page is on the bench of the goal whose folder it is in", () => {
   const goals = [goal("g1", "目标/求职"), goal("g2", "Goals/Learn ML")];

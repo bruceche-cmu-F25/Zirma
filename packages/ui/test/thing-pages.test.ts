@@ -10,7 +10,7 @@ const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
 });
 const goal = (id: string, folder: string): GoalSummary => ({
-  id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [], state: "active", hue: "blue",
+  id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [], state: "active", hue: "blue", benches: [],
 });
 const state = (goals: GoalSummary[], pages: NotePage[]) => ({ modules: { goal: { goals, templates: { list: [], custom: false } }, note: { pages } } });
 const GOALS = [goal("g1", "目标/求职"), goal("g2", "目标/LeetCode")];
@@ -158,4 +158,13 @@ test("a conversation in use on a desk is named by its id, and Zirma is told the 
   assert.equal(thingPlace("g1/t/").talk, undefined);
   const app = state(GOALS, [page("目标/求职/工作台")]);
   assert.equal(thingAt(app, item)?.page?.id, "目标/求职/工作台");
+});
+
+test("a workbench's page is listed nowhere and leads to its desk; a page the user keeps beside it is a page", () => {
+  const goals = [{ ...goal("g1", "目标/求职"), benches: [{ id: "b1", name: "投简历", next: "", archived: false, parent: null, page: "目标/求职/工作台/投简历" }] }];
+  const now = state(goals, [page("目标/求职", false), page("目标/求职/工作台"), page("目标/求职/工作台/投简历"), page("目标/求职/工作台/随手")]);
+  assert.deepEqual([...thingPages(now).covers].sort(), ["目标/求职/工作台", "目标/求职/工作台/投简历"]);
+  assert.equal(thingPages(now).hidden.has("目标/求职/工作台/随手"), true);
+  assert.equal(thingOf(now, "目标/求职/工作台/投简历")?.item, "g1/d/b1");
+  assert.equal(thingOf(now, "目标/求职/工作台/随手")?.item, "g1/p/工作台/随手");
 });
