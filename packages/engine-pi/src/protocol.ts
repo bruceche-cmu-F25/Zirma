@@ -84,7 +84,8 @@ export type ToWorker =
   /** Close this conversation's warm session: another worker takes it over. */
   | { type: "release"; thread: string }
   | { type: "models"; id: string }
-  | { type: "title"; id: string; goal: string; reply: string; model: string | null }
+  /** Name a new conversation: `ask` is what the model is told, as Zirma wrote it (EnginePort.title). */
+  | { type: "title"; id: string; ask: { system: string; user: string }; model: string | null }
   /** Close every session (and its MCP servers), then exit. */
   | { type: "shutdown" };
 
@@ -95,14 +96,4 @@ export function modelTurn(job: Pick<RunJob, "opening" | "recap">, words: string,
   const recap = fresh && job.recap ? `${job.recap}\n\n---\n\n` : "";
   const opening = job.opening ? `${job.opening}\n\n` : "";
   return recap + opening + words + files;
-}
-
-/** What a model is asked to name a new conversation: the first message and the start of the reply, and the rule to
- * write the title in the language the user wrote in. */
-export function titlePrompt(goal: string, reply: string): { system: string; user: string } {
-  return {
-    system: "You name conversations for a chat list. Reply with the title only: at most 6 words in English, or at most 14 characters in Chinese, "
-      + "in the language of the user's message. No quotes, no full stop, no emoji. Name the topic, not the request (\"Lisbon trip with kids\", not \"Help me plan\").",
-    user: `User: ${goal.slice(0, 1500)}\n\nAssistant: ${reply.slice(0, 1500)}`,
-  };
 }

@@ -54,8 +54,8 @@ process.on("message", async (message: ToWorker) => {
     return;
   }
   if (message.type === "title") {
-    if (message.goal === "fail") send({ type: "title_result", id: message.id, error: "no key" });
-    else send({ type: "title_result", id: message.id, title: `「${message.goal}」 with ${message.model ?? "default"}` });
+    if (message.ask.user === "fail") send({ type: "title_result", id: message.id, error: "no key" });
+    else send({ type: "title_result", id: message.id, title: `「${message.ask.user}」 with ${message.model ?? "default"}` });
     return;
   }
   if (message.type === "shutdown") {

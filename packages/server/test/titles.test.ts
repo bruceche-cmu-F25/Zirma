@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanTitle, CORE_MIGRATIONS, createRunDrain, getConversation, openWorld, submitRun, updateConversation, type EnginePort, type Run, type World } from "@zirma/core";
 import { createTitler } from "../src/titles.ts";
+import { titleAsk } from "../src/turn-prompt.ts";
 
 const profiles = { chat: { instructions: "", tools: [] } };
 
@@ -25,7 +26,9 @@ test("a new chat gets a short title after its first reply, from the conversation
   const { run } = submitRun(world, { requestId: "r1", goal: "Plan the trip to Lisbon in March with the kids, we have a week", profile: "chat" });
   updateConversation(world, run.conversationId, { model: "openai/gpt-5.4" });
   await settle();
-  assert.deepEqual(asked, [{ goal: "Plan the trip to Lisbon in March with the kids, we have a week", reply: "About Plan the trip to Lisbon in March with the kids, we have a week", model: "openai/gpt-5.4" }]);
+  const goal = "Plan the trip to Lisbon in March with the kids, we have a week", reply = `About ${goal}`;
+  // The engine is handed the words to ask with, written here (turn-prompt.ts titleAsk).
+  assert.deepEqual(asked, [{ goal, reply, model: "openai/gpt-5.4", ask: titleAsk(goal, reply) }]);
   assert.equal(getConversation(world, run.conversationId).title, "Lisbon trip with kids");
 
   // Only once: a second message does not rename it again.

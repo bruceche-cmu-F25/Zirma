@@ -209,8 +209,9 @@ export interface EnginePort {
   /** The models the user can run. */
   models?(): Promise<EngineModel[]>;
   /** A short title for a new conversation, from its first exchange; one plain call to a model, no tools.
-   * `model`: the conversation's own (`provider/model`); null for the user's default. */
-  title?(input: { goal: string; reply: string; model: string | null }): Promise<string>;
+   * `model`: the conversation's own (`provider/model`); null for the user's default. `ask` is what the model is told,
+   * written by Zirma (server turn-prompt.ts titleAsk): the adapter sends it as it is. */
+  title?(input: { goal: string; reply: string; model: string | null; ask: { system: string; user: string } }): Promise<string>;
 }
 /** What a turn puts around the user's words for the model: written where the modules are put together (server
  * turn-prompt.ts), since it names their tools; placed in the request by the core; handed on as it is by the adapter
@@ -221,11 +222,20 @@ export interface TurnPrompt {
   opening(turn: TurnFacts): string;
   /** Earlier turns as the model reads them, for an engine whose session starts empty; null when there are none. */
   recap(history: EngineRequest["history"], assistant?: string): string | null;
+  /** Where a development session works, said after the instructions: its project and the user's other ones. */
+  place(where: TurnPlace): string;
 }
 export type TurnFacts = Pick<EngineRequest, "goal" | "context" | "today" | "now" | "timezone" | "locale">;
-/** Nothing put around the user's words: an engine gets them alone, and no recap. For tests; the home node passes
- * Zirma's own (server turn-prompt.ts). */
-export const bareTurn: TurnPrompt = { opening: () => "", recap: () => null };
+/** A development session's project and the user's other trusted ones, by their real paths (realPath, as the gate
+ * compares them); the project's own folder is not among the others. */
+export interface TurnPlace {
+  name: string;
+  root: string;
+  others: ReadonlyArray<{ name: string; root: string }>;
+}
+/** Nothing put around the user's words: an engine gets them alone, no recap, and no place. For tests; the home node
+ * passes Zirma's own (server turn-prompt.ts). */
+export const bareTurn: TurnPrompt = { opening: () => "", recap: () => null, place: () => "" };
 
 /** Not recorded: what a device may show while a run works. The reply so far, or what the model is doing before it. */
 export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing });
@@ -453,6 +463,12 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const history = firing ? firing.history : conversationBefore(world, run);
   const assistant = assistantNameOf(getSettings(world));
   const words = options.prompt ?? bareTurn;
+  const instructions = workspace && profile.modes ? `${profile.instructions}\n\n${profile.modes[workspace.mode]}` : profile.instructions;
+  // Where a development session works, by the paths the gate compares (turn-prompt.md §3.2).
+  const where = workspace && root ? words.place({
+    name: workspace.name, root,
+    others: (workspace.others ?? []).map((other) => ({ name: other.name, root: realPath(other.root) })).filter((other) => other.root !== root),
+  }) : "";
   const request: EngineRequest = {
     ...(workspace ? { workspace } : {}),
     ...(attachments.length ? { attachments } : {}),
@@ -463,7 +479,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     thread: run.conversationId,
     ...turn,
     opening: words.opening(turn),
-    instructions: workspace && profile.modes ? `${profile.instructions}\n\n${profile.modes[workspace.mode]}` : profile.instructions,
+    instructions: where ? `${instructions}\n\n${where}` : instructions,
     history,
     recap: words.recap(history, assistant),
     turn: run.id,

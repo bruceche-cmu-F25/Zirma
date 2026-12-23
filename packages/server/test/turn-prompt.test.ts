@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { offeredTools, submitRun, type EngineRequest, type TurnFacts } from "@zirma/core";
+import { addProject, offeredTools, startSession, submitRun, trustProject, type EngineRequest, type TurnFacts, type TurnPlace } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
 import { goalsModule } from "@zirma/module-goals";
 import { linksModule } from "@zirma/module-links";
@@ -12,22 +12,27 @@ import { mailModule } from "@zirma/module-mail";
 import { createNotesModule } from "@zirma/module-notes";
 import { todoModule } from "@zirma/module-todo";
 import { openHome } from "../src/home.ts";
-import { ASSISTANT_PROFILE, profiles } from "../src/profiles.ts";
-import { turnPrompt } from "../src/turn-prompt.ts";
+import { ASSISTANT_PROFILE, DEVELOPER_PROFILE, profiles } from "../src/profiles.ts";
+import { titleAsk, turnPrompt } from "../src/turn-prompt.ts";
 
 /** A turn as the model reads it: Zirma's opening, a blank line, the user's words (turn-prompt.md §3.3). */
 const composed = (turn: Omit<TurnFacts, "locale">, locale?: "zh" | "en") => `${turnPrompt.opening({ ...turn, ...(locale ? { locale } : {}) })}\n\n${turn.goal}`;
 
-/** What engine-pi's composePrompt and composeHistory wrote, recorded before the words moved here. */
+/** What engine-pi wrote (composePrompt, composeHistory, titlePrompt, and the worker's project lines), recorded before
+ * the words moved here. */
 const recorded = JSON.parse(readFileSync(fileURLToPath(new URL("./fixtures/turn-prompts.json", import.meta.url)), "utf8")) as {
   openings: Array<{ name: string; turn: TurnFacts; model: string }>;
   recaps: Array<{ name: string; history: EngineRequest["history"]; assistant?: string; model: string | null }>;
+  titles: Array<{ name: string; goal: string; reply: string; model: { system: string; user: string } }>;
+  places: Array<{ name: string; instructions: string; place: TurnPlace; model: string }>;
 };
 
 test("the model reads every turn word for word as it did when the engine wrote it", () => {
-  assert.ok(recorded.openings.length >= 20 && recorded.recaps.length >= 3);
+  assert.ok(recorded.openings.length >= 20 && recorded.recaps.length >= 3 && recorded.titles.length >= 3 && recorded.places.length >= 2);
   for (const { name, turn, model } of recorded.openings) assert.equal(`${turnPrompt.opening(turn)}\n\n${turn.goal}`, model, name);
   for (const { name, history, assistant, model } of recorded.recaps) assert.equal(turnPrompt.recap(history, assistant), model, name);
+  for (const { name, goal, reply, model } of recorded.titles) assert.deepEqual(titleAsk(goal, reply), model, name);
+  for (const { name, instructions, place, model } of recorded.places) assert.equal(`${instructions}\n\n${turnPrompt.place(place)}`, model, name);
 });
 
 test("the opening says the date and time, the coming days, then the page the user asked from (as context); the request follows it", () => {
@@ -151,6 +156,33 @@ test("the home node hands the engine Zirma's opening and, on a later turn, the r
   assert.equal(first.recap, null, "a first turn has nothing before it");
   assert.equal(second.recap, turnPrompt.recap(second.history, second.assistant));
   assert.match(second.recap!, /^Earlier in this conversation .*\nUser: what is due\?\n.+: Done\.$/);
+});
+
+test("a development session's instructions end with its project and folder, and the user's other projects, by their real paths", async (t) => {
+  const dataDir = mkdtempSync(join(tmpdir(), "zirma-turn-place-"));
+  const disk = realpathSync(mkdtempSync(join(tmpdir(), "zirma-turn-projects-")));
+  mkdirSync(join(disk, "shop"));
+  mkdirSync(join(disk, "blog"));
+  const asked: EngineRequest[] = [];
+  const home = openHome({ dataDir, modules: [todoModule], engine: { submit: async (request) => { asked.push(request); return { reply: "ok" }; } } });
+  t.after(() => { home.close(); rmSync(dataDir, { recursive: true, force: true }); rmSync(disk, { recursive: true, force: true }); });
+  const { id: projectId } = trustProject(home.world, addProject(home.world, { path: join(disk, "shop"), name: "Shop" }).id);
+  trustProject(home.world, addProject(home.world, { path: join(disk, "blog"), name: "Blog" }).id);
+  // The project's folder moved and a link was left where it was; another project is that folder by its new name.
+  renameSync(join(disk, "shop"), join(disk, "shop-moved"));
+  symlinkSync(join(disk, "shop-moved"), join(disk, "shop"));
+  trustProject(home.world, addProject(home.world, { path: join(disk, "shop-moved"), name: "Shop moved" }).id);
+  const session = startSession(home.world, { projectId, title: "Look", mode: "plan" });
+  submitRun(home.world, { requestId: "r1", goal: "what is here?", profile: DEVELOPER_PROFILE, conversationId: session.id });
+  home.kick();
+  await home.idle();
+
+  const [request] = asked;
+  assert.ok(request?.workspace, "the turn reached the engine as a development session");
+  const place = turnPrompt.place({ name: "Shop", root: join(disk, "shop-moved"), others: [{ name: "Blog", root: join(disk, "blog") }] });
+  assert.ok(request.instructions.endsWith(`\n\n${place}`), request.instructions.slice(-400));
+  assert.match(place, /^Project: Shop\nFolder: .*\/shop-moved\n\nThe user's other projects on this computer .*:\n- Blog: .*\/blog$/);
+  assert.equal(turnPrompt.place({ name: "Shop", root: "/work/shop", others: [] }), "Project: Shop\nFolder: /work/shop", "no others, no list");
 });
 
 test("the engine adapter names none of the modules' tools: what is said about them is written by the server", (t) => {

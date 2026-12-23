@@ -260,9 +260,11 @@ test("through the core: the model's tool writes under the run's lease; a crash k
   w.close();
 });
 
-test("a title is one request to a worker, with the conversation's model; a failure is an error", async () => {
+test("a title is one request to a worker, with the words Zirma wrote and the conversation's model; a failure is an error", async () => {
   const pool = engine();
-  assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: "openai/gpt-5.4" }), "「trip」 with openai/gpt-5.4");
-  assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: null }), "「trip」 with default");
-  await assert.rejects(() => pool.title!({ goal: "fail", reply: "ok", model: null }), /no key/);
+  const ask = (user: string) => ({ system: "Name it.", user });
+  // The fake model names the conversation after what it was asked: the words reach the worker as they are.
+  assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: "openai/gpt-5.4", ask: ask("User: trip") }), "「User: trip」 with openai/gpt-5.4");
+  assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: null, ask: ask("User: trip") }), "「User: trip」 with default");
+  await assert.rejects(() => pool.title!({ goal: "trip", reply: "ok", model: null, ask: ask("fail") }), /no key/);
 });

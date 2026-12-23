@@ -147,7 +147,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
 
     async title(input) {
       const result = await ask(
-        (id) => ({ type: "title", id, goal: input.goal, reply: input.reply, model: input.model }),
+        (id) => ({ type: "title", id, ask: input.ask, model: input.model }),
         (message, id) => (message.type === "title_result" && message.id === id ? message : undefined),
         40_000,
       );
