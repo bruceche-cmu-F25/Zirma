@@ -13,7 +13,7 @@ type Kind = Item["kind"];
 
 export interface PaletteProps {
   find: FindSources;
-  /** The things on the pages: todos, events, letters. */
+  /** The things on the pages: todos, events, saved links, letters. */
   content: ContentSources;
   /** Ask Zirma in words: the text becomes a message in the open conversation (or a new one). */
   onAsk(text: string): void;
@@ -27,6 +27,7 @@ const SECTIONS: ReadonlyArray<{ kinds: readonly Kind[]; title: Key }> = [
   { kinds: ["todo"], title: "page.todos" },
   { kinds: ["event"], title: "page.calendar" },
   { kinds: ["folder", "place"], title: "links.places" },
+  { kinds: ["category", "link"], title: "page.links" },
   { kinds: ["mail"], title: "page.mail" },
   { kinds: ["note"], title: "page.notes" },
   { kinds: ["conversation"], title: "pal.conversations" },
@@ -59,8 +60,9 @@ function useSearched<T>(query: string, read: (q: string) => Read<T[]> | null): T
 type NoteHit = { id: string; title: string; line: string };
 
 /** ⌘K, anywhere, like Spotlight: one field in the middle of the window that finds a page, a command, a todo, an
- * event, a letter, a site or a conversation, and opens it; or, at the foot, says the words to Zirma. What is listed
- * is grouped by kind, with the best match on top. The ask bar under the page is for talking to Zirma (`/`). */
+ * event, a letter, a site, a saved link or a conversation, and opens it; or, at the foot, says the words to Zirma.
+ * What is listed is grouped by kind, with the best match on top. The ask bar under the page is for talking to Zirma
+ * (`/`). */
 export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -79,14 +81,16 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
     const q = query.trim();
     const named = findItems(query, find);
     const found = [
-      ...named, ...findContent(query, content),
+      ...named, ...findContent(query, content), ...(content.links?.(query, named) ?? []),
       ...notes.map((hit): FindItem => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })),
       ...findSaid(query, said, named, content),
     ];
     // The best match: what Enter opens. A page or command named outright, else the first thing found in the order
-    // the sections show them; a conversation only when nothing else matches, as in the ask bar.
+    // the sections show them; what does not have the words in its name after what does, and a conversation only when
+    // nothing else matches, as in the ask bar.
     const ordered = SECTIONS.flatMap(({ kinds }) => found.filter((item) => kinds.includes(item.kind)));
-    const best = q ? ordered.find((item) => item.kind !== "conversation") ?? ordered[0] : undefined;
+    const things = ordered.filter((item) => item.kind !== "conversation");
+    const best = q ? things.find((item) => !item.loose) ?? things[0] ?? ordered[0] : undefined;
     const groups = SECTIONS.map(({ kinds, title }) => ({ title, items: ordered.filter((item) => kinds.includes(item.kind) && item !== best) }))
       .filter((group) => group.items.length);
     const ask: Item | undefined = q ? { kind: "ask", id: "ask", label: t("pal.ask", { text: q }), icon: "chat", run: () => onAsk(q) } : undefined;
