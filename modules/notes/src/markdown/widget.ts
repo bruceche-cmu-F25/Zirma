@@ -4,6 +4,7 @@
  * widget: links
  * - Problem bank | https://problems.example.com/all | pin
  * - https://course.example.edu/lecture-9
+ * - Why the sort is stable | zirma://chat/8f2c
  * ```
  *
  * Its first line that says anything is `widget: <name>`; a line `key: value` is one of its settings; a line that
@@ -15,6 +16,7 @@
  * one main component, a column of small ones, by the order they have in the page (§4.2). Arranging the bench (§4.3)
  * is changing that page: `arrangeBench` says what the page's blocks become. A component taken off that holds rows of
  * its own (links) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
+import { chatAddress, chatOf } from "@zirma/protocol";
 import type { Block } from "./model.ts";
 import { pageRef } from "./address.ts";
 import { parsePage } from "./parse.ts";
@@ -256,7 +258,9 @@ export type DoorTo =
   /** A web address. */
   | { kind: "web"; url: string }
   /** A page of the notes, by its name or path (`计划`, `计划.md`, `[[计划]]`), found from the bench's folder. */
-  | { kind: "page"; target: string };
+  | { kind: "page"; target: string }
+  /** A conversation, by its address (`zirma://chat/<id>`, protocol `chatAddress`). */
+  | { kind: "chat"; id: string };
 
 export interface Door {
   /** The name the user gave it; empty when they gave none (a site's own title is shown then). */
@@ -269,11 +273,13 @@ const WEB = /^https?:\/\/[^\s<>]+$/i;
 const BARE_HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i;
 
 /** Where a door's words lead, or null when they are neither an address nor a page's name. `example.com/page` is taken
- * as https; a name that ends in `.md` or is written `[[so]]` is a page. */
+ * as https; a conversation's address is that conversation; a name that ends in `.md` or is written `[[so]]` is a page. */
 export function doorTo(said: string): DoorTo | null {
   const where = said.trim().replace(/^<(.+)>$/, "$1");
   if (!where) return null;
   if (WEB.test(where)) return { kind: "web", url: where };
+  const chat = chatOf(where);
+  if (chat) return { kind: "chat", id: chat };
   if (where.startsWith("[[") || /\.md$/i.test(where)) {
     const page = pageRef(where);
     return page ? { kind: "page", target: page.path } : null;
@@ -295,7 +301,7 @@ export function readDoor(row: string): Door | null {
 
 /** A door as its row. */
 export function writeDoor(door: Door): string {
-  const where = door.to.kind === "web" ? door.to.url : `${door.to.target}.md`;
+  const where = door.to.kind === "web" ? door.to.url : door.to.kind === "chat" ? chatAddress(door.to.id) : `${door.to.target}.md`;
   const name = door.name.replace(/[|\n]/g, " ").replace(/\s+/g, " ").trim();
   return name ? `${name} | ${where}` : where;
 }
@@ -312,7 +318,7 @@ export const kindNow = (kind: string): string => (kind === "doors" ? "links" : k
 export interface DeskLink {
   /** The name the user gave it; empty when they gave none (the link's own title is shown then). */
   name: string;
-  /** A web address; or a page of the notes (a door that led to one). */
+  /** A web address, a page of the notes, or a conversation. */
   to: DoorTo;
   /** Kept at the top (`| pin`): one the user keeps going to. */
   pin: boolean;
@@ -367,7 +373,7 @@ export function asLinks(widget: Widget): Widget {
 
 /** A cover page's text with one more link at the end of its links (its first `links` block, a `doors` block written as
  * links first: `asLinks`), or a new `links` block after everything when it has none. Every other character of the page
- * stays as it was. Null when a link to the same address is there already: `same` says whether two addresses are one. */
+ * stays as it was. Null when a link to the same place is there already: `same` says whether two addresses are one. */
 export function withLink(text: string, link: DeskLink, same: (a: string, b: string) => boolean = (a, b) => a === b): string | null {
   const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
   const body = text.slice(bom.length);
@@ -376,8 +382,7 @@ export function withLink(text: string, link: DeskLink, same: (a: string, b: stri
   for (const source of parsePage(body).blocks) {
     const widget = widgetOf(source.block);
     if (!widget || kindNow(widget.kind) !== "links") continue;
-    const to = link.to;
-    if (to.kind === "web" && linksOf(widget).some((one) => one.link.to.kind === "web" && same(one.link.to.url, to.url))) return null;
+    if (linksOf(widget).some((one) => sameTo(one.link.to, link.to, same))) return null;
     const next = asLinks(widget);
     const block = `\`\`\`${WIDGET_LANG}${eol}${writeWidget(withRows(next, [...rowsOf(next), row])).split("\n").join(eol)}${eol}\`\`\``;
     return bom + body.slice(0, source.start) + block + body.slice(source.end);
@@ -404,10 +409,31 @@ export function withoutLink(text: string, url: string, same: (a: string, b: stri
   return null;
 }
 
-/** Two places a link leads are the same one: two addresses as `same` says, or two pages by their path (`计划`, `计划.md`
- * and `[[计划]]` are one). */
-const sameTo = (a: DoorTo, b: DoorTo, same: (a: string, b: string) => boolean): boolean =>
-  a.kind === "web" ? b.kind === "web" && same(a.url, b.url) : b.kind === "page" && a.target.trim() === b.target.trim();
+/** Two places a link leads are the same one: two addresses as `same` says, two pages by their path (`计划`, `计划.md`
+ * and `[[计划]]` are one), or one conversation. */
+const sameTo = (a: DoorTo, b: DoorTo, same: (a: string, b: string) => boolean): boolean => {
+  if (a.kind === "web") return b.kind === "web" && same(a.url, b.url);
+  if (a.kind === "chat") return b.kind === "chat" && a.id === b.id;
+  return b.kind === "page" && a.target.trim() === b.target.trim();
+};
+
+/** A links component's block, as the file has it (`source`, its fences too), with the pages its rows lead to named
+ * anew: `find` answers what a row that names a page says now, or null to leave it. Only what follows the row's dash
+ * changes, and only in those rows. Null when no row does, or the block is no links component (relink.ts). */
+export function withRowPages(block: Block, source: string, find: (target: string) => string | null): string | null {
+  const widget = widgetOf(block);
+  if (!widget || kindNow(widget.kind) !== "links") return null;
+  let changed = false;
+  const lines = source.split("\n").map((line) => {
+    const row = /^(\s*[-*]\s+)(.*?)(\s*)$/.exec(line);
+    const link = row ? readLink(row[2], widget.kind === "doors") : null;
+    const target = link?.to.kind === "page" ? find(link.to.target) : null;
+    if (!row || !link || target === null) return line;
+    changed = true;
+    return row[1] + writeLink({ ...link, to: { kind: "page", target } }) + row[3];
+  });
+  return changed ? lines.join("\n") : null;
+}
 
 /** A cover page's text with its first links block changed by `change` (a `doors` block read as links first); every
  * other character stays as it was. Null when there is no links block, or `change` changes nothing. */
