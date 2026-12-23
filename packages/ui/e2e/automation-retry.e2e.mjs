@@ -106,8 +106,7 @@ for (const locale of ["en", "zh"]) {
     // (the Inbox page is gone: docs/design/status-and-speech.md §6).
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("https://zirma.test/#p=core.today");
-    await page.locator(".today-count").filter({ hasText: locale === "zh" ? /刚办完/ : /just finished/ }).click();
-    const row = page.locator(".today-more .today-row").first();
+    const row = page.locator(".today-group[data-g=zirma] .today-row").first();
     await row.waitFor();
     assert.match(await row.innerText(), locale === "zh" ? /连着 3 期没做成。\s*还没有可用的模型/ : /Failed 3 times in a row\.\s*No model is available/);
     await shot("today");
@@ -124,8 +123,7 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await tooWide(), [], "nothing wider than a phone's screen");
     await shot("phone");
     await page.goto("https://zirma.test/#p=core.today");
-    await page.locator(".today-count").filter({ hasText: locale === "zh" ? /刚办完/ : /just finished/ }).click();
-    await page.locator(".today-more .today-row").first().waitFor();
+    await page.locator(".today-group[data-g=zirma] .today-row").first().waitFor();
     assert.deepEqual(await tooWide(), [], "nothing wider than a phone's screen on Today");
     await shot("today-phone");
   });

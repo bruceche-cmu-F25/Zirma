@@ -5,7 +5,7 @@ import type { MailMessage, MailSnapshot } from "@zirma/module-mail/types";
 import type { Todo, TodoSnapshot } from "@zirma/module-todo/types";
 import { PROTOCOL_VERSION, type Conversation, type Proposal, type Run, type StateResponse } from "@zirma/protocol";
 import { setLocale } from "@zirma/words/dict";
-import { dayStrip, machineMail, todayFocus, todayLine, todayModel, todaySummary, untilText } from "../src/shell/today.ts";
+import { askOf, dayStrip, machineMail, shortly, todayFocus, todayLine, todayModel, todaySummary, untilText } from "../src/shell/today.ts";
 
 // Friday 20 November 2026, on whatever clock the test runs on: every instant below is made from local hours.
 const DAY = "2026-11-20";
@@ -299,8 +299,14 @@ test("what today's result in sections says to start with sits at the top; any au
   const old = automation("Yesterday's", "sections", iso(9, 0, 19), "Old advice.\n\n## A\n- x");
   const noHeading = automation("No sections", "sections", iso(11), "Only a paragraph, no heading.");
   assert.deepEqual(todayModel(state({ automations: [brief, weekly, plain, old, noHeading] }), at(12)).advice,
-    { text: "Reply to Lin first.", name: "My week", k: "orange", automationId: "My week" });
+    { text: "Reply to Lin first.", name: "My week", k: "orange", at: "09:00", automationId: "My week" });
   assert.equal(todayModel(state({ automations: [plain, old] }), at(12)).advice, undefined);
+  // Its notice still unread: it is at the top, so it is not also among what has just finished; the others are.
+  const notice = (id: string) => ({ id: `n-${id}`, eventSeq: 1, kind: "run_result", state: "claimed", createdAt: iso(9), updatedAt: iso(9), claimedBy: null, claimUntil: null, expiresAt: null,
+    payload: { runId: `r-${id}`, conversationId: `c-${id}`, goal: id, automationId: id, reply: "x" } }) as unknown as StateResponse["notices"][number];
+  const told = todayModel(state({ automations: [weekly, plain], notices: [notice("My week"), notice("Plain")] }), at(12));
+  assert.equal(told.advice?.inbox, "n:n-My week");
+  assert.deepEqual(told.done.map((item) => item.title), ["Plain"], "said once");
 });
 
 test("a todo just ticked off on the page stays on the day for as long as the page keeps it", () => {
@@ -311,7 +317,7 @@ test("a todo just ticked off on the page stays on the day for as long as the pag
   assert.deepEqual(titles(new Set(["1"])), ["Hand in homework", "Call home"], "kept: still there, in its place");
 });
 
-test("the day as a strip: what has an hour, where now is, how much is still free", () => {
+test("the day as a strip: what has an hour, where now is, and whether more is to come", () => {
   const day = state({
     events: [event("a", "Standup", 9, 10), event("b", "Review", 10, 11), event("c", "Lunch", 12, 13), event("d", "Overlaps lunch", 12, 14)],
     todos: [todo("t", "Call the bank", { due: DAY, at: "15:00" }), todo("loose", "No hour", { due: DAY })],
@@ -321,11 +327,55 @@ test("the day as a strip: what has an hour, where now is, how much is still free
   assert.deepEqual(strip.blocks.map((block) => `${block.title} ${block.a}-${block.b}${block.past ? " past" : ""}${block.now ? " now" : ""}`),
     ["Standup 540-600 past", "Review 600-660 now", "Lunch 720-780", "Overlaps lunch 720-840"]);
   assert.deepEqual(strip.marks.map((mark) => `${mark.title} ${mark.minute}`), ["Call the bank 900"], "a todo with no hour is not on it");
-  assert.equal(strip.left, 4, "the one going on, two to come, and the todo's hour");
-  assert.equal(strip.free, (22 * 60 - (10 * 60 + 30)) - 30 - 120, "from now to 22:00, less the rest of the review and 12:00 to 14:00 counted once");
+  assert.equal(strip.more, true, "the sentence is about the review going on: lunch is still to come");
+  assert.equal(dayStrip(todayModel(day, at(11, 10)))!.more, true, "the sentence names lunch");
+  assert.equal(dayStrip(todayModel(day, at(13, 30)))!.more, true, "a todo's hour counts");
+  assert.equal(dayStrip(todayModel(day, at(14, 30)))!.more, false, "the sentence names the last one");
+  const asking = run("q", "c", { state: "waiting_for_input", request: { id: "rq", kind: "input", question: "Which one?", createdAt: iso(8) } as Run["request"] });
+  assert.equal(dayStrip(todayModel({ ...day, runs: [asking] }, at(11, 10)))!.more, true, "the sentence is about what waits");
 
   const early = dayStrip(todayModel(state({ events: [event("e", "Run", 6, 7), event("l", "Late call", 22, 23)] }), at(6, 30)))!;
   assert.deepEqual([early.from, early.to], [6 * 60, 23 * 60], "wider when something lies outside those hours");
-  assert.equal(dayStrip(todayModel(state({ todos: [todo("loose", "No hour", { due: DAY })] }), at(10))), null, "nothing with an hour: no strip");
-  assert.equal(dayStrip(todayModel(state({ events: [event("a", "Standup", 9, 10)] }), at(21))), null, "the evening has turned to tomorrow: no strip");
+  const free = dayStrip(todayModel(state({ events: [], todos: [todo("loose", "No hour", { due: DAY })] }), at(10)))!;
+  assert.deepEqual([free.blocks.length, free.marks.length, free.more], [0, 0, false], "nothing with an hour: an empty strip");
+  assert.equal(dayStrip(todayModel(state({ todos: [todo("loose", "No hour", { due: DAY })] }), at(10))), null, "no calendar and nothing with an hour: nothing can be said of the day");
+});
+
+test("once the evening has turned to tomorrow, the strip is tomorrow's; a todo that is also an event is on it once", () => {
+  const next = "2026-11-21";
+  const tomorrow = (id: string, title: string, from: number, to: number) => event(id, title, from, to, { startDate: next, endDate: next, start: iso(from, 0, 21), end: iso(to, 0, 21) });
+  const evening = dayStrip(todayModel(state({
+    events: [event("a", "Standup", 9, 10), tomorrow("b", "Practice", 10, 12), tomorrow("c", "Dentist", 15, 16)],
+    todos: [todo("t", "practice", { due: next, at: "10:00" }), todo("u", "Call the bank", { due: next, at: "17:00" })],
+  }), at(21)))!;
+  assert.deepEqual([evening.tomorrow, evening.now, evening.from, evening.to], [true, null, 8 * 60, 22 * 60], "tomorrow's hours, with no now on them");
+  assert.deepEqual(evening.blocks.map((block) => `${block.title} ${block.a}-${block.b}`), ["Practice 600-720", "Dentist 900-960"], "none of today's");
+  assert.deepEqual(evening.marks.map((mark) => mark.title), ["Call the bank"], "the practice is its event's block, not a ring over it too");
+});
+
+test("a todo due at an hour is the next thing when it comes before the next event, and when no event is left", () => {
+  const day = (hour: string) => state({ events: [event("a", "Class", 14, 15)], todos: [todo("t", "Call the bank", { due: DAY, at: hour })] });
+  const said = (from: StateResponse, now: number) => { const focus = todayFocus(todayModel(from, now)); return focus.kind === "todo" ? `${focus.at} ${focus.todo.title}` : focus.kind === "event" ? `${focus.event.at} ${focus.event.event.title}` : focus.kind; };
+  assert.equal(said(day("11:00"), at(9)), "11:00 Call the bank");
+  assert.equal(said(day("17:00"), at(9)), "14:00 Class");
+  assert.equal(said(day("17:00"), at(16)), "17:00 Call the bank", "not \"nothing else is on today\"");
+  assert.equal(said(day("13:55"), at(13, 50)), "14:00 Class", "an event about to start has its way in at the top");
+});
+
+test("a question in two: what it asks, and why", () => {
+  assert.deepEqual(askOf("截图确认了父页叫「Log」，但没显示磁盘路径。可以只检查 ~/Documents/a.b/，确认匹配后新增《2026-12-22 | 调研》吗？"),
+    { ask: "可以只检查 ~/Documents/a.b/，确认匹配后新增《2026-12-22 | 调研》吗？", why: "截图确认了父页叫「Log」，但没显示磁盘路径。" }, "a full stop inside a name ends nothing");
+  assert.deepEqual(askOf("There are two files called notes.md. Keep the newer one? The other goes to the bin."),
+    { ask: "Keep the newer one?", why: "There are two files called notes.md. The other goes to the bin." });
+  assert.deepEqual(askOf("Which room? And for how many nights?"), { ask: "Which room? And for how many nights?", why: "" }, "two in a row are one ask");
+  assert.deepEqual(askOf("请说一下预算。"), { ask: "请说一下预算。", why: "" }, "one sentence is all ask, with a question mark or not");
+  assert.equal(askOf("我找到了两份合同。请告诉我用哪一份。"), null, "no sentence asks: who is waiting leads instead");
+  assert.equal(askOf(`${"很长的一段".repeat(20)}吗？`), null, "a paragraph is no headline");
+});
+
+test("what was asked is named in a few words inside a sentence", () => {
+  assert.equal(shortly("Have a look at this"), "Have a look at this");
+  assert.equal(shortly("看看这个\n\n下面是截图"), "看看这个", "its first line");
+  assert.equal(shortly("把上个季度所有的发票按月份整理好发给会计"), "把上个季度所有的发票按月份整…");
+  assert.equal(shortly("Sort every invoice of last quarter by month"), "Sort every invoice of last q…");
 });
