@@ -51,8 +51,8 @@ export interface Reads {
   hold(read: Read<unknown>, changed: () => void): () => void;
   get<T>(key: string): Reading<T>;
   /** Reads it again now (after something the user did). Settles once a request sent after this call has answered,
-   * whatever the answer: a failure is said as `hold` says it. */
-  again(key: string): Promise<void>;
+   * with whether it was read: a failure is said as `hold` says it, and what was shown stays. */
+  again(key: string): Promise<boolean>;
   /** The state as just read (useZirma): the reads that follow a part of it that changed are read again. */
   saw(state: StateResponse): void;
   /** An event as it arrives (useZirma). */
@@ -101,7 +101,7 @@ interface Entry {
   again: boolean;
   /** What it followed when the last request was sent. */
   seen: unknown;
-  waiting: Array<{ after: number; settle: () => void }>;
+  waiting: Array<{ after: number; settle: (read: boolean) => void }>;
   /** Let go by every holder: it goes unless held again first (React holds a thing twice in development). */
   leaving: (() => void) | null;
 }
@@ -130,8 +130,10 @@ export function createReads(api: Client, options: { clock?: Clock; gatherMs?: nu
     entry.seen = state && entry.read.follows ? entry.read.follows(state) : undefined;
     let run: Promise<unknown>;
     try { run = entry.read.run(api); } catch (error) { run = Promise.reject(error); }
+    let read = false;
     const answered = run.then((data) => {
       if (entries.get(entry.read.key) !== entry) return;
+      read = true;
       show(entry, { data: shared(entry.shown.data, data), failed: null });
     }, (error: unknown) => {
       if (entries.get(entry.read.key) !== entry) return;
@@ -143,7 +145,7 @@ export function createReads(api: Client, options: { clock?: Clock; gatherMs?: nu
       entry.out = false;
       const settled = entry.waiting.filter((one) => one.after < number);
       entry.waiting = entry.waiting.filter((one) => one.after >= number);
-      for (const one of settled) one.settle();
+      for (const one of settled) one.settle(read);
       if (entry.again && entries.get(entry.read.key) === entry) send(entry);
     });
   };
@@ -164,7 +166,7 @@ export function createReads(api: Client, options: { clock?: Clock; gatherMs?: nu
   const leave = (entry: Entry) => {
     entries.delete(entry.read.key);
     gathered.delete(entry);
-    for (const one of entry.waiting) one.settle();
+    for (const one of entry.waiting) one.settle(false);
     entry.waiting = [];
   };
 
@@ -189,9 +191,9 @@ export function createReads(api: Client, options: { clock?: Clock; gatherMs?: nu
     get: <T>(key: string) => (entries.get(key)?.shown ?? NOTHING) as Reading<T>,
     again(key) {
       const entry = entries.get(key);
-      if (!entry) return Promise.resolve();
+      if (!entry) return Promise.resolve(false);
       const after = numbered;
-      return new Promise<void>((settle) => {
+      return new Promise<boolean>((settle) => {
         entry.waiting.push({ after, settle });
         send(entry);
       });

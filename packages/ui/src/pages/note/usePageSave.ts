@@ -43,8 +43,8 @@ const blocksOf = (doc: PmNode) => { const out: PmNode[] = []; doc.forEach((node)
 const docOf = (parsed: ParsedPage) => blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed));
 
 /** The file changed elsewhere since this page read it: its changes are put into the editor where they touch none of
- * the user's (merge.ts), as one step outside ⌘Z, and the page then stands on that version of the file. False, with
- * nothing changed, when they touch the same blocks: the user chooses (SaveBanner). */
+ * the user's (merge.ts), as one step outside ⌘Z, the cursor staying in its words, and the page then stands on that
+ * version of the file. False, with nothing changed, when they touch the same blocks: the user chooses (SaveBanner). */
 function bringIn(editor: EditorView, current: Standing, theirs: { text: string; fp: string }): boolean {
   const theirsParsed = parsePage(theirs.text);
   const base = blocksOf(docOf(current.parsed)), mine = blocksOf(editor.state.doc), elsewhere = blocksOf(docOf(theirsParsed));
@@ -76,6 +76,8 @@ export interface PageSave {
   dirty(): boolean;
   /** The page stands on this version of the file now, saved (EditorHandle.load). */
   standOn(text: string, fp: string | null): void;
+  /** What changed elsewhere, put into the editor (EditorHandle.follow). False when it could not be put in place. */
+  follow(theirs: { text: string; fp: string }): boolean;
   /** The user kept these words as a separate page: only later edits are held when it closes. */
   copied(doc: PmNode | null): void;
   /** The page closes and `editor` with it: words not saved yet are held in this window, and saved from there if this
@@ -181,6 +183,7 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
       page.current = standingOn(text, fp);
       report.current({ kind: "saved" });
     },
+    follow: (theirs) => !!view.current && bringIn(view.current, page.current, theirs),
     copied(doc) { kept.current = doc; },
     close(editor, key) {
       const current = page.current;
