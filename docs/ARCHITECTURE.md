@@ -312,6 +312,7 @@ interface EnginePort {
 ```
 
 - **交给引擎的内容**：目标、对话的线索键、能力档、记忆上下文；会话里还没有的早期对话，只在第一次给一份。
+- **【已实现】一次提问怎么说给模型，由服务端写好**（2026-12-23，`docs/design/turn-prompt.md` P1）：放在用户的话前面的开场（日期、在看哪一页、选中的字、规整的范围、带来的链接、要不要换语言回答）和会话从空开始时的前情，都在 `server/src/turn-prompt.ts` 写，经 `ExecuteOptions.prompt` 交给核心，放进 `EngineRequest.opening` 和 `recap`；适配器按顺序原样转交，不再每个引擎抄一份。
 - **不交给引擎的内容**：任务 id、归属、生命周期。这些留在核心。
 - **第一个适配器是 Pi**，用它的 SDK 而不是命令行，跑在核心派生的工作子进程里。已核实（Pi 1.2.0 文档）：`createAgentSession()` 可直接建会话，`customTools` 可注入领域工具，`tool_call` 拦截点可接权限策略。
 - **【已实现】引擎自带工具的接缝**（2026-12-19，`docs/design/engine-seam.md` G1b）：`EngineRequest.external` 是 `ExternalGate`，只有 `before(call)` 和 `after(step, result)` 两个口子。引擎报事实（要读、改、跑、调什么），核心决定、发问、记步骤和回执；问题的措辞来自 `@zirma/words`。适配器只有能把一类调用这样报上来，才把这类工具交给模型；每个适配器过同一组准入测试（`packages/engine-pi/test/gate.test.ts`）。

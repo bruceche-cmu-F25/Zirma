@@ -1,6 +1,6 @@
 # 一次提问怎么说给模型：话在 Zirma 这边写，适配器只转交
 
-> 状态：v0.1（2026-12-22），**草案，等批准**。
+> 状态：v0.1（2026-12-22），2026-12-23 已批准（合并 #458）。P1 已做，P2 没开始（第 8 节）。
 > 起因：2026-12-20 的架构评审第 8 条：「提示词规则（`composePrompt`）在 `engine-pi` 里，以后的 ACP 适配器会照抄一份」。
 > 依据：代码 `packages/engine-pi/src/{protocol,worker,pool}.ts`、`packages/engine-pi/test/prompt.test.ts`、`packages/core/src/executor.ts`（`EngineRequest`、`EnginePort`、`ExecuteOptions`、`gateWords`）、`packages/server/src/{profiles,home,titles}.ts`；设计 [engine-seam.md](engine-seam.md)（已批准，「核心拥有规则，模块拥有业务含义，引擎负责执行」）、`ARCHITECTURE.md` §5.5（第二个适配器是 ACP）、[dev-mode.md](dev-mode.md) §4.3。
 > 标记：**【事实】** 读代码核实过；**【建议】** 本文的提案。没有标记的段落是【建议】。
@@ -134,10 +134,17 @@ recap: string | null;
 
 | 步 | 内容 | 用户看到的 |
 |---|---|---|
-| P1 | `turn-prompt.ts`、`TurnPrompt` 接口和 `ExecuteOptions.prompt`；`EngineRequest.opening`、`recap`；`engine-pi` 改用它们，删掉自己的三个函数；对照测试 | 无 |
-| P2 | 项目那几行进系统提示词，起标题的话由 `titles.ts` 写；守护测试 | 无 |
+| P1 | `turn-prompt.ts`、`TurnPrompt` 接口和 `ExecuteOptions.prompt`；`EngineRequest.opening`、`recap`；`engine-pi` 改用它们，删掉 `composePrompt`、`composeHistory`；对照测试；守护测试 | 无 |
+| P2 | 项目那几行进系统提示词，起标题的话由 `titles.ts` 写（删掉 `titlePrompt`） | 无 |
 
 每步一个 PR，只动核心的类型、服务端和 `engine-pi`，不加迁移。
+
+**P1 做了（2026-12-23）：**
+- 开场和前情在 `server/src/turn-prompt.ts`，`home.ts` 经 `ExecuteOptions.prompt` 交给核心。不传时用核心的 `bareTurn`：什么都不加，只给测试用。
+- `RunJob` 的 `prompt`、`history`、`locale` 换成 `opening`、`goal`、`recap`。worker 用 `modelTurn` 按 §3.3 的顺序接起来（`engine-pi/test/model-turn.test.ts`）。
+- 对照：改之前用旧的 `composePrompt`、`composeHistory` 拼了 25 种开场、3 种前情，存在 `server/test/fixtures/turn-prompts.json`；改之后逐字相同（`server/test/turn-prompt.test.ts`）。标题的对照留到 P2。
+- 守护测试挪到了 P1：P1 做完，`engine-pi/src` 里就已经不出现任何模块工具的名字（只查带下划线的名字，单个词的 `propose` 和句子里的词分不开）。
+- 只有一处和以前不完全一样：开发会话里 `/skill:` 开头的消息，「要不要换语言回答」以前看的是展开后的技能全文，现在看用户自己打的字（§3.1 写的就是这样）。只有技能正文是中文、用户一个中文字都没打，或者反过来，结果才会不同。
 
 ## 9. 没有选的做法
 

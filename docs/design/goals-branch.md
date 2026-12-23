@@ -132,6 +132,7 @@
   - `JobClock` 没有 `runState` 了，`JobRun` 没有 `failed` 了。不改的话编译不过。
   - `modules/goals/src/tidy.ts` 的桌面整理改成记在差事单上：新的迁移把 `goal_tidy` 的 `run` 去掉，用 `TICKET_KEY` 引用单子，旧的一行用 `carryTicket` 接过来；跑完没有、成没成，读单子（`getTicket`、`latestTicket`）；没成以后什么时候再试，用 `retryAt`；工具写之前问 `ticketOf`。
   - 改完删掉 `packages/server/test/module-types.test.ts` 里 `NOT_A_JOB` 的 `goal_tidy.run`。
+- 主线把一轮里放在用户的话前面的那段挪到了服务端（[turn-prompt.md](turn-prompt.md) P1）。`packages/core/src/executor.ts` 拼 `request` 的地方会冲突：目标模式改的是 `instructions:` 那一行（加上 `profile.talk`），主线改的是它前后几行（`goal`、`context`、`today` 这些放进了 `turn`，多了 `opening`、`recap`）。两边都收下。目标模式往开场里加话的话，加在 `packages/server/src/turn-prompt.ts`，不要加回 `engine-pi`。
 - 同步做完，就删掉这一段。
 
 ## 7. 没有选的做法

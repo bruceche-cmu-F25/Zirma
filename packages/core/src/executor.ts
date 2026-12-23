@@ -119,6 +119,14 @@ export interface EngineRequest {
   context?: ViewContext;
   /** Earlier turns of the same conversation, oldest first. Context, not instructions. */
   history: Array<{ role: "user" | "assistant"; text: string }>;
+  /** What goes before the user's words, written by Zirma (TurnPrompt.opening); empty when there is nothing to say.
+   * The adapter gives the model, in this order: `recap` (when its session starts empty), `opening`, a blank line,
+   * `goal` (with the engine's own commands in it expanded, if it has any), then what it says of `attachments`. It
+   * adds, drops and rewrites none of Zirma's words (docs/design/turn-prompt.md §3.3, engine-seam.md §3.5). */
+  opening: string;
+  /** `history` as the model reads it, for an engine whose session starts empty (TurnPrompt.recap); null when there
+   * are no earlier turns. An engine that keeps the turns itself does not need it. */
+  recap: string | null;
   /** This turn's run id: an engine that keeps its own session records where in it each turn ended (`after`). */
   turn?: string;
   /** The turn this one goes on from (the newest version in use before it); null for the first. An engine that keeps
@@ -204,6 +212,21 @@ export interface EnginePort {
    * `model`: the conversation's own (`provider/model`); null for the user's default. */
   title?(input: { goal: string; reply: string; model: string | null }): Promise<string>;
 }
+/** What a turn puts around the user's words for the model: written where the modules are put together (server
+ * turn-prompt.ts), since it names their tools; placed in the request by the core; handed on as it is by the adapter
+ * (docs/design/turn-prompt.md). The core knows these words are there, not what they say. */
+export interface TurnPrompt {
+  /** What goes before the user's words: the day, what they were looking at, how to answer. `goal` is there for the
+   * language the words are in; the opening does not repeat them. */
+  opening(turn: TurnFacts): string;
+  /** Earlier turns as the model reads them, for an engine whose session starts empty; null when there are none. */
+  recap(history: EngineRequest["history"], assistant?: string): string | null;
+}
+export type TurnFacts = Pick<EngineRequest, "goal" | "context" | "today" | "now" | "timezone" | "locale">;
+/** Nothing put around the user's words: an engine gets them alone, and no recap. For tests; the home node passes
+ * Zirma's own (server turn-prompt.ts). */
+export const bareTurn: TurnPrompt = { opening: () => "", recap: () => null };
+
 /** Not recorded: what a device may show while a run works. The reply so far, or what the model is doing before it. */
 export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing });
 export interface ExecuteOptions {
@@ -228,6 +251,8 @@ export interface ExecuteOptions {
   protectedDirs?: readonly string[];
   /** What the user is asked before one of the engine's own tools goes on, in their language. English without it. */
   gateWords?: GateWords;
+  /** What each turn puts around the user's words for the model (TurnPrompt). Nothing without it (bareTurn). */
+  prompt?: TurnPrompt;
 }
 
 class Stop extends Error {
@@ -417,6 +442,17 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   const firing = firingContext(world, run);
   // The day this attempt began in, as its start recorded it (claimNextRun).
   const day = attemptDay(world, run.id);
+  const turn: TurnFacts = {
+    goal: run.goal,
+    ...(run.context ? { context: run.context } : {}),
+    today: day?.date ?? localDate(world.now()),
+    now: localTime(world.now()),
+    timezone: day?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    locale: userLocale(world),
+  };
+  const history = firing ? firing.history : conversationBefore(world, run);
+  const assistant = assistantNameOf(getSettings(world));
+  const words = options.prompt ?? bareTurn;
   const request: EngineRequest = {
     ...(workspace ? { workspace } : {}),
     ...(attachments.length ? { attachments } : {}),
@@ -425,19 +461,16 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     ...(conversation.speed ? { speed: conversation.speed } : {}),
     onUsage: (usage) => note("usage", { ...usage }),
     thread: run.conversationId,
-    goal: run.goal,
-    ...(run.context ? { context: run.context } : {}),
+    ...turn,
+    opening: words.opening(turn),
     instructions: workspace && profile.modes ? `${profile.instructions}\n\n${profile.modes[workspace.mode]}` : profile.instructions,
-    history: firing ? firing.history : conversationBefore(world, run),
+    history,
+    recap: words.recap(history, assistant),
     turn: run.id,
     after: firing ? firing.after : runAfter(world, run),
     branched: firing ? true : runBranches(world, run),
     tools,
-    today: day?.date ?? localDate(world.now()),
-    now: localTime(world.now()),
-    timezone: day?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-    locale: userLocale(world),
-    assistant: assistantNameOf(getSettings(world)),
+    assistant,
     onText: options.onLive ? (text) => options.onLive!({ runId: run.id, conversationId: run.conversationId, text }) : undefined,
     onDoing: options.onLive ? (doing) => options.onLive!({
       runId: run.id, conversationId: run.conversationId,

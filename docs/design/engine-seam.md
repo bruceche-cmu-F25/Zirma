@@ -202,6 +202,7 @@ export class EngineError extends Error {
 - 认不出的工具：没有翻译规则的，按"以后新加的种类"报上来，不能悄悄执行。
 - 拒绝、取消、丢租约之后，工具确实没有执行。
 - 报上来的路径就是工具真会打开的那个：适配器按引擎自己拼路径的规则拼，有测试拿引擎自己的函数逐条对照（Pi：`engine-pi/test/paths.test.ts`），引擎升级改了规则，测试先失败。
+- 交给模型的一轮按 `EngineRequest` 写好的顺序：`recap`（会话从空开始时）、`opening`、空一行、用户的话，再是它对发来的文件的交代。Zirma 写好的话不加、不删、不改写（[turn-prompt.md](turn-prompt.md) §3.3；Pi：`engine-pi/test/model-turn.test.ts`）。
 
 测试放在一处（`packages/core/test/engine-contract.ts` 一类的共用套件），每个适配器用自己的假模型跑它。**只转交的工具**只有在测试证明"里面每次调用都各自到 `before()`"时，才可以不经过 `before()`；Pi 的三个 MCP 资源工具不满足，改成按 `resource` 报上来。**做不到这种保证的能力默认关掉**：适配器不把它交给模型，等补上翻译和测试再开。这一条写进 `EngineRequest` 的注释，是每个适配器的义务。
 
