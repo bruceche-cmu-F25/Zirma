@@ -143,11 +143,11 @@ test("not read with nothing shown: said, and cleared once read; not read with so
   assert.deepEqual(reads.get(page("A").key), { data: undefined, failed: gone });
   const again = reads.again(page("A").key);
   asked[1].answer({ id: "A", text: "a" });
-  await again;
+  assert.equal(await again, true, "read");
   assert.deepEqual(reads.get(page("A").key), { data: { id: "A", text: "a" }, failed: null });
   const quiet = reads.again(page("A").key);
   asked[2].fail(new Error("offline again"));
-  await quiet;
+  assert.equal(await quiet, false, "not read: what is shown is from before");
   assert.deepEqual(reads.get(page("A").key), { data: { id: "A", text: "a" }, failed: null }, "what was shown stays");
   assert.equal(asked.length, 3, "and it does not try again on its own");
 });
@@ -211,5 +211,5 @@ test("a read nobody holds follows nothing, and is gone once let go", async () =>
   reads.saw(state({ note: "n2" }));
   assert.equal(asked.length, 1);
   assert.equal(reads.get(page("A").key).data, undefined);
-  assert.equal(await reads.again(page("A").key), undefined, "again() on what is not held settles at once");
+  assert.equal(await reads.again(page("A").key), false, "again() on what is not held settles at once: nothing was read");
 });

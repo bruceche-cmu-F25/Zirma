@@ -3,11 +3,12 @@
  * page follows the notes while it stays open. Another device puts 「[[A]]」 in page B: A, open here, lists B under
  * 「提到这页的」 without being opened again. Its history, open beside it, gains the change another device saved to A,
  * and A's words come in, nothing being unsaved here. 「最近删除」, open, lists a page deleted elsewhere meanwhile, and
- * one put back from it keeps its row, to open it (R4). In Chinese and English, wide and at a phone's width, nothing
+ * one put back from it keeps its row, to open it (R4). Words saved elsewhere right after the user's own save come in too,
+ * and a page whose file goes while pages are under it keeps its words and says so. In Chinese and English, wide and at a phone's width, nothing
  * overlapping. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
 import { createNotesModule } from "@zirma/module-notes";
@@ -169,6 +170,93 @@ for (const locale of ["en", "zh"]) {
     assert.equal(await page.evaluate(() => window.lostWords), false, "the words saved since never went");
     assert.match(await doc.textContent(), /One\. Two\. Three\./);
     assert.match((await pageNow("Kafka")).text, /One\. Two\. Three\./);
+  });
+}
+
+/** A page open here with a page under it, on a real node; `post` asks the node as another device would. */
+async function openedPage(t, name, locale, width) {
+  const browser = await chrome(t);
+  const { dataDir, serve } = throwawayWorld(t, name);
+  const root = join(dataDir, "Notes");
+  mkdirSync(join(root, "Kafka"), { recursive: true });
+  const notes = createNotesModule({ defaultRoot: root });
+  const { home, base } = await serve({ modules: [notes] });
+  updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+  writeFileSync(join(root, "Kafka.md"), "One.\n");
+  writeFileSync(join(root, "Kafka", "Logs.md"), "Append only.\n");
+  const sync = () => notes.sync.run(home.world, {}, new AbortController().signal);
+  await sync();
+  const post = async (path, body) => {
+    const response = await fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const text = await response.text();
+    assert.equal(response.status, 200, `${path}: ${text}`);
+    return JSON.parse(text);
+  };
+  const page = await browser.newPage({ viewport: { width, height: 790 }, locale: locale === "en" ? "en-US" : "zh-CN" });
+  page.setDefaultTimeout(6000);
+  await page.goto(`${base}/#p=note.list&item=Kafka`);
+  const doc = page.locator(".nt-doc");
+  await doc.getByText("One.").waitFor();
+  return { root, sync, post, page, doc };
+}
+
+test("Notes: words another device saved right after the user's own save come into the open page", async (t) => {
+  const { post, page, doc } = await openedPage(t, "notes-follow-after", "en", 1000);
+  // The user's save lands; before this window hears so, another device adds a line. Nothing changes after that.
+  let added = false;
+  await page.route("**/api/notes/save", async (route) => {
+    const response = await route.fetch();
+    if (!added) {
+      added = true;
+      const { result: found } = await post("/api/queries/note.page", { input: { id: "Kafka" } });
+      await post("/api/notes/save", { library: found.library, id: "Kafka", base: found.fp, text: `${found.text}\nFrom the phone.\n` });
+    }
+    await route.fulfill({ response });
+  });
+  await doc.getByText("One.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Two.");
+  await doc.getByText("From the phone.").waitFor();
+  // The cursor is still where the user was writing: what is typed next goes on from there.
+  await page.keyboard.type(" Three.");
+  assert.match(await doc.textContent(), /One\. Two\. Three\.\s*From the phone\./);
+  // And ⌘Z takes back the user's own words, not the other device's.
+  await page.keyboard.press("ControlOrMeta+z");
+  assert.match(await doc.textContent(), /From the phone\./);
+  assert.doesNotMatch(await doc.textContent(), /Three/);
+});
+
+test("Notes: the page not read again after a save keeps the words just saved", async (t) => {
+  const { root, page, doc } = await openedPage(t, "notes-follow-unread", "en", 1000);
+  let refused = 0;
+  await page.route("**/api/queries/note.page", (route) => { refused++; return route.fulfill({ status: 500, json: {} }); });
+  await doc.getByText("One.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Two.");
+  for (let tries = 0; !readFileSync(join(root, "Kafka.md"), "utf8").includes("Two.") || !refused; tries++) {
+    assert.ok(tries < 60, "saved, then read again");
+    await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(600);
+  assert.match(await doc.textContent(), /One\. Two\./);
+});
+
+for (const [locale, width] of [["en", 1180], ["zh", 390]]) {
+  test(`Notes (${locale}, ${width}px): an open page with pages under it, its file deleted elsewhere, keeps its words and says so`, async (t) => {
+    const gone = locale === "en" ? "This page was deleted or renamed elsewhere." : "这一页在别处被删了或改了名。";
+    const { root, sync, page, doc } = await openedPage(t, "notes-follow-gone", locale, width);
+    unlinkSync(join(root, "Kafka.md"));
+    await sync();
+    const banner = page.locator(".nt-banner[role=alert]");
+    await banner.filter({ hasText: gone }).waitFor();
+    assert.match(await doc.textContent(), /One\./, "the words are still here");
+    assert.deepEqual(await overlaps(page, ".nt-banner, .nt-title, .nt-doc"), []);
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `notes-follow-gone-${locale}-${width}.png`) });
+    // The file is back, as it was (another app put it there again): nothing to say.
+    writeFileSync(join(root, "Kafka.md"), "One.\n");
+    await sync();
+    await banner.waitFor({ state: "detached" });
+    assert.match(await doc.textContent(), /One\./);
   });
 }
 
