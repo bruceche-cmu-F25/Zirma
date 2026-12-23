@@ -10,6 +10,7 @@ import { addReject, addSkip, noteKept, removeReject, removeSkip } from "./layer-
 import { addedLines } from "./kept-format.ts";
 import { markAgain, zirmaWrote, type WrittenFrom } from "./marks.ts";
 import { indexLibrary, indexOne } from "./page-index.ts";
+import { namesOf, relink } from "./relink.ts";
 
 /* ── Writing it down ── */
 
@@ -196,10 +197,12 @@ export function flipHistory(world: World, library: Library, entryId: string, red
       case "rename": {
         const [now, back] = redo ? [extra.from, extra.to] : [extra.to, extra.from];
         world.tx(() => {
+          const names = namesOf(world, now);
           pageWrites(world, library).move(now, back);
           followPage(world, { from: now, to: back, under: true });
           indexLibrary(world, library);
           mark();
+          relink(world, library, names, now, back);
         });
         return { ok: true };
       }
