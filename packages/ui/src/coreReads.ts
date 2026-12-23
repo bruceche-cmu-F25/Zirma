@@ -4,7 +4,7 @@
  * or by another app on this Mac. So each is read again when the window or the stream comes back (`looked`), and by
  * the page that changed it (`again`). Once the home node tells of such a change in an event, its read gets an `after`
  * here, and nothing else changes (§9.3). */
-import type { ArchivedConversation, ConnectionsResponse, CoreEvent, McpConnectorsResponse, ModelAccountsResponse, ModelsResponse, NewProjectDefaults, ProjectBranches, RemoteResponse, Run, RunSources, SessionBranch, SessionChanges, SessionPullRequest, SkillsResponse, VoiceStatus, WebResponse } from "@zirma/protocol";
+import { runStopped, type ArchivedConversation, type ConnectionsResponse, type CoreEvent, type McpConnectorsResponse, type ModelAccountsResponse, type ModelsResponse, type NewProjectDefaults, type ProjectBranches, type RemoteResponse, type Run, type RunSources, type SessionBranch, type SessionChanges, type SessionPullRequest, type SkillsResponse, type VoiceStatus, type WebResponse } from "@zirma/protocol";
 import type { Read } from "./reads.ts";
 
 const looked = <T>(key: string, run: Read<T>["run"]): Read<T> => ({ key: `core ${key}`, run, looked: true });
@@ -24,15 +24,14 @@ export const DEVICES: Read<RemoteResponse> = { key: "core devices", run: (api) =
 
 /** A development session's work changes with its runs and the files they write; what changes outside Zirma (a commit
  * in the user's own terminal) shows when the window comes back. */
-const working = (event: CoreEvent) => event.kind === "file.changed" || event.kind === "run.completed" || event.kind === "run.failed";
-const ran = (event: CoreEvent) => event.kind === "run.completed" || event.kind === "run.failed";
+const working = (event: CoreEvent) => event.kind === "file.changed" || runStopped(event);
 /** Its changed files. */
 export const sessionChanges = (id: string): Read<SessionChanges> => ({ key: `core changes ${id}`, run: (api) => api.changes(id), after: working, looked: true });
 /** Where its branch stands (git on the home node). */
 export const sessionBranch = (id: string): Read<SessionBranch> => ({ key: `core branch ${id}`, run: (api) => api.branch(id), after: working, looked: true });
-/** Its branch's pull request. This asks GitHub, so only when a run ends (it may have pushed, or opened one) and when
+/** Its branch's pull request. This asks GitHub, so only when a run stops (it may have pushed, or opened one) and when
  * the window comes back (it may have been merged). */
-export const sessionPullRequest = (id: string, branch: string): Read<SessionPullRequest> => ({ key: `core pr ${id} ${branch}`, run: (api) => api.pullRequest(id), after: ran, looked: true });
+export const sessionPullRequest = (id: string, branch: string): Read<SessionPullRequest> => ({ key: `core pr ${id} ${branch}`, run: (api) => api.pullRequest(id), after: runStopped, looked: true });
 /** What a commit of these files would be, with the token that commits exactly that: read once, never followed, so the
  * card commits what it shows. */
 export const commitPreview = (id: string, paths: readonly string[]): Read<{ token: string; patch: string }> => ({ key: `core commit ${id} ${JSON.stringify(paths)}`, run: (api) => api.commitPreview(id, [...paths]) });

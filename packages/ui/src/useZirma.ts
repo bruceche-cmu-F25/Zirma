@@ -2,7 +2,7 @@
  * event stream says something changed. What runs are writing right now is kept beside it (live.ts), and so are the
  * reads of what the snapshot does not hold (reads.ts): they hear here what they follow.
  */
-import { ASSISTANT_ACTOR } from "@zirma/protocol";
+import { ASSISTANT_ACTOR, runStopped } from "@zirma/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoreEvent, StateResponse } from "@zirma/protocol";
 import { isUnpaired, type Connection } from "./api.ts";
@@ -14,7 +14,6 @@ import { heldRevisions, mergeState } from "./stateMerge.ts";
 /** A run's own progress: recorded for the conversation it is in (which follows the events itself), and changes
  * nothing the state holds. A working run records dozens of them, so the state is not read again for each. */
 const NOT_STATE = new Set(["run.step", "run.usage"]);
-const RUN_ENDED = new Set(["run.completed", "run.failed", "run.cancelled", "run.interrupted"]);
 
 export interface Zirma {
   state: StateResponse | null;
@@ -86,7 +85,7 @@ export function useZirma(): Zirma {
       setFresh((current) => new Set(current).add(subject));
       window.setTimeout(() => setFresh((current) => { const next = new Set(current); next.delete(subject); return next; }), 2400);
     }
-    if (event.runId && RUN_ENDED.has(event.kind)) liveReplies.end(event.runId);
+    if (event.runId && runStopped(event)) liveReplies.end(event.runId);
     for (const listener of listeners.current) listener(event);
     reads.heard(event);
     if (!NOT_STATE.has(event.kind)) scheduleRefresh();
