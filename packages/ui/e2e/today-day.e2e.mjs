@@ -18,13 +18,13 @@ const WORDS = {
   zh: {
     goal: "看看这个", who: "「看看这个」在等你回答。", why: "截图里能看到父页叫「Reading list」，但没有磁盘路径。", options: ["可以，就这样新增", "先不用"], own: "自己说", said: "放到另一页", command: "要运行这条命令吗？", answer: "去回答", ask: "可以只检查 ~/Documents/pages/Reading list/，确认匹配后新增《2026-12-22 | 几种笔记方法的比较和取舍》吗？",
     brief: "早报", lead: "Sam，建议先看物业的停水通知，因为明天上午九点开始停水，最好今晚存一点水，洗衣服也挪到后天。", todo: "把上个季度的发票按月份整理好", offer: "放进 11:30", late: "交水电费",
-    past: "钢琴练习", all: "看讲座录像", review: "设计评审", run: "跑步", dentist: "看牙", done: ["几种笔记方法的比较", "整理上周的会议记录", "比较三家宽带", "订周末的火车票"], more: "还有 1 件办完的",
+    past: "钢琴练习", all: "看讲座录像", review: "设计评审", run: "跑步", dentist: "看牙", done: ["几种笔记方法的比较", "整理上周的会议记录", "比较三家宽带", "订周末的火车票", "把旅行照片分好类", "查这周的天气", "列一份搬家清单", "改完简历的英文版"], more: "还有 5 件办完的",
     none: "后面没有安排了", next: "下一件是 14:00 的设计评审。", tomorrow: "明天", first: "明天第一件是 10:00 的钢琴练习。",
   },
   en: {
     goal: "Have a look at this", who: "“Have a look at this” is waiting for your answer.", why: "The screenshot shows the parent page is called “Reading list” but not where it is on disk.", options: ["Yes, add it there", "Not now"], own: "In my own words", said: "Put it on another page", command: "Run this command?", answer: "Answer", ask: "May I look only in ~/Documents/pages/Reading list/ and, if it matches, add “2026-12-22 | Ways to take notes”?",
     brief: "Morning brief", lead: "Sam, start with the notice from the building: the water is off from nine tomorrow, so fill a jug tonight and move the laundry to Thursday.", todo: "Sort the invoices of last quarter by month", offer: "Put at 11:30", late: "Pay the bills",
-    past: "Piano practice", all: "Watch the lectures", review: "Design review", run: "Run", dentist: "Dentist", done: ["Ways to take notes", "Last week's meeting notes", "Broadband compared", "Weekend train tickets"], more: "1 more finished",
+    past: "Piano practice", all: "Watch the lectures", review: "Design review", run: "Run", dentist: "Dentist", done: ["Ways to take notes", "Last week's meeting notes", "Broadband compared", "Weekend train tickets", "Trip photos sorted", "This week's weather", "A list for the move", "The English CV, revised"], more: "5 more finished",
     none: "Nothing later today", next: "Next is Design review at 14:00.", tomorrow: "Tomorrow", first: "Tomorrow starts with Piano practice at 10:00.",
   },
 };

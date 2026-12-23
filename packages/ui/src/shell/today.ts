@@ -95,6 +95,7 @@ export interface TodayModel {
   mail: { state: "none" | "sendOnly" | "error" | "ok"; today: number; unread: number; rows: MailMessage[]; machine: number };
   doing: Array<{ run: Run; title: string; sub: string; session: boolean }>;
   upcoming?: { name: string; when: string };
+  /** All of it, the newest first: the page names the first few and counts the rest. */
   done: TodayDone[];
   /** Saved links the user filed under one of their topics and has not looked at yet, newest first, with the topic's
    * name and its area's colour. No area is special (docs/design/user-defined.md §2.2). */
@@ -104,7 +105,7 @@ export interface TodayModel {
   advice?: { text: string; name: string; k: string; at: string; automationId: string; inbox?: string };
 }
 
-const TOP = 3, MAIL_ROWS = 4, DONE_ROWS = 6, STUDY_ROWS = 2, OVERDUE_ROWS = 3;
+const TOP = 3, MAIL_ROWS = 4, STUDY_ROWS = 2, OVERDUE_ROWS = 3;
 /** Whole days from one date to a later one. */
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
@@ -215,7 +216,7 @@ export function todayModel(state: StateResponse, now: number = Date.now(), keep:
     ...state.conversations.filter((conversation) => conversation.unreadReplyId && !results.some((item) => item.conversationId === conversation.id))
       .map((conversation): TodayDone => ({ key: `c:${conversation.id}`, title: conversation.title, sub: conversation.lastGoal && conversation.lastGoal !== conversation.title ? conversation.lastGoal : "",
         at: conversation.updatedAt, conversationId: conversation.id, session: !!conversation.projectId })),
-  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, DONE_ROWS);
+  ].sort((a, b) => b.at.localeCompare(a.at));
 
   return {
     now, date, part, ...(advice ? { advice } : {}),
