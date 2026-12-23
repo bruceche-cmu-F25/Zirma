@@ -38,7 +38,7 @@ function daysAgo(iso: string, now = new Date()): number {
 /** Below this page width the list and the conversation take turns. */
 const NARROW = 720;
 
-export function Chats({ state, side, go, selected, onSelect, onShowArchive, onArchive, highlighted, pageTitle, automationTitle, onEvent, onView }: ChatProps & {
+export function Chats({ state, side, go, selected, onSelect, arriving, onArrived, onShowArchive, onArchive, highlighted, pageTitle, automationTitle, onEvent, onView }: ChatProps & {
   state: StateResponse; side: HTMLElement | null;
   /** Goes to another page: where a conversation put in a note went. */
   go(page: string, item?: string): void;
@@ -49,8 +49,10 @@ export function Chats({ state, side, go, selected, onSelect, onShowArchive, onAr
   // Narrow or not is known before the first paint: a phone never draws the conversation beside the list for a frame
   // and then takes it away. A narrow window means a narrow page; the page's own width settles it before the paint.
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < NARROW);
-  // On a narrow page, whether the list is showing (else the open conversation).
-  const [listing, setListing] = useState(true);
+  // On a narrow page, whether the list is showing (else the open conversation): the list first, unless the user was
+  // taken to a conversation.
+  const [listing, setListing] = useState(!arriving);
+  useLayoutEffect(() => { if (arriving) { setListing(false); onArrived(); } }, [arriving, onArrived]);
   const [menu, setMenu] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   /** 「放进笔记」 chosen on this conversation: the pages to put it in are shown (notes-links-chats.md §4). */
@@ -58,9 +60,8 @@ export function Chats({ state, side, go, selected, onSelect, onShowArchive, onAr
   const { archive, archiving, archiveError, asking, dialogs } = useArchive(onArchive);
   const conversations = dailyConversations(state).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const open = conversations.find((conversation) => conversation.id === selected);
-  // The pages of the notes it is used in, asked again whenever the notes change (one put in a note here, say).
-  const notes = snapshotOf(state, "note");
-  const used = useUsedIn(selected ? chatAddress(selected) : null, notes?.pages);
+  // The pages of the notes it is used in: read again whenever the notes change (one put in a note here, say).
+  const used = useUsedIn(selected ? chatAddress(selected) : null);
 
   useLayoutEffect(() => {
     const element = page.current;
@@ -145,8 +146,8 @@ export function Chats({ state, side, go, selected, onSelect, onShowArchive, onAr
               Narrow, with the list in the page, the way back to the list stands before them. */}
           <Conversation key={selected ?? "new"} id={selected} highlighted={highlighted} slim tuning preferredModel={state.settings?.model} suggestions={[]}
             pageTitle={pageTitle} automationTitle={automationTitle} onEvent={onEvent} onView={onView} onStarted={(id) => onSelect(id)}
-            head={(from) => (
-              <TalkHead title={selected ? open?.title ?? "…" : t("conv.new")} place={from ? { icon: "page", text: t("talk.from", { page: from }) } : null}
+            head={(from, title) => (
+              <TalkHead title={selected ? open?.title ?? title ?? "…" : t("conv.new")} place={from ? { icon: "page", text: t("talk.from", { page: from }) } : null}
                 used={<UsedIn pages={used} onOpen={(id) => go("note.list", id)} />}
                 lead={listHere && narrow && <button type="button" className="icon-btn" onClick={() => setListing(true)} aria-label={t("chat.all")} title={t("chat.all")}><Icon name="back" /></button>} />
             )} />

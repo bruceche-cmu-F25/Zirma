@@ -13,6 +13,9 @@ const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 /** A failed request let go without a word (docs/design/errors.md §4.6), a comment in the empty body included: a
  * reason belongs in quietly(work, why), where it is one of a few that are allowed. */
 const SILENT = /\.catch\(\s*\(\)\s*=>\s*(\{\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*\}|null|undefined)\s*\)/g;
+/** The same, handed to `.then` as what to do on failure: `.then(next, () => {})`. The first argument may hold calls
+ * two deep (`(next) => setList(next.items)`). */
+const SILENT_THEN = /\.then\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*?,\s*\(\)\s*=>\s*(\{\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*\}|null|undefined)\s*\)/g;
 /** A caught failure's own words read out for showing (§4.3, §5): they are the home node's English, and may name a
  * path. Comparing them (`=== "denied"`) is fine. */
 const RAW_MESSAGE = /\b(?:reason|error)(?: as Error\))?\.message\b(?!\s*[!=]==)/g;
@@ -32,7 +35,8 @@ const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: tru
 test("no failed request is let go without a word, except through quietly(work, why)", () => {
   const found: string[] = [];
   for (const path of sources(SRC)) {
-    const count = readFileSync(path, "utf8").match(SILENT)?.length ?? 0;
+    const text = readFileSync(path, "utf8");
+    const count = (text.match(SILENT)?.length ?? 0) + (text.match(SILENT_THEN)?.length ?? 0);
     if (count) found.push(`${relative(SRC, path).split("\\").join("/")} (${count})`);
   }
   assert.deepEqual(found, [], "A request's failure is swallowed. Tell it (errors.md §4.1: useTell, or ReadFailed where a page would be empty) or use quietly(work, why).");

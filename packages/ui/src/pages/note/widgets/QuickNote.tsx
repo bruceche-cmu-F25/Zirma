@@ -1,12 +1,14 @@
 /** A quick note (docs/design/workbench.md §5.2 速记): a slip to write on, kept on a page of the bench's folder, each
  * day's notes under that day (the home node appends them, modules/notes jot.ts). The page is made by the first note,
  * not before. Drawn large, the slip shows the last thing noted under it; the whole page is one press away. */
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { lastJot, propOf } from "@zirma/module-notes/markdown";
 import type { PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../../client.tsx";
-import { failureKind, quietly } from "../../../failure.ts";
+import { failureKind } from "../../../failure.ts";
 import { t } from "../../../i18n/index.ts";
+import { query } from "../../../reads.ts";
+import { useRead } from "../../../useRead.ts";
 import { useAct, useTell } from "../../../shell/Tell.tsx";
 import { notesReason } from "../addresses.ts";
 import { jotPage } from "./where.ts";
@@ -29,20 +31,13 @@ export function QuickNote({ widget, main }: WidgetProps) {
   const to = jotPage(page.folder, said);
   const [words, setWords] = useState(() => (to ? drafts.get(to) ?? "" : ""));
   const [busy, setBusy] = useState(false);
-  const [last, setLast] = useState<string | null>(null);
   const there = !!to && world.pages.some((one) => one.file && one.id === to);
-  const mtime = to ? world.pages.find((one) => one.id === to)?.mtime : undefined;
 
-  // The last thing noted, read from the page itself: it is the user's page, and may have been written in by hand.
-  const read = useCallback(async () => {
-    if (!to || !main) return;
-    const found = await api.query<PageDetail & { error?: string }>("note.page", { id: to });
-    setLast(found.error ? null : lastJot(found.text)?.words ?? null);
-  }, [api, to, main]);
-  useEffect(() => {
-    if (!there) { setLast(null); return; }
-    void quietly(read(), "refresh");
-  }, [read, there, mtime]);
+  // The last thing noted, read from the page itself (and again whenever the notes change): it is the user's page, and
+  // may have been written in by hand. Not read, the slip is still there to write on; only that line is missing.
+  const jotted = useRead<PageDetail & { error?: string }>(to && there && main ? query("note.page", { id: to }) : null);
+  const found = jotted.data;
+  const last = useMemo(() => (found && !found.error ? lastJot(found.text)?.words ?? null : null), [found]);
 
   const keep = act(async () => {
     const text = words.trim();
@@ -58,7 +53,7 @@ export function QuickNote({ widget, main }: WidgetProps) {
       if (!body) return;
       drafts.delete(to);
       setWords("");
-      if (main) setLast(text);
+      void jotted.again();
       tell.say({ text: t("bench.note.kept", { page: body.id.split("/").pop()! }), look: () => world.open(body.id) });
     } finally { setBusy(false); }
   });

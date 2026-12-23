@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultPick, findItems, type FindSources } from "../src/shell/find.ts";
+import { defaultPick, findItems, findSaid, nearWords, type FindSources } from "../src/shell/find.ts";
 
 const went: string[] = [];
 const sources: FindSources = {
@@ -84,4 +84,24 @@ test("under the notes the bar finds their pages first, and Enter still asks", ()
   assert.equal(defaultPick(both), 1);
   assert.equal(findItems("", { ...sources, notes }).some((item) => item.kind === "note"), false, "with no words no notes are listed");
   assert.equal(findItems("手冲", sources).length, 0, "away from the notes the bar does not list them");
+});
+
+test("a conversation the words were said in comes under those named so, each once, with its line near the words", () => {
+  const at = "2026-12-01T09:00:00.000Z";
+  const opened: string[] = [];
+  const said = findSaid("Leo", [
+    { id: "c2", title: "Mail from Leo", project: null, archived: false, turn: "r2", at, line: "Leo asks about Friday" },
+    { id: "c9", title: "Friday", project: null, archived: true, turn: "r9", at, line: "The review moved, so tell leo before lunch" },
+    { id: "s1", title: "Page head", project: "Shop", archived: false, turn: "r5", at, line: "leo" },
+  ], findItems("Leo", sources), { onFound: (one) => opened.push(`${one.id}@${one.turn}`) });
+  assert.deepEqual(said.map((item) => [item.id, item.detail, item.icon, item.hint]), [["conv:c9", "…so tell leo before lunch", "chat", undefined], ["conv:s1", "leo", "code", "Shop"]]);
+  said[0].run();
+  assert.deepEqual(opened, ["c9@r9"]);
+});
+
+test("a line is cut to start near the words, and left whole when they are near its start already", () => {
+  assert.equal(nearWords("我们最后定了去三亚，12 月中旬人少", "三亚"), "我们最后定了去三亚，12 月中旬人少");
+  assert.equal(nearWords("海边和山里都比过了，家属也问了，最后定了去三亚", "三亚 最后"), "…了，家属也问了，最后定了去三亚");
+  assert.equal(nearWords("一二，三四五六七八九三亚", "三亚"), "…三四五六七八九三亚", "no mark of punctuation right after the cut");
+  assert.equal(nearWords("nothing here", "zebra"), "nothing here");
 });

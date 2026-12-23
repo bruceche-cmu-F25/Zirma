@@ -1,6 +1,6 @@
 /** The ways to start a page that the notes offer (docs/design/notes-agent.md §3.3b): on an empty page, and above the
  * input once something is put in it, a few short phrases (「记成笔记」「讲给我听」…). A click puts the phrase in the
- * input; sent with nothing else said, the first one is meant.
+ * input; something sent on an empty page with nothing said, the first one is meant.
  *
  * They are the user's: a sample to start from, theirs to change, delete or add to, and to set back (ARCHITECTURE §9.1).
  * Kept in the one row of `note_rules`, beside the old words on tidying and explaining (guide.ts). */

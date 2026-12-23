@@ -71,7 +71,8 @@ test("upgrade retires every old conversation's result notice and rebuilds the re
   const dir = mkdtempSync(join(tmpdir(), "alfred-delivery-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "world.sqlite"), now = Date.now();
-  const old = openWorld(path, CORE_MIGRATIONS.filter((m) => Number(m.id.split(":")[1]) < 20));
+  // Today's run code ends a job's ticket wherever a run stops (job-tickets.ts), so the old world has that table too.
+  const old = openWorld(path, CORE_MIGRATIONS.filter((m) => Number(m.id.split(":")[1]) < 20 || m.id === "core:44"));
   reportPresence(old, { clientId: "mac", kind: "active", now });
   const notices: string[] = [];
   for (const [i, goal] of ["Tell me the time.", "整理完这份报告告诉我"].entries()) {
@@ -138,7 +139,8 @@ test("upgrade keeps an already-read latest edition read and retires earlier unre
   const dir = mkdtempSync(join(tmpdir(), "alfred-brief-upgrade-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "world.sqlite");
-  const old = openWorld(path, CORE_MIGRATIONS.filter((m) => Number(m.id.split(":")[1]) < 20));
+  // Today's run code ends a job's ticket wherever a run stops (job-tickets.ts), so the old world has that table too.
+  const old = openWorld(path, CORE_MIGRATIONS.filter((m) => Number(m.id.split(":")[1]) < 20 || m.id === "core:44"));
   oldAutomation(old, { id: "brief1", template: "brief", schedule: { at: "07:30", days: [1, 2, 3, 4, 5, 6, 7] }, enabled: false, at: Date.now() });
   const rule = { id: "brief1" };
   const ids: string[] = [];

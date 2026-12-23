@@ -5,8 +5,10 @@
  *   one line each, changed and removed in place, added at the foot, with the sample to go back to.
  * - Words on tidying or explaining a user saved before v0.4: still followed in place of that part of Zirma's guide,
  *   a row each that can be read and removed. Nothing shows when there are none. */
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useClient } from "../../client.tsx";
+import { query } from "../../reads.ts";
+import { useRead } from "../../useRead.ts";
 import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
@@ -21,29 +23,25 @@ interface WritingSettings { old: { keep: string | null; explain: string | null }
 const STARTERS_MAX = 8;
 const STARTER_CHARS = 40;
 
+/** The notes' writing rules: the ways to start a page and the old rules, one read for both rows. */
+const RULES = query<WritingSettings>("note.rules", {});
+
 export function Starters() {
   const api = useClient();
-  const [found, setFound] = useState<WritingSettings["starters"] | null>(null);
+  const rules = useRead(RULES);
+  const found = rules.data?.starters ?? null;
   const [draft, setDraft] = useState<Record<number, string>>({});
   const [fresh, setFresh] = useState("");
   const [problem, setProblem] = useProblem();
   const { busy, act } = useAction(setProblem);
-  const [readFailed, setReadFailed] = useState<unknown>(null);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    let live = true;
-    api.query<WritingSettings>("note.rules", {}).then((answer) => {
-      if (live) { setFound(answer.starters); setReadFailed(null); }
-    }, (error: unknown) => { if (live) setReadFailed(error); });
-    return () => { live = false; };
-  }, [api, tries]);
-  /** The whole list goes each time (null: back to the sample); the home node trims it and drops repeats. */
+  /** The whole list goes each time (null: back to the sample); the home node trims it and drops repeats. What is typed
+   * stays until the list is read again, so a line never shows what it said before. */
   const put = (list: string[] | null) => act(async () => {
-    const answer = (await api.op("note.rules", { starters: list })).result as WritingSettings;
-    setFound(answer.starters);
+    await api.op("note.rules", { starters: list });
+    await rules.again();
     setDraft({});
   });
-  if (!found) return readFailed ? <ReadFailed error={readFailed} retry={() => setTries((n) => n + 1)} /> : null;
+  if (!found) return rules.failed ? <ReadFailed error={rules.failed} retry={() => void rules.again()} /> : null;
   const list = found.list;
   /** One line changed in place: saved when left; left empty, it is removed. */
   const save = (index: number) => {
@@ -96,24 +94,20 @@ export function Starters() {
 
 export function OldRules() {
   const api = useClient();
-  const [old, setOld] = useState<WritingSettings["old"] | null>(null);
+  const rules = useRead(RULES);
+  // Nothing to show is the usual case; a failed read shows nothing either (the rows are only a way to remove).
+  const old = rules.data?.old ?? null;
   const [open, setOpen] = useState<"keep" | "explain" | null>(null);
   const [confirming, setConfirming] = useState<"keep" | "explain" | null>(null);
   const [said, setSaid] = useProblem();
-  useEffect(() => {
-    let live = true;
-    // Nothing to show is the usual case; a failed read shows nothing either (the rows are only a way to remove).
-    api.query<WritingSettings>("note.rules", {}).then((answer) => { if (live) setOld(answer.old); }, () => undefined);
-    return () => { live = false; };
-  }, [api]);
   if (!old) return null;
   const remove = async (part: "keep" | "explain") => {
     if (confirming !== part) { setConfirming(part); return; }
     setConfirming(null);
     setSaid(null);
     try {
-      const answer = (await api.op("note.rules", part === "keep" ? { tidy: null } : { explain: null })).result as WritingSettings;
-      setOld(answer.old);
+      await api.op("note.rules", part === "keep" ? { tidy: null } : { explain: null });
+      await rules.again();
       if (open === part) setOpen(null);
       setSaid(t("notes.old.removed"));
     } catch (reason) { setSaid(reason); }

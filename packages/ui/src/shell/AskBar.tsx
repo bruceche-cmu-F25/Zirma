@@ -43,10 +43,11 @@ import { needsDetails } from "./ProposalSteps.tsx";
 import { outcomeText } from "../proposalResult.ts";
 import { ConversationReply } from "../conversation/ConversationReply.tsx";
 import { Markdown } from "../markdown/Markdown.tsx";
+import { HandOffCard } from "../conversation/HandOff.tsx";
 import { describeReceipt, listedReceipts, memoryReceipt } from "../conversation/receipts.ts";
 import { KeptReceipt } from "../conversation/KeptReceipt.tsx";
 import { RunFailure } from "../conversation/RunFailure.tsx";
-import { doingLabel } from "../conversation/turnFacts.ts";
+import { doingLabel, handOffs } from "../conversation/turnFacts.ts";
 import { StopRun, stoppableRun } from "../conversation/StopRun.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { AttachChips, useAttachments } from "../conversation/attach.tsx";
@@ -115,6 +116,8 @@ interface CardProps {
   doing?: string;
   receipts: CoreEvent[];
   proposal?: Proposal;
+  /** Work it handed to a development session. */
+  hand: ReturnType<typeof handOffs>;
   /** What accepting or declining here came to, once the proposal is no longer open. */
   decided?: string;
   onOpen(): void;
@@ -125,7 +128,7 @@ interface CardProps {
 }
 
 /** The newest turn: what was asked, in one quiet line, and Zirma's side of it. */
-function AskCard({ run, unread, live, doing, receipts, proposal, decided, onOpen, onProposal, onDecided, onClose, onHover }: CardProps) {
+function AskCard({ run, unread, live, doing, receipts, proposal, hand, decided, onOpen, onProposal, onDecided, onClose, onHover }: CardProps) {
   const api = useClient();
   const tell = useTell();
   const body = useRef<HTMLDivElement>(null);
@@ -151,6 +154,7 @@ function AskCard({ run, unread, live, doing, receipts, proposal, decided, onOpen
         <RunFailure run={run} />
         {run.state === "cancelled" && <p className="quiet">{t("run.cancelled")}</p>}
         {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}
+        {where !== "busy" && hand.map((one) => <HandOffCard key={one.id} hand={one} />)}
         {proposal && <Decide proposal={proposal} onLook={() => onProposal(proposal.id)} onDecided={onDecided} />}
         {decided && <p className="ask-did">{decided}</p>}
         {receipts.length > 0 && (
@@ -290,8 +294,11 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
   // The door came down: what is new is said here, so the card about the last turn goes down for it.
   useEffect(() => { if (door) { setError(null); setCard(false); setFocused(true); } }, [door]);
 
-  // What it is doing now, from its steps as they happen.
+  // What it is doing now, from its steps as they happen; and what it hands to a development session.
+  const [handed, setHanded] = useState<CoreEvent[]>([]);
+  const hand = handOffs(handed.filter((event) => event.runId === run?.id));
   useEffect(() => onEvent((event) => {
+    if (event.kind === "run.handoff") setHanded((now) => [...now.filter((one) => one.runId === event.runId && one.id !== event.id), event]);
     if (event.kind !== "run.step" || !event.runId) return;
     const label = String(event.payload.label ?? event.payload.tool ?? "");
     if (label === "Ask") return;
@@ -302,7 +309,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
   // A card that only confirmed something done folds away by itself. Not one that asks whether to note a fact: that
   // line waits for a yes or a no.
   const asksYou = receipts.some((event) => memoryReceipt(event)?.how === "asked");
-  const confirmed = card && run?.state === "completed" && receipts.length > 0 && !proposal && !asksYou;
+  const confirmed = card && run?.state === "completed" && receipts.length > 0 && !proposal && !asksYou && !hand.length;
   useEffect(() => {
     if (!confirmed) return;
     let timer = 0;
@@ -372,8 +379,8 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
     // so, with whatever was typed beside it ("only the conclusions").
     const words = about ? undefined : attachments.items.find((item) => item.words && item.state === "ready")?.words;
     const keep = !!words && !!find.notes;
-    // Files with no words: on a page that offers ways to start one, the first of them (notes-agent.md §3.3b #2).
-    const alone = pick?.offer?.begin[0] ?? t("attach.look");
+    // Files with no words: on an empty page of the notes, the first way to start one (notes-agent.md §3.3b #2).
+    const alone = pick?.offer?.alone ?? t("attach.look");
     // Links alone too: they are to be read.
     const goal = keep ? `${t("ask.paste.keep")}${text.trim() ? `${t("ask.paste.with")}${text.trim()}` : ""}` : text.trim() || (files.length ? alone : brought.length ? t("bring.look") : "");
     if (!goal || sending || attachments.busy) return;
@@ -490,7 +497,7 @@ export function AskBar({ state, selected, figure, suggestions, dock, cursor, kep
           {pages && <div className="ask-pick"><PagePicker where="bar" onDone={() => field.current?.focus()} /><PageChips /></div>}
           {!about && (attachments.items.length > 0 || brought.length > 0) && <div className="ask-files"><BroughtChips where="bar" />{attachments.items.length > 0 && <AttachChips attachments={attachments} />}</div>}
           {showCard && !about && (
-            <AskCard key={run.id} run={run} unread={state.conversations.find((chat) => chat.id === run.conversationId)?.unreadReplyId === run.id} live={words} doing={doing?.runId === run.id ? doing.label : undefined} receipts={receipts} proposal={proposal}
+            <AskCard key={run.id} run={run} unread={state.conversations.find((chat) => chat.id === run.conversationId)?.unreadReplyId === run.id} live={words} doing={doing?.runId === run.id ? doing.label : undefined} receipts={receipts} proposal={proposal} hand={hand}
               decided={decided?.runId === run.id ? decided.text : undefined}
               onOpen={onOpen} onProposal={onProposal} onDecided={(text) => { if (text) setDecided({ runId: run.id, text }); }} onClose={() => setCard(false)} onHover={(over) => { hovered.current = over; }} />
           )}

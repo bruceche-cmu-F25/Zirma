@@ -6,11 +6,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { SpeechServiceStatus, VoiceSettings as Voice, VoiceStatus } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
+import { VOICE } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { DEFAULT_ASSISTANT_NAME, setAssistant, t, useLocale } from "../../i18n/index.ts";
 import { hasMark, Logo } from "../../brand/Logo.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { say, stopSpeaking, useSpeaking, useVoiceSettings } from "../../speech/voice.ts";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said, useProblem } from "../../shell/Problem.tsx";
 import { failureWhy } from "../../failure.ts";
 
 const RATES: Array<[number, "slow" | "normal" | "fast"]> = [[0.85, "slow"], [1, "normal"], [1.2, "fast"]];
@@ -22,8 +24,11 @@ export function VoiceSettings({ local, assistantName }: { local: boolean; assist
   const locale = useLocale();
   const voice = useVoiceSettings();
   const speaking = useSpeaking() === TRY;
-  const [status, setStatus] = useState<VoiceStatus | null>(null);
-  const [error, setError] = useProblem();
+  // What voices there are (coreReads.ts). Not read, while there is nothing to show: said in this page's own line (E5).
+  const read = useRead(VOICE);
+  const status = read.data;
+  const [problem, setError] = useProblem();
+  const error = problem ?? (read.failed ? said(read.failed) : null);
   const [word, setWord] = useState("");
   // Its name: empty is Zirma's own.
   const [draftName, setDraftName] = useState<string | null>(null);
@@ -37,15 +42,14 @@ export function VoiceSettings({ local, assistantName }: { local: boolean; assist
     api.settings({ assistantName: next }).then(() => { setDraftName(null); setError(null); }, (reason: Error) => setError(reason));
   };
 
-  // What voices there are; while the model is being got ready, asked again now and then.
+  // While the model is being got ready, asked again now and then.
   const loading = status?.speak.model === "loading";
+  const again = read.again;
   useEffect(() => {
-    let live = true;
-    const load = () => api.voice().then((next) => { if (live) setStatus(next); }, (reason: Error) => { if (live) setError(reason); });
-    void load();
-    const timer = loading ? window.setInterval(load, 3000) : undefined;
-    return () => { live = false; window.clearInterval(timer); };
-  }, [loading, voice.voice]);
+    if (!loading) return;
+    const timer = window.setInterval(() => void again(), 3000);
+    return () => window.clearInterval(timer);
+  }, [loading, again]);
 
   const save = (patch: Partial<Voice>) => api.settings({ voice: patch }).then(() => setError(null), (reason: Error) => setError(reason));
   const speak = status?.speak;
@@ -107,7 +111,7 @@ export function VoiceSettings({ local, assistantName }: { local: boolean; assist
             <span className="set-end">
               {speak.model === "loading"
                 ? <span className="quiet small" role="status">{t("voice.settings.model.loading")}</span>
-                : <button type="button" className="set-button" onClick={() => api.voiceModel().then(() => api.voice().then(setStatus), (reason: Error) => setError(reason))}>{t("voice.settings.model.get")}</button>}
+                : <button type="button" className="set-button" onClick={() => api.voiceModel().then(() => again(), (reason: Error) => setError(reason))}>{t("voice.settings.model.get")}</button>}
             </span>
           </div>
         )}
@@ -119,7 +123,7 @@ export function VoiceSettings({ local, assistantName }: { local: boolean; assist
         )}
         {speak?.providers.map((service) => (
           <ServiceRow key={service.id} service={service} local={local}
-            onChange={(next) => setStatus((last) => (last ? { ...last, speak: { ...next, current: last.speak.current } } : last))} onError={setError} />
+            onChange={again} onError={setError} />
         ))}
         <div className="set-row">
           <span className="set-name">{t("voice.settings.mute")}</span>
@@ -167,14 +171,16 @@ export function VoiceSettings({ local, assistantName }: { local: boolean; assist
 
 /** One speech service: connected or not, and on the home node a field for its key. */
 function ServiceRow({ service, local, onChange, onError }: {
-  service: SpeechServiceStatus; local: boolean; onChange(next: Omit<VoiceStatus["speak"], "current">): void; onError(message: string | null): void;
+  service: SpeechServiceStatus; local: boolean;
+  /** Something changed: the voices are read again, and it settles once they are. */
+  onChange(): Promise<void>; onError(message: string | null): void;
 }) {
   const api = useClient();
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const act = (work: Promise<Omit<VoiceStatus["speak"], "current">>) => {
     setBusy(true);
-    work.then((next) => { onChange(next); onError(null); setKey(""); }, (reason: Error) => onError(t("voice.services.refused", { name: service.name, reason: failureWhy(reason) })))
+    work.then(async () => { await onChange(); onError(null); setKey(""); }, (reason: Error) => onError(t("voice.services.refused", { name: service.name, reason: failureWhy(reason) })))
       .finally(() => setBusy(false));
   };
   const note = service.error ? t("voice.services.error", { reason: service.error })

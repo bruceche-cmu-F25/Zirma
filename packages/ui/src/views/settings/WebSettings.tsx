@@ -3,15 +3,16 @@
  * services for pages Zirma cannot read itself, their keys (kept in the home node's keychain), the sites that open
  * without asking, and a short record of what was searched and opened. Only on the home node: it holds keys.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { WebResponse, WebService, WebTestResponse } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
+import { WEB } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { connectorMark, hasMark, Logo } from "../../brand/Logo.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
 import { openSettings } from "../../shell/settingsTab.ts";
-import { useProblem } from "../../shell/Problem.tsx";
-import { said } from "../../shell/Problem.tsx";
+import { said, useProblem } from "../../shell/Problem.tsx";
 
 type Open = { id: string; what: "key" | "address" | "test" } | null;
 type Kind = "search" | "read";
@@ -37,7 +38,8 @@ function when(at: string): string {
 
 export function WebSettings() {
   const api = useClient();
-  const [data, setData] = useState<WebResponse | null>(null);
+  const read = useRead(WEB);
+  const data = read.data ?? null;
   const [error, setError] = useProblem();
   const [busy, setBusy] = useState<string | null>(null);
   /** A row being dragged by its handle: the order as it stands under the pointer, saved when it is let go. */
@@ -52,15 +54,14 @@ export function WebSettings() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => api.request<WebResponse>("/api/web").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason)), []);
-  useEffect(() => { void load(); }, [load]);
-
+  /** A change, then the page as it stands after it: read again before `busy` ends, so a dragged order or a switch
+   * never shows the old one in between. */
   const run = async (label: string, action: () => Promise<WebResponse>) => {
     setBusy(label);
     setError(null);
     try {
-      const next = await action();
-      if (alive.current) setData(next);
+      await action();
+      await read.again();
       return true;
     } catch (reason) {
       if (alive.current) setError(reason);
@@ -75,7 +76,7 @@ export function WebSettings() {
     return (
       <section className="set-section">
         <h2>{t("web.title")}</h2>
-        {error ? <p className="problem small" role="alert">{error}</p> : <p className="quiet" role="status">{t("web.loading")}</p>}
+        {read.failed ? <p className="problem small" role="alert">{said(read.failed)}</p> : <p className="quiet" role="status">{t("web.loading")}</p>}
       </section>
     );
   }

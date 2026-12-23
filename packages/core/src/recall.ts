@@ -54,6 +54,27 @@ export interface ChatTurn {
   /** What was answered; null when the turn has no answer (still running, failed, stopped). */
   reply: string | null;
   state: string;
+  /** For a side cut at its share: where readTurn reads the rest of it from. Null when it is whole. */
+  saidRest: number | null;
+  replyRest: number | null;
+}
+
+/** A stretch of one turn, for a turn too long to read at once. Counted in characters over what the user wrote and
+ * then the answer, as if they were one text. */
+export interface TurnPiece {
+  title: string;
+  archived: boolean;
+  project: string | null;
+  at: string;
+  automationId: string | null;
+  /** The part of each side that is in this stretch; null when none of it is. */
+  said: string | null;
+  reply: string | null;
+  /** Where the stretch starts and ends, where the answer starts, and how long the whole turn is. */
+  from: number;
+  to: number;
+  replyAt: number;
+  length: number;
 }
 
 export interface ChatPart {
@@ -96,7 +117,8 @@ const EXCERPT_BEFORE = 50;
 const EXCERPT_AFTER = 150;
 /** How much of each side of a session's last turn is listed. */
 const STAND_CHARS = 300;
-/** How much of one side of a turn is read back, and of a whole reading. */
+/** How much of one side of a turn is read back, and of a whole reading. The answer of the turn that is asked for may
+ * take the whole reading; what is longer is read on in stretches (readTurn). */
 const TURN_CHARS = 3000;
 const READ_CHARS = 8000;
 
@@ -130,19 +152,21 @@ const TURNS = `SELECT r.id, r.rowid AS ord, r.conversation_id, r.created_at, r.a
   LEFT JOIN core_projects p ON p.id = c.project_id
   LEFT JOIN core_run_replies body ON body.run_id = r.id`;
 
-/** The condition that keeps to what may be recalled, for a query with runs as `r` and conversations as `c`. */
+/** The condition that keeps to what may be recalled, for a query with runs as `r` and conversations as `c`. A version
+ * of a turn that was set aside is not there (chat-regenerate.md §4.3): only the one in use was said. */
 function within(of: Recallable): { sql: string; values: string[] } {
   const sessions = of.sessions ?? [];
   return {
-    sql: `(CASE WHEN c.project_id IS NULL THEN r.profile IN (${places(of.profiles.length)}) ELSE r.profile IN (${places(sessions.length)}) END)`,
+    sql: `r.set_aside = 0 AND (CASE WHEN c.project_id IS NULL THEN r.profile IN (${places(of.profiles.length)}) ELSE r.profile IN (${places(sessions.length)}) END)`,
     values: [...of.profiles, ...sessions],
   };
 }
 
 /** Turns of earlier conversations that have the query's words, newest first. A turn matches when it has all of them
  * (in what the user wrote or what was answered); when no turn has all, the ones with the most (`partial`).
- * `except`: the conversation being held now, which is already in front of the run. */
-export function searchChats(world: World, input: Recallable & { query: string; except?: string | null; limit?: number }): { hits: ChatHit[]; partial: boolean } {
+ * `except`: the conversation being held now, which is already in front of the run. `each`: how many turns of one
+ * conversation at most (three when left out). */
+export function searchChats(world: World, input: Recallable & { query: string; except?: string | null; limit?: number; each?: number }): { hits: ChatHit[]; partial: boolean } {
   const terms = recallTerms(input.query);
   if (!terms.length) return { hits: [], partial: false };
   const allowed = within(input);
@@ -160,7 +184,7 @@ export function searchChats(world: World, input: Recallable & { query: string; e
     if (hits.length >= limit || (row.score as number) < best) break;
     const conversationId = row.conversation_id as string;
     const seen = perConversation.get(conversationId) ?? 0;
-    if (seen >= PER_CONVERSATION) continue;
+    if (seen >= (input.each ?? PER_CONVERSATION)) continue;
     perConversation.set(conversationId, seen + 1);
     const lines: ChatLine[] = [];
     const said = excerpt(row.said as string, terms), reply = excerpt(row.reply as string, terms);
@@ -175,7 +199,9 @@ export function searchChats(world: World, input: Recallable & { query: string; e
   return { hits, partial: best < terms.length };
 }
 
-const cut = (text: string) => (text.length > TURN_CHARS ? `${text.slice(0, TURN_CHARS)}… (cut)` : text);
+/** Where a text is cut so that at most `end` characters are before it: never through the middle of one written as two
+ * (an emoji), whose halves would both be lost. */
+const cutAt = (text: string, end: number) => (end < text.length && /[\uDC00-\uDFFF]/.test(text[end]!) ? end - 1 : Math.min(end, text.length));
 
 /** The turns of one conversation that may be recalled, oldest first. */
 function turnsIn(world: World, conversationId: string, of: Recallable): string[] {
@@ -227,19 +253,23 @@ export function readChat(world: World, input: Recallable & { turn: string; show?
   // read stays one unbroken piece of the conversation, and what is left out is what is furthest from the turn.
   const before = order.slice(0, at).reverse(), after = order.slice(at + 1);
   const directions = show === "earlier" ? [before] : show === "later" ? [after] : [[input.turn], before.slice(0, 2), after];
-  let left = Math.max(input.chars ?? READ_CHARS, 1);
+  const budget = Math.max(input.chars ?? READ_CHARS, 1);
+  let left = budget;
   const read = world.db.prepare(`${TURNS} WHERE r.id = ?`);
   const taken = new Map<string, ChatTurn>();
   for (const direction of directions) {
     for (const id of direction) {
       const row = read.get(id)!;
-      const said = row.automation_id === null ? cut(row.said as string) : null;
-      const reply = row.reply ? cut(row.reply as string) : null;
-      const size = (said?.length ?? 0) + (reply?.length ?? 0);
+      const said = row.said as string, reply = row.reply as string;
+      const saidEnd = cutAt(said, TURN_CHARS);
+      const replyEnd = cutAt(reply, id === input.turn ? Math.max(budget - saidEnd, TURN_CHARS) : TURN_CHARS);
+      const size = saidEnd + replyEnd;
       // The first turn is read whatever its size.
       if (taken.size && size > left) break;
       left -= size;
-      taken.set(id, { turn: id, at: row.created_at as string, automationId: (row.automation_id as string | null) ?? null, said, reply, state: row.state as string });
+      taken.set(id, { turn: id, at: row.created_at as string, automationId: (row.automation_id as string | null) ?? null, state: row.state as string,
+        said: row.automation_id === null ? said.slice(0, saidEnd) : null, reply: reply ? reply.slice(0, replyEnd) : null,
+        saidRest: saidEnd < said.length ? saidEnd : null, replyRest: replyEnd < reply.length ? said.length + replyEnd : null });
     }
   }
   const shown = order.filter((id) => taken.has(id));
@@ -252,12 +282,28 @@ export function readChat(world: World, input: Recallable & { turn: string; show?
   };
 }
 
+/** A stretch of one turn from a character on (a ChatTurn's `saidRest` or `replyRest`, or an earlier stretch's `to`), up
+ * to `chars`. Empty, with `to` at `from`, when the turn ends before that. Null when the turn may not be recalled. */
+export function readTurn(world: World, input: Recallable & { turn: string; from: number; chars?: number }): TurnPiece | null {
+  const allowed = within(input);
+  const row = world.db.prepare(`${TURNS} WHERE ${allowed.sql} AND r.id = ?`).get(...allowed.values, input.turn);
+  if (!row) return null;
+  const said = row.said as string, whole = said + (row.reply as string);
+  const from = Math.max(Math.trunc(input.from), 0), to = Math.max(cutAt(whole, from + (input.chars ?? READ_CHARS)), from);
+  return {
+    title: row.title as string, archived: row.archived_at !== null, project: (row.project as string | null) ?? null,
+    at: row.created_at as string, automationId: (row.automation_id as string | null) ?? null,
+    said: whole.slice(from, Math.min(to, said.length)) || null, reply: whole.slice(Math.max(from, said.length), to) || null,
+    from, to, replyAt: said.length, length: whole.length,
+  };
+}
+
 /** One conversation's words, oldest first, as a run that sums it up reads it (notes-study.md 5.3): what the user said
  * and what came back, no tools. The latest turns are kept when it is longer than `chars`; `cut` says how many earlier
- * ones were left out. Null for no such conversation. */
-export function conversationWords(world: World, conversationId: string, chars = 60_000): { title: string; turns: Array<{ said: string; reply: string }>; cut: number } | null {
-  const title = world.db.prepare("SELECT title FROM core_conversations WHERE id = ?").get(conversationId)?.title as string | undefined;
-  if (title === undefined) return null;
+ * ones were left out. `session`: it is a development session. Null for no such conversation. */
+export function conversationWords(world: World, conversationId: string, chars = 60_000): { title: string; session: boolean; turns: Array<{ said: string; reply: string }>; cut: number } | null {
+  const conversation = world.db.prepare("SELECT title, project_id FROM core_conversations WHERE id = ?").get(conversationId);
+  if (!conversation) return null;
   const rows = world.db.prepare(`SELECT r.goal AS said, coalesce(body.reply, json_extract(r.outcome, '$.reply'), '') AS reply
     FROM core_runs r LEFT JOIN core_run_replies body ON body.run_id = r.id
     WHERE r.conversation_id = ? AND r.automation_id IS NULL ORDER BY r.created_at, r.rowid`).all(conversationId);
@@ -270,5 +316,5 @@ export function conversationWords(world: World, conversationId: string, chars = 
     left -= size;
     turns.unshift(turn);
   }
-  return { title, turns, cut: rows.length - turns.length };
+  return { title: conversation.title as string, session: conversation.project_id !== null, turns, cut: rows.length - turns.length };
 }

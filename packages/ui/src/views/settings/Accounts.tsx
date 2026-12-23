@@ -4,13 +4,15 @@
  * may block it, so the waiting card has a link too). Google redirects back to the home node, which keeps the token in
  * the keychain. This page only starts the sign-in and watches it finish. Only on the Mac that holds the credentials.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ConnectFlow, ConnectStart, ConnectionsResponse, GoogleAccount, GoogleCapability, GoogleCheck as Check } from "@zirma/protocol";
+import { useEffect, useRef, useState } from "react";
+import type { ConnectFlow, ConnectStart, GoogleAccount, GoogleCapability, GoogleCheck as Check } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
+import { ACCOUNTS } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { Logo } from "../../brand/Logo.tsx";
 import { GoogleClientSetup } from "./GoogleClientSetup.tsx";
 import { localeTag, t, useLocale, type Key } from "../../i18n/index.ts";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said as failureSaid, useProblem } from "../../shell/Problem.tsx";
 import { failureWhy } from "../../failure.ts";
 
 const CAPS: GoogleCapability[] = ["calRead", "calWrite", "mailRead", "mailModify", "mailSend"];
@@ -37,7 +39,8 @@ interface Pending { flow: ConnectStart; for: string }
 export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigured?(n: number): void } = {}) {
   const api = useClient();
   const locale = useLocale();
-  const [data, setData] = useState<ConnectionsResponse | null>(null);
+  const read = useRead(ACCOUNTS);
+  const data = read.data ?? null;
   const [error, setError] = useProblem();
   const [said, setSaid] = useState<Said | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -48,8 +51,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => api.request<ConnectionsResponse>("/api/connections").then(setData, (reason: Error) => setError(reason)), []);
-  useEffect(() => { void load(); }, [load]);
+  const load = read.again;
 
   // Watch the sign-in until Google sends the browser back (or the user gives up).
   useEffect(() => {
@@ -127,6 +129,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
       {!setup && <h2>{t("settings.accounts")}</h2>}
       {!setup && <p className="quiet">{t("settings.accounts.sub")}</p>}
       {error && <p className="problem small" role="alert">{error}</p>}
+      {!data && !!read.failed && !error && <p className="problem small" role="alert">{failureSaid(read.failed)}</p>}
       {said && <p className="set-message" role="status">{say(said)}</p>}
 
       {!setup && google?.accounts.map((item) => (
@@ -182,7 +185,7 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
           </div>
         </div>
         {google && !google.client.configured ? (
-          <GoogleClientSetup onSaved={setData} />
+          <GoogleClientSetup onSaved={() => void load()} />
         ) : pending?.for === "new" ? waitingCard("new") : (
           <>
             <div className="chips set-chips">

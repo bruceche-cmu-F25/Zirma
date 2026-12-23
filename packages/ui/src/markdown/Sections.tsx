@@ -7,9 +7,10 @@
  * times or rows from today's modules; only an event's colour and the way to a letter are today's, and only while
  * those still exist.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import type { RunSources, Run } from "@zirma/protocol";
-import { useClient } from "../client.tsx";
+import { runSources } from "../coreReads.ts";
+import { useRead } from "../useRead.ts";
 import { readSections, type RefKind, type Row, type Section } from "@zirma/words/sections";
 import { Markdown } from "./Markdown.tsx";
 import { Linked } from "./Linked.tsx";
@@ -182,18 +183,11 @@ function Disclosure({ className, label, children }: { className: string; label: 
 }
 
 export function SectionsResult({ run }: { run: Run }) {
-  const api = useClient();
-  const [result, setResult] = useState<{ id: string; sources: Sources | null; error?: boolean } | null>(null);
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let current = true;
-    api.runSources(run.id).then(({ evidence }) => { if (current) setResult({ id: run.id, sources: evidence }); })
-      .catch(() => { if (current) setResult({ id: run.id, sources: null, error: true }); });
-    return () => { current = false; };
-  }, [run.id, retry]);
+  // What the run read, recorded once when it ran (coreReads.ts). Null: a run that recorded none.
+  const recorded = useRead(runSources(run.id));
   const reply = run.outcome?.reply ?? "";
   const read = useMemo(() => readSections(reply), [reply]);
-  const loaded = result?.id === run.id ? result : null;
+  const loaded: { sources: Sources | null; error?: boolean } | null = recorded.data ? { sources: recorded.data.evidence } : recorded.failed ? { sources: null, error: true } : null;
   const sources = loaded?.sources;
   const opened = sources?.mail;
   const page = useRef<HTMLDivElement>(null);
@@ -229,7 +223,7 @@ export function SectionsResult({ run }: { run: Run }) {
         <li key={message.id}><strong>{message.subject || t("mail.nosubject")}</strong><span>{message.from}</span></li>)}</ul>
     </Disclosure>}
     {loaded?.error && <div className="brief-retry" role="status">
-      <span>{t("brief.sourceError")}</span> <button type="button" className="link" onClick={() => { setResult(null); setRetry(retry + 1); }}>{t("archive.retry")}</button>
+      <span>{t("brief.sourceError")}</span> <button type="button" className="link" onClick={() => void recorded.again()}>{t("archive.retry")}</button>
     </div>}
     {reply && <Disclosure className="brief-original" label={t("brief.original")}><Markdown text={reply} /></Disclosure>}
     {!reply && <p className="brief-empty">{t(loaded ? "auto.emptyResult" : "auto.loading")}</p>}

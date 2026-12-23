@@ -8,9 +8,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { RemoteResponse, StateResponse } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
-import { useClient } from "../../client.tsx";
+import { DEVICES } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { snapshotOf } from "../../modules.ts";
-import type { Zirma } from "../../useZirma.ts";
 import { Accounts } from "./Accounts.tsx";
 import { Connectors } from "./Connectors.tsx";
 import { Devices } from "./Devices.tsx";
@@ -48,26 +48,16 @@ const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
 ];
 
 /** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in 笔记. */
-export function Settings({ name, saveName, dockOptions, onEvent, state, parts }: GeneralProps & Pick<Zirma, "onEvent"> & { state: StateResponse; parts: SettingsParts }) {
-  const api = useClient();
+export function Settings({ name, saveName, dockOptions, state, parts }: GeneralProps & { state: StateResponse; parts: SettingsParts }) {
   useLocale();
-  /** Null until known; an older home node without remote access answers 404, which is treated as the Mac. */
-  const [remote, setRemote] = useState<RemoteResponse | null | "old" | "unavailable">(null);
+  // This device and the others (coreReads.ts), read again on each device's event. Null until known; an older home
+  // node without remote access answers 404, which is treated as the Mac; another failure leaves what was known.
+  const devices = useRead(DEVICES);
+  const remote: RemoteResponse | null | "old" | "unavailable" = devices.data
+    ?? (devices.failed ? (devices.failed instanceof ApiError && devices.failed.status === 404 ? "old" : "unavailable") : null);
   const [tab, setTab] = useState<Tab>(takeSettingsTab);
   const [opened, setOpened] = useState<ReadonlySet<Tab>>(() => new Set([tab]));
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let latest = 0;
-    const reload = () => {
-      const request = ++latest;
-      api.remote().then((next) => { if (request === latest) setRemote(next); }, (error) => {
-        if (request === latest) setRemote((last) => last ?? (error instanceof ApiError && error.status === 404 ? "old" : "unavailable"));
-      });
-    };
-    const stop = onEvent((event) => { if (event.kind.startsWith("device.")) reload(); });
-    reload();
-    return () => { ++latest; stop(); };
-  }, [onEvent]);
 
   const device = typeof remote === "object" ? remote : null;
   const local = remote === "old" || device?.local === true;
@@ -112,14 +102,14 @@ export function Settings({ name, saveName, dockOptions, onEvent, state, parts }:
       {pane("general", <><General name={name} saveName={saveName} dockOptions={dockOptions} /><Preferences state={state} /><Reminders state={state} /><Areas state={state} /><PagesSetting state={state} /></>)}
       {pane("notes", notes?.({ state, local }))}
       {pane("voice", <VoiceSettings local={local} assistantName={state.settings.assistantName ?? null} />)}
-      {pane("models", local ? <ModelSettings /> : remote === null
+      {pane("models", local ? <ModelSettings settings={state.settings} /> : remote === null
         ? <p className="quiet" role="status">{t("models.usage.checking")}</p>
         : <SubscriptionUsage />)}
       {pane("accounts", <Accounts />)}
       {pane("skills", <Skills />)}
       {pane("connectors", <Connectors />)}
       {pane("web", <WebSettings />)}
-      {pane("devices", <Devices remote={device} onChange={setRemote} />)}
+      {pane("devices", <Devices remote={device} onChange={devices.again} />)}
     </div>
   );
 }

@@ -133,6 +133,7 @@ tell.failed(error, { retry: () => move(parent) });   // 不传 retry：不能再
 - 页面已经有东西（旧的也算）：读失败不说。下次连上，或者下次有变化，自然会再读。
 - 页面因此是空的：页面里，原本放内容的地方，一行「没读到」+「重试」；连不上时是「没连上」，也带「重试」（E3 时改：再读一次总是无害的，没有按钮就只能换一页再回来）。Notes 打开一页、目标详情、开发会话的改动列表都属于这种。
 - 动作之后的重读（Notes 里 9 处）失败：动作本身已经成了，提示照样说「做成了」，页面等下一次变化再更新。
+- 快照以外的读，这几条只在 `reads.ts` 里写一遍（[reads.md](reads.md) §3.1 第 5 条）：组件拿 `useRead` 的 `failed` 显示 `ReadFailed`，「重试」就是 `again`。
 
 ### 4.5 安静的杂事【建议】
 
@@ -145,7 +146,7 @@ quietly(api.voiceWarm(), "warm-up");   // 没预热成，第一次说话慢一�
 
 ### 4.6 守住【建议】
 
-- `packages/ui/test/no-silent-catch.test.ts`：扫 `packages/ui/src`，出现 `.catch(() => {})`、`.catch(() => null)`、`.catch(() => undefined)` 就不过，`failure.ts` 自己除外。
+- `packages/ui/test/no-silent-catch.test.ts`：扫 `packages/ui/src`，出现 `.catch(() => {})`、`.catch(() => null)`、`.catch(() => undefined)` 就不过，`failure.ts` 自己除外。交给 `.then` 第二个参数的同样写法（`.then(next, () => {})`）也算（2026-12-22 补上：它一直没被拦住，那时有 7 处）。
 - 和 #112 的 `noUnusedLocals` 一样：不加依赖，CI 就会拦。
 
 ## 5. 安全和隐私

@@ -6,10 +6,12 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import type { ConnectionsResponse, ModelAccountsResponse, StateResponse } from "@zirma/protocol";
+import type { StateResponse } from "@zirma/protocol";
 import { Accounts } from "../views/settings/Accounts.tsx";
 import { ModelSettings } from "../views/settings/ModelSettings.tsx";
 import { useClient } from "../client.tsx";
+import { ACCOUNTS, MODEL_ACCOUNTS } from "../coreReads.ts";
+import { useRead } from "../useRead.ts";
 import { t, type Key } from "../i18n/index.ts";
 import { Figure } from "./Figure.tsx";
 import { owedSteps, withoutSamples, type FirstRunStep } from "./first-run.ts";
@@ -125,14 +127,20 @@ export function FirstRun({ state, name, saveName, place, onDone }: {
     Object.fromEntries(samples.map((sample) => [sample.id, { on: true, at: sample.schedule.at }])));
   const opened = useRef({ name, samples: (state.automations ?? []).filter((automation) => automation.template) });
 
+  // The steps owed are worked out once, when the sign-ins are first read (the Models and Accounts steps below show
+  // the same reads). One that cannot be read is not known, and its step is offered.
+  const models = useRead(MODEL_ACCOUNTS), accounts = useRead(ACCOUNTS);
+  const known = (models.data !== undefined || !!models.failed) && (accounts.data !== undefined || !!accounts.failed);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, from the first answers; later ones change no step
   useEffect(() => {
-    let alive = true;
-    Promise.all([
-      api.request<ModelAccountsResponse>("/api/connections/models").then((data) => data.providers.filter((provider) => provider.status.configured).length, () => null),
-      api.request<ConnectionsResponse>("/api/connections").then((data) => ({ accounts: data.google.accounts.length, ready: data.google.client.configured }), () => null),
-    ]).then(([models, google]) => { if (alive) setSteps(owedSteps({ ...opened.current, models, google })); });
-    return () => { alive = false; };
-  }, []);
+    if (steps || !known) return;
+    const google = accounts.data?.google;
+    setSteps(owedSteps({
+      ...opened.current,
+      models: models.data?.providers?.filter((provider) => provider.status.configured).length ?? null,
+      google: google ? { accounts: google.accounts.length, ready: google.client.configured } : null,
+    }));
+  }, [known]);
 
   const finish = useCallback(() => {
     // Remembered by the home node; this window moves on whether or not that write gets through.
