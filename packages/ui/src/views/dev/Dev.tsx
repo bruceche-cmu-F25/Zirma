@@ -7,7 +7,7 @@ import { ConversationStatus } from "../../shell/ConversationStatus.tsx";
  * page to ask from. Behind both moves a field of characters (shell/AsciiField.tsx): this is where code is written.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
-import { SESSION_MODES, type Conversation as ConversationRow, type Project, type SessionMode, type StateResponse, type ThinkingLevel } from "@zirma/protocol";
+import { runStopped, SESSION_MODES, type Conversation as ConversationRow, type Project, type SessionMode, type StateResponse, type ThinkingLevel } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
 import { sessionChanges } from "../../coreReads.ts";
@@ -104,9 +104,9 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   const canBrowse = !!desktop?.browser;
   const togglePanel = () => setPanel((value) => { store(PANEL_KEY, value ? "closed" : "open"); return !value; });
 
-  // A run that ends may have started or stopped a process.
+  // A run that stops may have started or stopped a process.
   const reloadProcesses = processes.reload;
-  useEffect(() => onEvent((event) => { if (event.kind === "run.completed" || event.kind === "run.failed") reloadProcesses(); }), [onEvent, reloadProcesses]);
+  useEffect(() => onEvent((event) => { if (runStopped(event)) reloadProcesses(); }), [onEvent, reloadProcesses]);
   const show = (path: string) => {
     const selection = { path, diff: null };
     setLogs(null);
