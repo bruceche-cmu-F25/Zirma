@@ -60,9 +60,8 @@ export function Chats({ state, side, go, selected, onSelect, arriving, onArrived
   const { archive, archiving, archiveError, asking, dialogs } = useArchive(onArchive);
   const conversations = dailyConversations(state).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const open = conversations.find((conversation) => conversation.id === selected);
-  // The pages of the notes it is used in, asked again whenever the notes change (one put in a note here, say).
-  const notes = snapshotOf(state, "note");
-  const used = useUsedIn(selected ? chatAddress(selected) : null, notes?.pages);
+  // The pages of the notes it is used in: read again whenever the notes change (one put in a note here, say).
+  const used = useUsedIn(selected ? chatAddress(selected) : null);
 
   useLayoutEffect(() => {
     const element = page.current;
