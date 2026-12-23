@@ -70,6 +70,17 @@ test("save: written over the version read; refused when the page changed since, 
   tidy();
 });
 
+test("save: one that cannot be written leaves the page as it was and nothing beside it, however often it is tried", () => {
+  const { write, text, library, inTx, tidy } = setup();
+  write("页", "v0\n");
+  const base = library.read("页")!.fp;
+  const full = () => { throw new Error("ENOSPC: no space left on device"); };
+  for (let tries = 0; tries < 3; tries++) assert.throws(() => atSwap(full, () => inTx((writes) => writes.save("页", base, "mine\n"))), /ENOSPC/);
+  assert.equal(text("页"), "v0\n");
+  tidy();
+  assert.deepEqual(inTx((writes) => writes.save("页", base, "mine\n")), { written: fingerprint("mine\n") }, "and is written once it can be");
+});
+
 test("save: another app writing in the very instant keeps its version, and the save is not written", () => {
   const { write, text, library, inTx, tidy, path } = setup();
   write("页", "v0\n");

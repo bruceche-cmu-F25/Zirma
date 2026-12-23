@@ -40,6 +40,8 @@ export function SaveBanner({ save, gone, title, parent, onTheirs, onCopy, onRece
     <div className="nt-banner" role="alert">
       <span>{failureKind(save.error) === "offline" ? t("notes.offline") : t("notes.saveFailed", { why: failureWhy(save.error) })}</span>
       <button type="button" className="nt-btn" onClick={onRetry}>{t("fail.retry")}</button>
+      {/* The home node said no, and may go on saying it (a file that may not be written): the words can go elsewhere. */}
+      {failureKind(save.error) === "refused" && <button type="button" className="nt-btn" onClick={() => onCopy(null, t("notes.copy", { title }))}>{t("notes.saveAs")}</button>}
     </div>
   ) : null;
   return <>{goneLine}{saveLine}</>;

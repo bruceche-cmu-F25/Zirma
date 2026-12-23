@@ -134,13 +134,20 @@ class PageFiles {
     if ((base === null && current) || (base !== null && current?.fp !== base)) return { refused: current ? { text: current.text, fp: current.fp } : null };
     mkdirSync(dirname(path), { recursive: true });
     const temporary = pending?.temporary ?? join(dirname(path), `.${randomBytes(6).toString("hex")}.zirma-saving`);
-    writeFileSync(temporary, text, { flush: !!pending });
-    this.library.beforeSwap?.(id);
     let aside: string | null = null;
-    if (existsSync(path)) {
-      aside = pending?.original ?? this.versionPath(id);
-      mkdirSync(dirname(aside), { recursive: true });
-      renameSync(path, aside);
+    try {
+      writeFileSync(temporary, text, { flush: !!pending });
+      this.library.beforeSwap?.(id);
+      if (existsSync(path)) {
+        aside = pending?.original ?? this.versionPath(id);
+        mkdirSync(dirname(aside), { recursive: true });
+        renameSync(path, aside);
+      }
+    } catch (error) {
+      // Not written (the disk is full): the page is as it was, and a save tried again and again leaves no half file
+      // each time. A prepared one is its record's to clear (`prepareEdit`).
+      if (!pending) rmSync(temporary, { force: true });
+      throw error;
     }
     renameSync(temporary, path);
     const written = fingerprint(text);
