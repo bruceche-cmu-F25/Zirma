@@ -45,6 +45,7 @@
 
 | 文件 | 画的是 |
 | --- | --- |
+| [goal-benches-sketch.html](goal-benches-sketch.html) | v0.10（第 17 节）：总览和工作台各有各的侧栏，东西拖进工作台打开，网页也行 |
 | [home-pin-sketch.html](home-pin-sketch.html) | v0.7：主页上固定和拖动排序；「上次做到这里」进侧栏的「桌面」；没有对话时不出对话块 |
 | [desk-beside-sketch.html](desk-beside-sketch.html) | v0.6：侧栏的页面树，拖到桌上；一页旁边的「放在旁边」（方案 B 是定下的那个） |
 | [home-layout-sketch.html](home-layout-sketch.html) | 主页两栏，大小照应用里别的页面（选了 B） |

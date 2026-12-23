@@ -1,0 +1,235 @@
+<!doctype html>
+<!--
+  Zirma: a theme's overview and its workbenches as two places, each with its own side (2026-12-22), a sketch for
+  docs/design/desk.md §3, §3.6, §14. Bruce: the overview is where a theme is gathered (the notes and links closest to
+  it, put there once the theme is settled); its side manages the workbenches. A workbench is one matter: its own
+  conversations, notes and links in its own side, each dragged out to open; a link opens as a real browser page.
+  Everything can be pressed and dragged. Nothing is stored, no model, no site is loaded: web pages are grey bars.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：总览和工作台（草图）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --nav: 232px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: left; }
+button:focus-visible { outline: 2px solid var(--alf); outline-offset: 1px; }
+svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.app { height: calc(100vh - 44px); display: grid; grid-template: 52px minmax(0, 1fr) / var(--nav) minmax(0, 1fr); }
+.top { grid-column: 1 / -1; display: flex; align-items: center; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.lead { flex: none; width: var(--nav); height: 100%; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-right: 1px solid var(--line-soft); font-weight: 650; }
+.lead svg { color: var(--k-solid); }
+.tabs { min-width: 0; flex: 1; display: flex; align-items: center; gap: 4px; padding: 0 10px; }
+.tab { display: flex; align-items: center; gap: 8px; height: 34px; max-width: 190px; padding: 0 12px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.tab:hover { background: color-mix(in oklch, var(--wash) 60%, transparent); }
+.tab[aria-current] { background: var(--wash); color: var(--ink); font-weight: 600; }
+.tab i { display: grid; place-items: center; border-radius: 5px; color: var(--muted); }
+.tab i svg { width: 14px; height: 14px; }
+
+nav { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 1px; padding: 12px 10px; background: var(--paper); border-right: 1px solid var(--line-soft); }
+.up { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px; color: var(--muted); font-size: .8125rem; }
+.up svg { width: 14px; height: 14px; }
+.who { padding: 2px 8px 10px; font-weight: 650; font-size: 1rem; }
+.lab { display: flex; align-items: center; height: 32px; margin-top: 10px; padding: 0 4px 0 8px; color: var(--muted); font-size: .8125rem; }
+.lab button { margin-left: auto; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; }
+.lab button:hover { background: var(--wash); color: var(--ink); }
+.row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+.row > svg { color: var(--muted); }
+.row > .site { width: 17px; height: 17px; border-radius: 5px; }
+.row:hover { background: color-mix(in oklch, var(--wash) 60%, transparent); }
+.row[draggable] { cursor: grab; }
+.row[data-on] > svg { color: var(--k-solid); }
+.row[data-on] { color: var(--ink); font-weight: 550; }
+.row small { margin-left: auto; color: var(--muted); font-size: .75rem; font-weight: 400; }
+.bench { align-items: flex-start; padding: 7px 8px; }
+.bench svg { margin-top: 3px; }
+.bench span { min-width: 0; display: grid; }
+.bench b { font-weight: 550; color: var(--ink); }
+.bench em { font-style: normal; font-size: .75rem; color: var(--muted); }
+.bench[data-over] { background: var(--k-fill); box-shadow: inset 0 0 0 1px var(--k-line); }
+.none { padding: 2px 8px 6px; color: var(--muted); font-size: .8125rem; }
+
+main { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: page / inline-size; }
+.over { flex: 1; min-height: 0; overflow: auto; }
+.in { width: min(100%, 920px); margin: 0 auto; padding: 34px 40px 30px; }
+h1 { margin: 0; font-size: 1.9rem; line-height: 1.3; letter-spacing: -.01em; }
+.say { margin: 2px 0 26px; color: var(--copy); }
+h2 { display: flex; align-items: center; gap: 10px; margin: 0; padding-bottom: 8px; font-size: 1.0625rem; border-bottom: 1px solid var(--line-soft); }
+h2 button { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+h2 button:hover { background: var(--wash); color: var(--ink); }
+.mats { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; }
+.mat { min-width: 0; display: flex; align-items: center; gap: 12px; height: 62px; border-bottom: 1px solid var(--line-soft); cursor: grab; }
+.mat > svg { width: 20px; height: 20px; color: var(--k-solid); }
+.mat span { min-width: 0; display: grid; }
+.mat b { font-weight: 550; }
+.mat em { font-style: normal; font-size: .8125rem; color: var(--muted); }
+.mat:hover b { color: var(--k-text); }
+.mat[data-over] { box-shadow: -10px 0 0 -8px var(--k-solid); }
+.site { flex: none; width: 20px; height: 20px; border-radius: 6px; background: var(--k-fill); box-shadow: inset 0 0 0 1px var(--k-line); }
+.more { display: flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--copy); font-size: .875rem; }
+.link { color: var(--alf); font-weight: 550; }
+.found { margin-top: 18px; }
+.pickrow { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 50px; border-bottom: 1px solid var(--line-soft); }
+.pickrow > svg { width: 20px; height: 20px; color: var(--muted); }
+.pickrow span { min-width: 0; display: grid; }
+.pickrow b { font-weight: 550; }
+.pickrow em { font-style: normal; font-size: .8125rem; color: var(--muted); }
+.box { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--line); color: transparent; }
+.box svg { width: 13px; height: 13px; stroke-width: 2.4; }
+[aria-checked="true"] .box { background: var(--alf-solid); box-shadow: none; color: var(--on-alf); }
+.acts { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.btn { height: 34px; padding: 0 14px; border-radius: 9px; font-size: .875rem; color: var(--copy); }
+.btn:hover { background: var(--wash); }
+.btn.pri { background: var(--alf-solid); color: var(--on-alf); font-weight: 600; }
+.foot { flex: none; padding: 8px 20px 18px; }
+.ask { width: min(620px, 100%); margin: 0 auto; display: flex; align-items: center; height: 46px; padding: 0 18px; border-radius: 999px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), 0 6px 20px -12px oklch(0 0 0 / .25); color: var(--muted); font-size: .875rem; }
+
+.desk { flex: 1; min-height: 0; display: flex; --dot: color-mix(in oklch, var(--muted) 28%, transparent); background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; }
+.sheet { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.sheet + .sheet { border-left: 1px solid var(--line); }
+.head { flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 10px 0 16px; color: var(--muted); font-size: .875rem; }
+.head b { color: var(--copy); font-weight: 550; }
+.ib { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib:hover { background: var(--wash); color: var(--ink); }
+.ib svg { width: 16px; height: 16px; }
+.head .ib:last-child { margin-left: auto; }
+.at { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 9px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line); font-size: .8125rem; color: var(--copy); }
+.doc { flex: 1; min-height: 0; overflow: auto; width: min(100%, 680px); margin: 0 auto; padding: 18px 40px; }
+.doc h3 { margin: 0 0 12px; font-size: 1.45rem; }
+.doc p { margin: 0 0 12px; }
+.web { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; margin: 0 12px 12px; padding: 26px 30px; border-radius: 10px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.web i { height: 10px; border-radius: 5px; background: var(--wash); }
+.web i.big { height: 22px; width: 58%; background: var(--line); }
+.web i.pic { height: 150px; border-radius: 10px; }
+.turn { max-width: 88%; margin: 0 0 14px; }
+.turn.me { width: fit-content; margin-left: auto; padding: 8px 14px; border-radius: 14px; background: var(--wash); }
+.empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--muted); }
+.empty b { color: var(--copy); font-weight: 550; }
+
+.zones { position: absolute; inset: 0; z-index: 3; display: flex; gap: 10px; padding: 12px; background: var(--scrim); }
+.zone { flex: 1; min-width: 0; display: grid; place-content: center; padding: 12px; border-radius: 14px; border: 1.5px dashed var(--k-line); color: var(--copy); font-weight: 550; text-align: center; }
+.zone[data-over] { background: var(--k-fill); border-style: solid; color: var(--k-text); }
+.pop { position: fixed; z-index: 6; width: 270px; padding: 6px; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+.pop p { margin: 0; padding: 6px 8px; color: var(--muted); font-size: .75rem; }
+.toast { position: fixed; z-index: 7; left: 50%; bottom: 62px; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: .8125rem; }
+
+.bar { height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 14px; background: var(--ink); color: var(--bg); font-size: .8125rem; white-space: nowrap; overflow-x: auto; }
+.bar button { height: 28px; padding: 0 12px; border-radius: 7px; }
+.bar button[aria-pressed="true"] { background: color-mix(in oklch, var(--bg) 22%, transparent); }
+.bar span { opacity: .7; }
+.bar .end { margin-left: auto; }
+@container page (max-width: 640px) { .mats { grid-template-columns: 1fr; } .in { padding: 24px 22px; } .doc { padding: 14px 22px; } }
+</style>
+</head>
+<body data-k="blue">
+<div class="app"><header class="top" id="top"></header><nav id="side"></nav><main id="main"></main></div>
+<div class="bar" id="bar"></div>
+<script>
+const P = {
+  page: "M5.5 3.5h5.5l3.5 3.5v9.5h-9zM11 3.5V7h3.5", globe: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM3 10h14M10 3c2.2 2 3.2 4.3 3.2 7s-1 5-3.2 7c-2.2-2-3.2-4.3-3.2-7s1-5 3.2-7",
+  chat: "M4 5.5h12v8H9l-3.5 3v-3H4z", desk: "M4 3.5h12a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 16 13H4a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 4 3.5ZM7 16.5h6",
+  home: "M3.5 9.2 10 3.8l6.5 5.4V16h-4.4v-4.2H7.9V16H3.5z", folder: "M3 6a1.5 1.5 0 0 1 1.5-1.5h3.2l1.6 1.6h6.2A1.5 1.5 0 0 1 17 7.6v6.9a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z",
+  plus: "M10 4.5v11M4.5 10h11", close: "M6 6l8 8M14 6l-8 8", back: "M12 5l-5 5 5 5", again: "M16 10a6 6 0 1 1-1.8-4.3M16.2 3.6v3.6h-3.6", check: "M4.5 10.5l3.5 3.5 7.5-8" };
+const ic = (n) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const M = {
+  n1: { t: "note", name: "第 4 讲 反向传播", sub: "链式法则给出每一层的梯度", body: ["链式法则给出每一层的梯度。先算前向，再从最后一层往回乘。", "∂L/∂z = ∂L/∂a · σ′(z)"] },
+  n2: { t: "note", name: "我的理解", sub: "σ′(z) 应该和 σ(z) 有关", body: ["σ′(z) 应该和 σ(z) 有关。", "下次把阈值从 0.5 换成 0.7 试试。"] },
+  n3: { t: "note", name: "错题本", sub: "概率和阈值是两件事", body: ["预测概率和分类阈值是两件事。"] },
+  n4: { t: "note", name: "损失函数小结", sub: "交叉熵为什么配 sigmoid", why: "里面推了交叉熵的导数", body: ["交叉熵配 sigmoid，分母刚好约掉。"] },
+  n5: { t: "note", name: "线性代数速查", sub: "矩阵求导的几条规则", why: "矩阵求导会用到", body: ["矩阵求导的几条规则。"] },
+  n6: { t: "note", name: "实验记录", sub: "换了三次学习率", body: ["第三次把学习率降到 0.01，曲线平了。"] },
+  l1: { t: "link", name: "一步步推链式法则", sub: "video.example.com" }, l2: { t: "link", name: "课程主页", sub: "course.example.edu" },
+  l3: { t: "link", name: "反向传播讲义", sub: "notes.example.org", why: "讲的就是这一段推导" }, l4: { t: "link", name: "练习数据集", sub: "data.example.com" },
+  c1: { t: "chat", name: "σ′(z) 是怎么来的" }, c2: { t: "chat", name: "学习率怎么选" } };
+const G = { chat: ["对话", "chats"], note: ["笔记", "notes"], link: ["链接", "links"] };
+const S = { view: "dash", dash: ["n1", "l1", "n2", "l2", "n3", "l4"], found: ["n4", "l3", "n5"], pick: new Set(["n4", "l3", "n5"]), seeFound: false, tabs: ["b1"],
+  B: [{ id: "b1", name: "推一遍反向传播", chats: ["c1"], notes: ["n1", "n2"], links: ["l1"], open: ["l1", "n2"], use: 1 },
+    { id: "b2", name: "做一个分类器", chats: ["c2"], notes: ["n6"], links: ["l4"], open: ["n6"], use: 0 }, { id: "b3", name: "期中复习", chats: [], notes: ["n3"], links: [], open: [], use: 0 }] };
+const $ = (id) => document.getElementById(id), bench = () => S.B.find((b) => b.id === S.view);
+const mark = (m) => m.t === "link" ? '<i class="site"></i>' : ic(m.t === "chat" ? "chat" : "page");
+const names = (b) => (b.open.length ? b.open : [...b.notes, ...b.links]).slice(0, 2).map((id) => M[id].name).join(" · ") || "还是空的";
+
+function draw() {
+  const b = bench();
+  $("top").innerHTML = `<div class="lead">${ic("folder")}<span class="cut">机器学习</span></div><div class="tabs">
+    <button class="tab" data-go="dash" ${b ? "" : "aria-current=page"}>${ic("home")}总览</button>
+    ${S.view === "new" ? "" : S.tabs.map((id) => { const one = S.B.find((x) => x.id === id); return `<button class="tab" data-go="${id}" ${id === S.view ? "aria-current=page" : ""}><span class="cut">${one.name}</span><i data-shut="${id}" title="收起">${ic("close")}</i></button>`; }).join("")}</div>`;
+  $("side").innerHTML = b ? benchSide(b) : dashSide();
+  $("main").innerHTML = b ? desk(b) : dash();
+  $("bar").innerHTML = `<span>草图</span>${[["new", "刚定下主题"], ["dash", "总览"], ["b1", "工作台"], ["b3", "空的工作台"]].map(([id, w]) => `<button data-go="${id}" aria-pressed="${S.view === id}">${w}</button>`).join("")}<button class="end" data-dark>明 / 暗</button>`;
+}
+const dashSide = () => `<button class="up">${ic("back")}全部主题</button><div class="lab">工作台<button data-newbench title="新的工作台" aria-label="新的工作台">${ic("plus")}</button></div>
+  ${S.view === "new" ? '<div class="none">还没有工作台</div>' : S.B.map((b) => `<button class="row bench" data-go="${b.id}" data-bench="${b.id}">${ic("desk")}<span><b class="cut">${b.name}</b><em class="cut">${names(b)}</em></span></button>`).join("")}`;
+const benchSide = (b) => `<button class="up" data-go="dash">${ic("back")}总览</button><div class="who cut">${b.name}</div>` + Object.entries(G).map(([t, [w, key]]) =>
+  `<div class="lab">${w}<button data-add="${t}" title="添加${w}" aria-label="添加${w}">${ic("plus")}</button></div>${b[key].map((id) => { const at = b.open.indexOf(id); return `<button class="row" draggable="true" data-mat="${id}" data-openit="${id}" ${at >= 0 ? "data-on" : ""}>${mark(M[id])}<span class="cut">${M[id].name}</span>${at >= 0 && b.open.length > 1 ? `<small>${at ? "右" : "左"}</small>` : ""}</button>`; }).join("") || `<div class="none">还没有${w}</div>`}`).join("");
+const pickList = () => S.found.map((id) => `<button class="pickrow" role="checkbox" aria-checked="${S.pick.has(id)}" data-pick="${id}"><i class="box">${ic("check")}</i>${mark(M[id])}<span><b class="cut">${M[id].name}</b><em class="cut">${M[id].why ?? M[id].sub}</em></span></button>`).join("") + `<div class="acts"><button class="btn pri" data-take>放进总览</button><button class="btn" data-skip>先不要</button></div>`;
+function dash() {
+  const fresh = S.view === "new";
+  if (fresh) return `<div class="over"><div class="in"><h1>机器学习</h1><p class="say">能自己推一遍反向传播</p><h2>在你的笔记和链接里找到这些</h2>${pickList()}</div></div><div class="foot"><div class="ask">说说这个主题，或者让我再找找…</div></div>`;
+  return `<div class="over"><div class="in"><h1>机器学习</h1><p class="say">能自己推一遍反向传播</p><h2>最相关的<button data-add="any" title="添加" aria-label="添加">${ic("plus")}</button></h2>
+    <div class="mats">${S.dash.map((id) => `<div class="mat" draggable="true" data-mat="${id}" data-slot="${id}">${mark(M[id])}<span><b class="cut">${M[id].name}</b><em class="cut">${M[id].sub}</em></span></div>`).join("")}</div>
+    ${S.found.length ? S.seeFound ? `<div class="found"><h2>可能也相关</h2>${pickList()}</div>` : `<div class="more">还找到 ${S.found.length} 样可能相关的<button class="link" data-see>看看</button></div>` : ""}</div></div><div class="foot"><div class="ask">问这个主题…</div></div>`;
+}
+function desk(b) {
+  if (!b.open.length) return `<div class="desk"><div class="empty"><b>从左边拖一样过来</b><span>笔记、链接、对话都行，也可以直接拖进一个网址</span></div></div>`;
+  return `<div class="desk">${b.open.map((id, at) => { const m = M[id], shut = `<button class="ib" data-close="${at}" title="收起" aria-label="收起">${ic("close")}</button>`;
+    const head = m.t === "link" ? `<button class="ib" title="后退" aria-label="后退">${ic("back")}</button><div class="at">${mark(m)}<span class="cut">${m.sub}</span></div><button class="ib" title="重新载入" aria-label="重新载入">${ic("again")}</button>${shut}` : `${mark(m)}<b class="cut">${m.name}</b>${shut}`;
+    const body = m.t === "link" ? `<div class="web"><i class="big"></i><i></i><i></i><i style="width:80%"></i><i class="pic"></i><i></i><i style="width:92%"></i><i style="width:64%"></i></div>`
+      : m.t === "chat" ? `<div class="doc"><p class="turn me">${m.name}？</p><p class="turn">把 σ(z) 对 z 求导，整理后得到 σ(z)(1 − σ(z))。</p></div>` : `<div class="doc"><h3>${m.name}</h3>${m.body.map((p) => `<p>${p}</p>`).join("")}</div>`;
+    return `<section class="sheet" data-use="${at}">${`<div class="head">${head}</div>`}${body}${at === Math.min(b.use, b.open.length - 1) ? `<div class="foot"><div class="ask">${m.t === "chat" ? "接着说…" : "问这一页…"}</div></div>` : ""}</section>`; }).join("")}</div>`;
+}
+let tm; const toast = (w) => { document.querySelector(".toast")?.remove(); const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = w; document.body.append(d); clearTimeout(tm); tm = setTimeout(() => d.remove(), 2200); };
+const own = (b, id) => { const key = G[M[id].t][1]; if (!b[key].includes(id)) b[key].push(id); };
+function put(b, id, at) { own(b, id); const was = b.open.indexOf(id); if (was >= 0) { if (at !== undefined && b.open.length > 1 && was !== at) b.open.reverse(); b.use = b.open.indexOf(id); return; }
+  if (b.open.length < 2) at === 0 ? b.open.unshift(id) : b.open.push(id); else b.open[at ?? 1 - b.use] = id; b.use = b.open.indexOf(id); }
+const go = (id) => { S.view = id; if (S.B.some((b) => b.id === id) && !S.tabs.includes(id)) S.tabs.push(id); draw(); };
+let n = 0; const site = (url) => { try { const u = new URL(url); const id = "x" + ++n; M[id] = { t: "link", name: u.hostname.replace(/^www\./, ""), sub: u.hostname + (u.pathname === "/" ? "" : u.pathname) }; return id; } catch { return null; } };
+
+document.addEventListener("click", (e) => {
+  const at = (k) => e.target.closest(`[data-${k}]`)?.dataset[k], b = bench(); const pop = document.querySelector(".pop");
+  if (pop && !pop.contains(e.target)) { pop.remove(); if (!e.target.closest("[data-add]")) return; }
+  let v;
+  if ((v = at("shut"))) { S.tabs = S.tabs.filter((x) => x !== v); if (S.view === v) S.view = "dash"; return draw(); }
+  if (e.target.closest("[data-dark]")) { document.documentElement.dataset.scheme = document.documentElement.dataset.scheme === "dark" ? "light" : "dark"; return; }
+  if ((v = at("go"))) return go(v);
+  if ((v = at("give"))) { pop?.remove(); if (b) put(b, v); else S.dash.push(v), S.found = S.found.filter((x) => x !== v); return draw(); }
+  if ((v = at("openit"))) { put(b, v); return draw(); }
+  if ((v = at("close")) !== undefined) { b.open.splice(+v, 1); b.use = 0; return draw(); }
+  if ((v = at("pick"))) { S.pick.has(v) ? S.pick.delete(v) : S.pick.add(v); return draw(); }
+  if (e.target.closest("[data-see]")) { S.seeFound = true; return draw(); }
+  if (e.target.closest("[data-skip]")) { S.found = []; S.view = "dash"; return draw(); }
+  if (e.target.closest("[data-take]")) { const took = S.found.filter((id) => S.pick.has(id)); S.dash.push(...took); S.found = []; S.view = "dash"; draw(); return toast(`放进了 ${took.length} 样`); }
+  if (e.target.closest("[data-newbench]")) { const id = "b" + (S.B.length + 1); S.B.push({ id, name: "新的工作台", chats: [], notes: [], links: [], open: [], use: 0 }); return go(id); }
+  if ((v = at("add"))) { const r = e.target.closest("button").getBoundingClientRect(), has = b ? [...b.notes, ...b.links, ...b.chats] : S.dash;
+    const rest = Object.keys(M).filter((id) => !has.includes(id) && (v === "any" ? M[id].t !== "chat" : M[id].t === v)); const d = document.createElement("div"); d.className = "pop";
+    d.style.left = Math.min(r.left, innerWidth - 284) + "px"; d.style.top = r.bottom + 4 + "px"; d.innerHTML = `<p>${b ? "从这个主题里拿" : "从笔记和链接里拿"}</p>${rest.slice(0, 6).map((id) => `<button class="row" data-give="${id}">${mark(M[id])}<span class="cut">${M[id].name}</span></button>`).join("") || '<div class="none">都在这里了</div>'}`; document.body.append(d); return; }
+  if ((v = at("use")) !== undefined && b && b.use !== +v) { b.use = +v; draw(); }
+});
+
+// Dragging. In the app a web page lies above everything, so while a drag is on it steps aside for a picture of itself.
+let held = null;
+function zones() { const b = bench(); if (!b || document.querySelector(".zones")) return; const d = document.createElement("div"); d.className = "zones";
+  const w = b.open.length === 0 ? ["在这里打开"] : b.open.length === 1 ? ["放在左边", "放在右边"] : b.open.map((id) => `换下「${M[id].name}」`); d.innerHTML = w.map((x, i) => `<div class="zone" data-zone="${i}">${x}</div>`).join(""); $("main").append(d); }
+const clear = () => { held = null; document.querySelectorAll(".zones").forEach((x) => x.remove()); document.querySelectorAll("[data-over]").forEach((x) => delete x.dataset.over); };
+document.addEventListener("dragstart", (e) => { const m = e.target.closest?.("[data-mat]"); if (!m) return; held = m.dataset.mat; e.dataTransfer.setData("text/plain", M[held].name); e.dataTransfer.effectAllowed = "copyMove"; setTimeout(zones, 0); });
+document.addEventListener("dragenter", (e) => { if (!held && [...e.dataTransfer.types].includes("text/uri-list")) zones(); });
+document.addEventListener("dragover", (e) => { const to = e.target.closest?.("[data-zone], [data-bench], [data-slot]"); document.querySelectorAll("[data-over]").forEach((x) => { if (x !== to) delete x.dataset.over; }); if (to) { e.preventDefault(); to.dataset.over = ""; } });
+document.addEventListener("dragleave", (e) => { if (!held && !e.relatedTarget) clear(); });
+document.addEventListener("dragend", clear);
+document.addEventListener("drop", (e) => { const to = e.target.closest?.("[data-zone], [data-bench], [data-slot]"); if (!to) return clear(); e.preventDefault(); const id = held ?? site(e.dataTransfer.getData("text/uri-list").split("\n")[0]); clear(); if (!id) return;
+  if (to.dataset.zone !== undefined) put(bench(), id, +to.dataset.zone);
+  else if (to.dataset.bench) { const b = S.B.find((x) => x.id === to.dataset.bench); own(b, id); draw(); return toast(`放进「${b.name}」`); }
+  else { S.dash = S.dash.filter((x) => x !== id); S.dash.splice(S.dash.indexOf(to.dataset.slot), 0, id); }
+  draw(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelector(".pop")?.remove(); });
+draw();
+</script>
+</body>
+</html>
