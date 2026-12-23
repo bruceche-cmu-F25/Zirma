@@ -8,10 +8,9 @@ import type { Node as PmNode } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 import { assignSources, blanksBefore, compose, parsePage, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail } from "@zirma/module-notes/types";
-import { ApiError } from "../../api.ts";
-import { failureKind } from "../../failure.ts";
+import type { ApiError } from "../../api.ts";
 import { blocksToDoc, docToBlocks } from "./schema.ts";
-import { changedPage, notesReason, type SaveAnswer, useNotesAddresses } from "./addresses.ts";
+import { changedPage, notesReason, type SaveAnswer, saveRefused, useNotesAddresses } from "./addresses.ts";
 import { changedRuns, mergeBlocks } from "./merge.ts";
 import { heldEdits, type HeldEdit, type Save } from "./heldEdits.ts";
 
@@ -24,8 +23,8 @@ export type SaveState =
   | { kind: "changed"; current: { text: string; fp: string } | null }
   /** The notes moved to another folder while this page was open. */
   | { kind: "library" }
-  /** The save failed on the way (the home node not reached, or it broke): not written; the words are still here, and
-   * the next change (or Retry) tries again. */
+  /** The save failed (the home node not reached or broken, this browser locked, the file not writable): not written;
+   * the words are still here, and the next change (or Retry) tries again. */
   | { kind: "failed"; error: unknown };
 
 /** The version of the file the page stands on, and how its saving goes: one on its way (`busy`), another wanted
@@ -125,13 +124,13 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
     if (composed.text === current.text) { report.current({ kind: "saved" }); return true; }
     current.busy = true;
     report.current({ kind: "saving" });
-    // Saved; refused (the page changed since, the notes moved, a page of Zirma's: only the user can settle it); or
-    // failed on the way (not reached, broken), which a later save may get past.
+    // Saved; refused by the notes, which only the user can settle; or failed, which a later save may get past
+    // (`saveRefused`).
     let answer: SaveAnswer | { refused: ApiError } | { failed: unknown };
     try {
       answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
     } catch (error) {
-      answer = error instanceof ApiError && failureKind(error) === "refused" ? { refused: error } : { failed: error };
+      answer = saveRefused(error) ? { refused: error } : { failed: error };
     }
     current.busy = false;
     if (view.current !== editor || page.current !== current) {
@@ -190,7 +189,7 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
       const edit: HeldEdit = { key, library: detail.library, id: detail.id, title: detail.title, doc: editor.state.doc, text: current.text, fp: current.fp };
       // A refused save is handed over as such (`Save`): the held edit then waits for the user.
       const save: Save = (body) => notes.save(body).catch((error: unknown) => {
-        if (failureKind(error) !== "refused") throw error;
+        if (!saveRefused(error)) throw error;
         return { refused: error };
       });
       heldEdits.hold(edit);

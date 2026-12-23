@@ -28,8 +28,8 @@ export interface HeldEdit {
  * to do when it is opened. `saved`: saved after all, from here. */
 export interface HeldNews { kind: "held" | "stuck" | "saved"; edit: HeldEdit }
 
-/** Saves the page from here: saved, or `refused` when the home node said no (only the page, with the user, can settle
- * that); a request that failed on the way (not reached, broken) rejects, and is tried again later. */
+/** Saves the page from here: saved, or `refused` when the notes said no (only the page, with the user, can settle
+ * that); any other failure (not reached, broken, this browser locked) rejects, and is tried again later. */
 export type Save = (body: { library: string; id: string; base: string | null; text: string }) => Promise<SaveAnswer | { refused: unknown }>;
 
 /** How the editor's last save ended. Not saved: the file it stands on now, the page as it would be written (null when
@@ -126,7 +126,7 @@ export class HeldEdits {
     entry.landing = undefined;
     // Taken back by the page meanwhile: its editor heard how this ended through `landed`.
     if (this.held.get(edit.key) !== entry) return;
-    // Not reached, or broken on the way (said when the page closed): again, after a longer pause.
+    // Failed in a way that may pass (said when the page closed): again, after a longer pause.
     if ("failed" in answer) { this.later(entry); return; }
     if ("ok" in answer) {
       this.held.delete(edit.key);
