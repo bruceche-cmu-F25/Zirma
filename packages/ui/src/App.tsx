@@ -320,7 +320,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         </div>
         {phone && navDrawn && <div className="scrim" data-leaving={navLeaving || undefined} onClick={() => setSheet(null)} />}
         {showArchive && <ArchivedConversations projects={state.projects ?? []} onClose={() => setShowArchive(false)}
-          onRestore={chats.restore} onEvent={onEvent} />}
+          onRestore={chats.restore} />}
 
         {/* A page holding the top bar in a colour stands in that colour (PageProps.bar). */}
         <main className="page" data-k={current?.k} data-held={frame.held ? "" : undefined} data-page={current?.key} data-bare={bare || undefined}>

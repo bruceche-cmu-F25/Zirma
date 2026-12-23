@@ -1,26 +1,25 @@
 import type { ArchivedConversation, Project } from "@zirma/protocol";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useClient } from "../../client.tsx";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ARCHIVED } from "../../coreReads.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
-import type { Zirma } from "../../useZirma.ts";
 import "./archived-conversations.css";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said, useProblem } from "../../shell/Problem.tsx";
+import { useRead } from "../../useRead.ts";
 
 interface ArchivedConversationsProps {
   projects: Project[];
   onClose(): void;
   onRestore(conversation: ArchivedConversation): Promise<void>;
-  onEvent: Zirma["onEvent"];
 }
 
-export function ArchivedConversations({ projects, onClose, onRestore, onEvent }: ArchivedConversationsProps) {
-  const api = useClient();
+export function ArchivedConversations({ projects, onClose, onRestore }: ArchivedConversationsProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [rows, setRows] = useState<ArchivedConversation[] | null>(null);
-  const [revision, setRevision] = useState(0);
-  const [loadError, setLoadError] = useProblem();
+  // Read again when a conversation is archived or brought back, here or anywhere (coreReads.ts).
+  const read = useRead(ARCHIVED);
+  const rows = read.data?.conversations ?? null;
+  const loadError = read.failed ? said(read.failed) : null;
   const [restoreError, setRestoreError] = useProblem();
   const [pending, setPending] = useState<string | null>(null);
   const [restored, setRestored] = useState<string | null>(null);
@@ -33,22 +32,7 @@ export function ArchivedConversations({ projects, onClose, onRestore, onEvent }:
     return () => element.close();
   }, []);
 
-  useEffect(() => onEvent((event) => {
-    if (event.kind === "conversation.archived" || event.kind === "conversation.restored") {
-      setRevision((value) => value + 1);
-    }
-  }), [onEvent]);
 
-  useEffect(() => {
-    let current = true;
-    setLoadError("");
-    api.archivedConversations().then(({ conversations }) => {
-      if (current) setRows(conversations);
-    }).catch((reason: Error) => {
-      if (current) setLoadError(reason);
-    });
-    return () => { current = false; };
-  }, [revision]);
 
   async function restore(conversation: ArchivedConversation, button: HTMLButtonElement) {
     if (pending !== null) return;
@@ -63,8 +47,8 @@ export function ArchivedConversations({ projects, onClose, onRestore, onEvent }:
       if (document.activeElement === button || !dialog.current.contains(document.activeElement)) {
         (neighbor?.querySelector("button") ?? closeButton.current)?.focus();
       }
-      setRows((current) => current?.filter((item) => item.id !== conversation.id) ?? null);
       setRestored(conversation.title);
+      await read.again();
     } catch (reason) {
       setRestoreError(reason);
     } finally {
@@ -86,7 +70,7 @@ export function ArchivedConversations({ projects, onClose, onRestore, onEvent }:
         </header>
         {loadError && <div className="archive-load-error">
           <p className="problem" role="alert">{loadError}</p>
-          <button type="button" className="archive-action ghost" onClick={() => setRevision((value) => value + 1)}>{t("archive.retry")}</button>
+          <button type="button" className="archive-action ghost" onClick={() => void read.again()}>{t("archive.retry")}</button>
         </div>}
         {!loadError && !rows?.length && <p role="status" className="project-empty">{t(rows ? "archive.empty" : "archive.loading")}</p>}
         {rows && rows.length > 0 && (
