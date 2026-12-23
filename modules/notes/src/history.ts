@@ -104,7 +104,8 @@ export function swapBack(current: string, from: string, to: string): string | nu
 export type UndoAnswer = { ok: true };
 
 /** Why a change cannot be taken back (or put back again): it is not one that can, the page is gone, the lines it
- * touched have changed since, or another page has the name it would take back (refusals.md §3.1). */
+ * touched have changed since or the page was renamed again, or another page has the name it would take back
+ * (refusals.md §3.1). */
 const notUndoable = () => new Refused("state", "This change cannot be taken back");
 const pageGone = () => new Refused("missing", "The page is gone");
 const changedSince = () => new Refused("changed", "The page changed there since; this change no longer fits");
@@ -196,6 +197,9 @@ export function flipHistory(world: World, library: Library, entryId: string, red
       }
       case "rename": {
         const [now, back] = redo ? [extra.from, extra.to] : [extra.to, extra.from];
+        // The entry goes with its page (follow.ts), and the names in it stay as they were. When they differ, the page
+        // was renamed again since: another page may have the name in the entry by now, and must not be the one moved.
+        if (page !== now) throw changedSince();
         world.tx(() => {
           const names = namesOf(world, now);
           pageWrites(world, library).move(now, back);

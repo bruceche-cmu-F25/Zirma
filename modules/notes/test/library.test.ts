@@ -377,6 +377,50 @@ test("undoing a rename, a delete and a new page", () => {
   assert.ok(!existsSync(join(root, "页.md")));
 });
 
+test("a rename the page has moved on from is not taken back from the page that has its old name now", () => {
+  const { op, library, world } = setup();
+  op("note.create", { title: "初稿", body: "甲\n" });
+  op("note.move", { id: "初稿", title: "二稿" });
+  op("note.move", { id: "二稿", title: "定稿" });
+  // Another page, with a page under it and a link to it, takes the name in between.
+  op("note.create", { title: "二稿", body: "乙\n" });
+  op("note.create", { title: "附件", parent: "二稿", body: "乙的子页\n" });
+  op("note.create", { title: "索引", body: "见 [[二稿]]\n" });
+  const files = () => Object.fromEntries(library.list().filter((one) => !one.id.startsWith(ZIRMA_DIR)).map((one) => [one.id, library.read(one.id)?.text]));
+  const before = files();
+  const [second, first] = listHistory(world, "定稿").filter((entry) => entry.kind === "rename");
+  assert.deepEqual([first.extra.to, second.extra.to], ["二稿", "定稿"]);
+  assert.throws(() => op("note.undo", { entry: first.id }), { name: "Refused", code: "changed" });
+  assert.deepEqual(files(), before, "no page moved and no link changed");
+  assert.equal(listHistory(world, "定稿").find((entry) => entry.id === first.id)!.undone, false);
+
+  // The other way round: taken back, then named otherwise, it is not done again to a page that took the name since.
+  op("note.undo", { entry: listHistory(world, op("note.move", { id: "索引", title: "目录" }).id as string).find((entry) => entry.kind === "rename")!.id });
+  const again = listHistory(world, "索引").find((entry) => entry.kind === "rename")!;
+  op("note.move", { id: "索引", title: "总表" });
+  op("note.create", { title: "索引", body: "丙\n" });
+  assert.throws(() => op("note.undo", { entry: again.id, redo: true }), { name: "Refused", code: "changed" });
+  assert.match(library.read("索引")!.text, /丙/);
+});
+
+test("renames are taken back from the last one, and done again from the first", () => {
+  const { op, library, world } = setup();
+  op("note.create", { title: "甲" });
+  op("note.move", { id: "甲", title: "乙" });
+  op("note.move", { id: "乙", title: "丙" });
+  const [second, first] = listHistory(world, "丙").filter((entry) => entry.kind === "rename").map((entry) => entry.id);
+  const names = () => ["甲", "乙", "丙"].filter((id) => library.read(id));
+  assert.throws(() => op("note.undo", { entry: first }), { name: "Refused", code: "changed" });
+  op("note.undo", { entry: second });
+  assert.deepEqual(names(), ["乙"]);
+  op("note.undo", { entry: first });
+  assert.deepEqual(names(), ["甲"]);
+  assert.throws(() => op("note.undo", { entry: second, redo: true }), { name: "Refused", code: "changed" });
+  op("note.undo", { entry: first, redo: true });
+  op("note.undo", { entry: second, redo: true });
+  assert.deepEqual(names(), ["丙"]);
+});
+
 test("the pages in the trash can be listed and put back: deleted ones, and ones whose making was taken back", () => {
   const { op, root, query, module, world } = setup();
   const kept = op("note.create", { title: "Kafka" }).id as string;
