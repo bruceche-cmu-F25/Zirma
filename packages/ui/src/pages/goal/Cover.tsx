@@ -7,17 +7,19 @@
  * links block reads the cover's links.
  *
  * A folder with no cover yet offers to set one up; nothing is written into the user's notes before they ask. */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import type { GoalDetail, GoalTemplates } from "@zirma/module-goals/types";
 import type { HistoryEntry, NotePage, PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
-import { quietly, refusedCode } from "../../failure.ts";
+import { refusedCode } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
+import { query } from "../../reads.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { useMenu } from "../../shell/useMenu.ts";
+import { useRead } from "../../useRead.ts";
 import { HistoryPanel, usePageHistory, type PageHistory } from "../note/History.tsx";
 import { NoteEditor, type EditorHandle } from "../note/NoteEditor.tsx";
 import { undoWhy } from "../note/notesModel.ts";
@@ -40,52 +42,47 @@ interface CoverPage {
   theirs(current: { text: string; fp: string }): void;
 }
 
-function useCover(bench: string | null, mtime: number | undefined): CoverPage {
+function useCover(bench: string | null): CoverPage {
   const api = useClient();
   const tell = useTell();
   const act = useAct();
   const [page, setPage] = useState<PageDetail | null>(null);
-  const [failed, setFailed] = useState<unknown>(null);
-  const [tries, setTries] = useState(0);
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const editor = useRef<EditorHandle>(null);
-  const loadedAt = useRef(0);
-  const history = usePageHistory(bench, mtime);
-
-  useEffect(() => {
-    setPage(null);
-    setFailed(null);
-    if (!bench) return;
-    let live = true;
-    api.query<PageDetail>("note.page", { id: bench }).then((found) => {
-      if (!live) return;
-      loadedAt.current = found.mtime;
-      setPage(found);
-    }, (error: unknown) => { if (live) setFailed(error); });
-    return () => { live = false; };
-  }, [api, bench, tries]);
+  const history = usePageHistory(bench);
+  // Read when it opens, and again whenever the notes change (docs/design/reads.md §3.3), as Notes reads its open page.
+  const opened = useRead<PageDetail>(bench ? query("note.page", { id: bench }) : null);
+  /** Saves of this window's that landed and have not been read past yet: an answer asked before one of them holds the
+   * words as they were before it. */
+  const writes = useRef(0);
+  const writing = useRef(false);
+  const onSave = (next: SaveState) => {
+    setSave(next);
+    if (next.kind === "saving") { writing.current = true; return; }
+    if (!writing.current) return;
+    writing.current = false;
+    writes.current++;
+    void opened.again().finally(() => { writes.current--; });
+  };
   // Changed elsewhere (in the notes, by another device): taken in while nothing here is waiting to be saved.
-  useEffect(() => {
-    if (!bench || !page || mtime === undefined || mtime <= loadedAt.current) return;
-    loadedAt.current = mtime;
-    void quietly(api.query<PageDetail>("note.page", { id: bench }).then((found) => {
-      if (found.fp === editor.current?.fp() || editor.current?.dirty()) return;
-      editor.current?.load(found.text, found.fp);
-    }), "refresh");
-  }, [api, bench, page, mtime]);
+  const take = useEffectEvent((found: PageDetail) => {
+    const current = editor.current;
+    if (!current || page?.id !== found.id) { setPage(found); return; }
+    if (found.fp === current.fp() || current.dirty() || writes.current) return;
+    current.load(found.text, found.fp);
+  });
+  useEffect(() => { if (opened.data) take(opened.data); else setPage(null); }, [opened.data]);
 
   const flip = act(async (entry: HistoryEntry) => {
     if (!bench) return;
     if (editor.current && !await editor.current.flush()) return;
     const why = await api.op("note.undo", { entry: entry.id, redo: entry.undone }).then(() => null, refusedCode);
     if (why !== null) tell.say({ text: t(undoWhy(why)) });
-    const found = await api.query<PageDetail>("note.page", { id: bench });
-    editor.current?.load(found.text, found.fp);
-    loadedAt.current = found.mtime;
+    await opened.again();
     history.refresh();
   });
   return {
-    page, failed, retry: () => setTries((n) => n + 1), save, setSave, editor, history, flip,
+    page, failed: opened.failed, retry: () => void opened.again(), save, setSave: onSave, editor, history, flip,
     theirs: (current) => { editor.current?.load(current.text, current.fp); setSave({ kind: "saved" }); },
   };
 }
@@ -122,13 +119,11 @@ function SaveLines({ save, onTheirs }: { save: SaveState; onTheirs(current: { te
 
 /* ── By itself: three places (a phone) ── */
 
-export function Cover({ goal, top, templates, mtime, linked, onPage, onMade }: {
+export function Cover({ goal, top, templates, linked, onPage, onMade }: {
   goal: GoalDetail;
   /** The thing's own line, at the left of the row over the bench. */
   top: ReactNode;
   templates: GoalTemplates | undefined;
-  /** When the cover's file last changed, as the notes' page list has it. */
-  mtime: number | undefined;
   linked(target: string): NotePage | undefined;
   onPage(id: string): void;
   /** The cover was just made: the goal is read again. */
@@ -136,7 +131,7 @@ export function Cover({ goal, top, templates, mtime, linked, onPage, onMade }: {
 }) {
   const tell = useTell();
   const bench = goal.pages.bench;
-  const cover = useCover(bench, mtime);
+  const cover = useCover(bench);
   const maker = useMakeCover(goal.id, onMade);
   // What is done to the bench less often sits behind ···, as a page's does on Notes.
   const menu = useMenu();

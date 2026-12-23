@@ -10,8 +10,6 @@ import type { Area } from "@zirma/protocol";
 import { PickerPill } from "../../shell/AddBar.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { ApiError } from "../../api.ts";
-import { quietly } from "../../failure.ts";
-import { useClient } from "../../client.tsx";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { deskItem, thingPlace, type ThingPages, type ThingPlace } from "../../modules.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
@@ -22,6 +20,8 @@ import type { PickLink } from "../note/pickLinks.ts";
 import { WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { PageBar } from "../../shell/page.ts";
+import { query } from "../../reads.ts";
+import { useRead } from "../../useRead.ts";
 import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import "../note/notes.css";
@@ -284,7 +284,6 @@ function Shelf({ bar, find, named, phone, goals, templates, notes, covers, lines
   fresh: boolean;
   go(page: string, item?: string): void;
 }) {
-  const api = useClient();
   const op = useGoalOp();
   const tell = useTell();
   /** The folders come into view on their own (not out of an open folder), for the first time since the app was
@@ -295,20 +294,9 @@ function Shelf({ bar, find, named, phone, goals, templates, notes, covers, lines
   const [placed, setPlaced] = useState<readonly string[] | null>(null);
   const [tpls, setTpls] = useState(false);
   // When each closed folder was last worked in comes from its own pages: read when the folders come into view, and
-  // again when a page of one of the things changes. Not read, they only do not say it.
-  const changed = useMemo(() => {
-    const folders = goals.map((goal) => `${goal.folder}/`);
-    let last = 0;
-    for (const page of notes?.pages ?? []) if (page.mtime > last && folders.some((folder) => page.id.startsWith(folder))) last = page.mtime;
-    return `${goals.map((goal) => goal.id).join(",")}:${last}`;
-  }, [goals, notes?.pages]);
-  useEffect(() => {
-    // Read again when a thing's pages change, which `changed` says.
-    void changed;
-    let live = true;
-    void quietly(api.query<Record<string, GoalShelfLine>>("goal.shelf", {}).then((found) => { if (live) onLines(found); }), "refresh");
-    return () => { live = false; };
-  }, [api, changed, onLines]);
+  // again when the notes change (the goals' snapshot follows them). Not read, they only do not say it.
+  const { data: shelf } = useRead<Record<string, GoalShelfLine>>(query("goal.shelf", {}));
+  useEffect(() => { if (shelf) onLines(shelf); }, [shelf, onLines]);
   const open = (id: string, chosen?: string | null) => moving("open", id, () => {
     const goal = goals.find(one => one.id === id);
     const key = phone || chosen === null ? null : chosen ?? loadDesks(id).last;
@@ -445,35 +433,24 @@ function Folder({ actions, find, id, where, listed, notes, things, templates, si
   // A page in the folder shows the conversations put in it as their cards (notes-links-chats.md §4).
   const forNotes = { ...given, conversations };
   const covers = things.covers;
-  const api = useClient();
   const op = useGoalOp();
   const tell = useTell();
   const act = useAct();
-  const [detail, setDetail] = useState<GoalDetail | null>(null);
-  /** Why the thing could not be read, while there is none to show (errors.md §4.4). */
-  const [readFailed, setReadFailed] = useState<unknown>(null);
-  const [tick, setTick] = useState(0);
   const [card, setCard] = useState(false);
-  const reload = useCallback(() => setTick((n) => n + 1), []);
-
-  // The thing as its files say it now; read again when the list says something about it changed.
-  const stamp = JSON.stringify(listed ?? null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again when what the list says of it changes (`stamp`), or after a change made here (`tick`)
+  // The thing as its files say it now; read again when the goals or the notes change, and after a change made here.
+  const { data: goal = null, failed, again } = useRead<GoalDetail>(query("goal.detail", { id }));
+  const reload = useCallback(() => void again(), [again]);
+  // Gone (deleted elsewhere, or never there): back to the folders, which do not have it. One already read keeps what
+  // was read of it, so the list, which no longer has it, says so.
+  const missing = failed instanceof ApiError && failed.code === "missing";
+  const wasListed = useRef(false);
   useEffect(() => {
-    let alive = true;
-    api.query<GoalDetail>("goal.detail", { id }).then((found) => {
-      if (!alive) return;
-      setReadFailed(null);
-      setDetail(found);
-    }, (error: unknown) => {
-      if (!alive) return;
-      // Gone (deleted elsewhere, or never there): back to the folders, which do not have it.
-      if (error instanceof ApiError && error.code === "missing") { setReadFailed(null); setDetail(null); go(PAGE); } else setReadFailed(error);
-    });
-    return () => { alive = false; };
-  }, [api, id, stamp, tick]);
+    if (missing || (wasListed.current && !listed)) go(PAGE);
+    if (listed) wasListed.current = true;
+  }, [missing, listed, go]);
+  /** Why the thing could not be read, while there is none to show (errors.md §4.4). */
+  const readFailed = missing ? null : failed;
 
-  const goal = detail?.id === id ? detail : null;
   const shown: GoalSummary | null = goal ?? listed ?? null;
   /** 「让 Zirma 看这个网站」 on a web page of the desk: the sites it may read here, kept in the goal's file (D4). */
   const setReads = useCallback((reads: string[]) => void act(async () => {
@@ -516,12 +493,10 @@ function Folder({ actions, find, id, where, listed, notes, things, templates, si
       </button>
     </div>
   );
-  /** When the cover's file last changed, as the notes' page list has it. */
-  const coverAt = goal ? (notes?.pages ?? []).find((one) => one.id === goal.pages.bench)?.mtime : undefined;
   /** The thing's workbench by itself, where there is no desk (a phone): no side stands beside it, so the thing's own
    * line is over it. */
   const cover: ReactNode = goal
-    ? <Cover key={goal.id} goal={goal} templates={templates} mtime={coverAt} linked={linked} onPage={(page) => go("note.list", page)} onMade={reload}
+    ? <Cover key={goal.id} goal={goal} templates={templates} linked={linked} onPage={(page) => go("note.list", page)} onMade={reload}
       top={(
         <button type="button" className="gl-objb" data-k={shown.hue} onClick={() => setCard(true)} disabled={!goal} title={t("goals.obj.title")}>
           <b>{shown.name}</b>{line ? <span>{line}</span> : <span className="gl-obj-none">{t("goals.obj.none")}</span>}

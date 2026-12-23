@@ -45,7 +45,11 @@ test("shared folders import nothing from a page, except the wiring and the liste
 const MODULES = fileURLToPath(new URL("../../../modules/", import.meta.url));
 const moduleById = new Map(readdirSync(MODULES, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => {
   const pkg = JSON.parse(readFileSync(join(MODULES, entry.name, "package.json"), "utf8")) as { name: string; dependencies?: Record<string, string> };
-  const id = /\bid: "([a-z]+)"/.exec(readFileSync(join(MODULES, entry.name, "src", "index.ts"), "utf8"))![1];
+  const src = join(MODULES, entry.name, "src");
+  // Its id as its index says it: the word itself, or a constant of the module's (`NOTE_MODULE`).
+  const said = /\bid: (?:"([a-z]+)"|([A-Z_]+_MODULE)\b)/.exec(readFileSync(join(src, "index.ts"), "utf8"))!;
+  const id = said[1] ?? readdirSync(src).filter((file) => file.endsWith(".ts"))
+    .map((file) => new RegExp(`const ${said[2]} = "([a-z]+)"`).exec(readFileSync(join(src, file), "utf8"))?.[1]).find((one) => one)!;
   return [id, { name: pkg.name, uses: new Set(Object.keys(pkg.dependencies ?? {})) }] as const;
 }));
 

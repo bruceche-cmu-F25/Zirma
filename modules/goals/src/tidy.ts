@@ -311,6 +311,7 @@ function dueOf(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary)
   const today = localDate(new Date(clock.now));
   return {
     requestId: `goal-tidy:${goal.id}:${clock.now}`,
+    subject: goal.id,
     goal: given.request,
     title: deps.lang === "zh" ? `收拾：${goal.name}` : `Tidying: ${goal.name}`,
     started: (runId) => {

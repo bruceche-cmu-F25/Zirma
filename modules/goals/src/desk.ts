@@ -98,6 +98,7 @@ const LOOKED: Record<string, string> = { unread: "not looked at yet", seen: "loo
 function linkLines(widget: Widget, folder: string, saved: () => ReadonlyMap<string, LinkLike>): string[] {
   return linksOf(widget).map(({ link }) => {
     if (link.to.kind === "page") return `${link.name || link.to.target} → [page:${link.to.target.includes("/") ? link.to.target : `${folder}/${link.to.target}`}]`;
+    if (link.to.kind === "chat") return `${link.name || "a conversation"} → zirma://chat/${link.to.id}`;
     const known = saved().get(link.to.url);
     const marks = [link.found !== undefined ? `found by you, not kept yet${link.found ? `: ${link.found}` : ""}` : null, link.pin ? "kept at the top" : null, known ? LOOKED[known.state] ?? null : null].filter(Boolean);
     return `${link.name || known?.title || link.to.url} → ${link.to.url}${marks.length ? ` (${marks.join("; ")})` : ""}`;

@@ -307,10 +307,10 @@ function Workspace({ id, book, save, actions, thing, main, reread, sentence, pro
   const othersThan = (current: string, open: (id: string) => void) =>
     talks?.list.some((one) => one.id !== current) ? { list: talks.list, current, open } : null;
   /** Home lists the folder’s own pages, explicitly saved links and conversations. */
-  const [linksRead, setLinksRead] = useState(0);
-  const cover = useCoverHolds(coverId, `${coverId ? titles.get(coverId)?.mtime ?? 0 : 0}:${linksRead}`);
+  const cover = useCoverHolds(coverId);
   const coverLinks = cover.links;
-  const wrote = useCallback(() => setLinksRead((n) => n + 1), []);
+  const rereadCover = cover.again;
+  const wrote = useCallback(() => void rereadCover(), [rereadCover]);
   const addLink = useAddLink(thing.id, coverId, wrote);
   const pins = usePins(thing, coverId, wrote);
   /** The pages pinned on the Home, by id, in their order (desk.md v0.7 §3.1); one no longer in the folder is left out. */

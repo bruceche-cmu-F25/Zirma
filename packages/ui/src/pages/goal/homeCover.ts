@@ -1,16 +1,17 @@
 /** What a long-term thing's Home reads from and writes to its cover (the folder's own page, workbench.md §16.4): its
  * links, the user's own, and the notes and links pinned on the Home (desk.md v0.5 §3.1, v0.7 §3.1). The cover is where
  * they are written so they go with the thing; Inside.tsx draws them. */
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { Clip } from "@zirma/module-links/types";
 import { normalizeUrl, parseLinkPaste } from "@zirma/module-links/url";
 import { kindNow, linksOf, parsePage, widgetOf, withLink, withoutLink, withPin, withPinOrder, type DoorTo } from "@zirma/module-notes/markdown";
 import type { PageDetail } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
-import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
+import { query } from "../../reads.ts";
 import { useAct, useTell } from "../../shell/Tell.tsx";
+import { useRead } from "../../useRead.ts";
 import { useNotesAddresses } from "../note/addresses.ts";
 import { hostOf } from "../note/widgets/where.ts";
 import { useGoalOp } from "./goalOp.ts";
@@ -18,32 +19,28 @@ import type { HomeLink, PinBlock } from "./Home.tsx";
 
 /** What the thing's cover holds for its Home (its `links` block: workbench.md §16.4, desk.md v0.7 §3.1): its web links,
  * the user's own, in their order, each said pinned or not; and the pages of the notes pinned there, by their path in the
- * folder, in their order. Read again when the cover changes. None while there is no cover, or while it cannot be read. */
+ * folder, in their order. Read again when the notes change, and by `again` after something written to it here. None
+ * while there is no cover, or while it cannot be read: a view of the cover, the blocks then show what the notes and the
+ * Desk have. */
 export interface CoverHolds { links: readonly HomeLink[]; pages: readonly string[] }
 const HOLDS_NONE: CoverHolds = { links: [], pages: [] };
-export function useCoverHolds(cover: string | null, version: string): CoverHolds {
-  const api = useClient();
-  const [holds, setHolds] = useState<CoverHolds>(HOLDS_NONE);
-  useEffect(() => {
-    if (!cover) { setHolds(HOLDS_NONE); return; }
-    let live = true;
-    void quietly(api.query<PageDetail>("note.page", { id: cover }).then((found) => {
-      if (!live) return;
-      const links: HomeLink[] = [], pages: string[] = [];
-      for (const { block } of parsePage(found.text).blocks) {
-        const widget = widgetOf(block);
-        if (!widget || kindNow(widget.kind) !== "links") continue;
-        for (const { link } of linksOf(widget)) {
-          if (link.found !== undefined) continue;
-          if (link.to.kind === "web") links.push({ url: link.to.url, name: link.name || hostOf(link.to.url), ...(link.pin ? { pin: true } : {}) });
-          else if (link.pin) pages.push(link.to.target.trim());
-        }
-      }
-      setHolds({ links, pages });
-    }), "best-effort"); // A view of the cover: unread, the blocks show what the notes and the Desk have.
-    return () => { live = false; };
-  }, [api, cover, version]);
-  return holds;
+export function useCoverHolds(cover: string | null): CoverHolds & { again(): Promise<void> } {
+  const { data, again } = useRead<PageDetail>(cover ? query("note.page", { id: cover }) : null);
+  const text = data?.text;
+  return useMemo(() => ({ ...(text === undefined ? HOLDS_NONE : holdsOf(text)), again }), [text, again]);
+}
+function holdsOf(text: string): CoverHolds {
+  const links: HomeLink[] = [], pages: string[] = [];
+  for (const { block } of parsePage(text).blocks) {
+    const widget = widgetOf(block);
+    if (!widget || kindNow(widget.kind) !== "links") continue;
+    for (const { link } of linksOf(widget)) {
+      if (link.found !== undefined) continue;
+      if (link.to.kind === "web") links.push({ url: link.to.url, name: link.name || hostOf(link.to.url), ...(link.pin ? { pin: true } : {}) });
+      else if (link.to.kind === "page" && link.pin) pages.push(link.to.target.trim());
+    }
+  }
+  return { links, pages };
 }
 
 /** One address and another, as Links keeps them (one form for two ways of writing the same page). An address Links

@@ -3,18 +3,20 @@
  * what is in the user's hands, then what waits on someone else and for how many days. From here a to-do is ticked
  * off, one is added, and the user says who they wait on; all of it is the todo list's own, so the Todos page shows
  * the same. It is drawn by the notes' editor (pages/note/widgets), which is told of it in page.tsx. */
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { GoalHands, GoalSummary } from "@zirma/module-goals/types";
+import type { StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
-import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { snapshotOf } from "../../modules.ts";
+import { query } from "../../reads.ts";
 import { CheckMark, checkSeen } from "../../shell/CheckMark.tsx";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
+import { useRead } from "../../useRead.ts";
 import { useWidgetPage, useWidgetWorld } from "../note/widgets/world.ts";
 import { dueOf, goalOfFolder } from "./benchHands.ts";
 
@@ -33,31 +35,19 @@ function dueWord(due: string, days: number): string {
   return days === 0 ? t("todo.today") : days === 1 ? t("todo.tomorrow") : `${Number(due.slice(5, 7))}/${Number(due.slice(8))}`;
 }
 
+const goalAndTodos = (state: StateResponse) => `${state.revisions?.goal} ${state.revisions?.todo}`;
+
 function GoalTodos({ goal }: { goal: GoalSummary }) {
   const api = useClient();
   const world = useWidgetWorld();
   const tell = useTell();
   const act = useAct();
-  const [hands, setHands] = useState<GoalHands | null>(null);
-  /** Why the to-dos could not be read, while there are none to show (errors.md §4.4). */
-  const [failed, setFailed] = useState<unknown>(null);
+  // Read again whenever the todo list changes (here, on the Todos page, by Zirma), or what is on the goal does.
+  const { data: hands, failed, again } = useRead<GoalHands>(query("goal.hands", { id: goal.id }, { follows: goalAndTodos }));
+  const todos = snapshotOf(world, "todo");
   const [card, setCard] = useState<Card | null>(null);
   /** Ticked here before the home node answers, so the check draws at once (as on the Todos page). */
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-
-  const read = useCallback(async () => {
-    setHands(await api.query<GoalHands>("goal.hands", { id: goal.id }));
-    setFailed(null);
-  }, [api, goal.id]);
-  // Read when the bench opens, and again whenever the todo list changes (here, on the Todos page, by Zirma).
-  const todos = snapshotOf(world, "todo");
-  useEffect(() => {
-    let live = true;
-    read().catch((error: unknown) => { if (live) setFailed(error); });
-    return () => { live = false; };
-  }, [read, todos]);
-  /** After something done here: what the bench shows is read again; if that fails, it keeps what it had. */
-  const again = () => quietly(read(), "refresh");
 
   const done = act(async (todo: { id: string; title: string }) => {
     setTicked((was) => new Set(was).add(todo.id));
@@ -79,7 +69,7 @@ function GoalTodos({ goal }: { goal: GoalSummary }) {
     await again();
   });
 
-  if (!hands) return failed ? <ReadFailed error={failed} retry={() => { setFailed(null); read().catch(setFailed); }} /> : null;
+  if (!hands) return failed ? <ReadFailed error={failed} retry={again} /> : null;
   const add = (empty: boolean) => <button type="button" className={empty ? "nt-btn" : "bw-add"} onClick={() => setCard({ kind: "add" })}><Icon name="plus" />{t("bench.todos.add")}</button>;
   const today = todos?.today ?? null;
   /** A to-do's colour is its area's, as on the Todos page; one of no area has the todo list's own. */

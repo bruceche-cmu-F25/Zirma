@@ -58,7 +58,7 @@ function setup(locale: "zh" | "en" = "en") {
     const id = submitRun(world, { requestId: job.requestId, goal: job.goal, profile: "goal-tidy" }).run.id;
     world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + HOUR).toISOString(), id);
     states.set(id, "unfinished");
-    job.started(id);
+    job.started(id, `ticket-${id}`);
     return id;
   };
   const tools = jobProfiles(world, [module])["goal-tidy"].tools;

@@ -12,7 +12,7 @@
  * A link opens in the user's own browser for now; as a web page in the middle of the desk it comes with its own cut
  * (§16.11 D4), and the links Zirma finds with theirs (D5): a row marked `found` is left in the file and not shown.
  * It is drawn by the notes' editor (pages/note/widgets), which is told of it in page.tsx. */
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { normalizeUrl, parseLinkPaste } from "@zirma/module-links/url";
 import type { Clip } from "@zirma/module-links/types";
 import { asLinks, linksOf, rowsOf, withRows, writeLink, type DeskLink } from "@zirma/module-notes/markdown";
@@ -20,11 +20,13 @@ import type { NoteCard } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { quietly } from "../../failure.ts";
 import { t, type Key } from "../../i18n/index.ts";
+import { ChatLink } from "../../markdown/ChatLink.tsx";
 import { snapshotOf } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
+import { useRead } from "../../useRead.ts";
 import { LinkPick } from "../note/LinkPick.tsx";
 import { savedLinks } from "../note/page.tsx";
 import { PageGlyph } from "../note/pageIcons.tsx";
@@ -150,6 +152,15 @@ export function BenchLinks({ widget, change }: WidgetProps) {
                   </li>
                 );
               }
+              if (link.to.kind === "chat") return (
+                <li key={row.at} className="bw-link">
+                  <span className="bw-link-go">
+                    <i className="bw-fav" aria-hidden="true"><Icon name="chat" /></i>
+                    <span className="bw-link-words"><span><ChatLink id={link.to.id}>{link.name || t("page.chat")}</ChatLink></span><small>{t("page.chat")}</small></span>
+                  </span>
+                  {tools}
+                </li>
+              );
               const found = pageNamed(world.pages, page.folder, link.to.target);
               const name = link.name || found?.title || link.to.target;
               return (
@@ -186,16 +197,10 @@ export function BenchLinks({ widget, change }: WidgetProps) {
 function WebLink({ link, url, clip, onOpen }: { link: DeskLink; url: string; clip: Clip | undefined; onOpen(): void }) {
   const { card: read } = useWidgetPage();
   const world = useWidgetWorld();
-  const [card, setCard] = useState<NoteCard | null>(null);
   const [drawn, setDrawn] = useState(false);
   const known = !!clip;
   // Not read (the home node not reached, the web off): the row keeps the address, which is all the page holds.
-  useEffect(() => {
-    if (known) return;
-    let live = true;
-    void quietly(read(url).then((found) => { if (live) setCard(found); }), "best-effort");
-    return () => { live = false; };
-  }, [read, url, known]);
+  const card = useRead<NoteCard | null>(known ? null : { key: `note card ${url}`, run: () => read(url) }).data;
   const host = hostOf(url);
   const icon = clip ? (clip.icon ? linkFile(clip.icon) : null) : card?.icon ? noteFile(card.icon) : null;
   // A title Links made up from the address until the page is read says no more than the site does.

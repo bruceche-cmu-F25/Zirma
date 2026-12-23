@@ -1,32 +1,27 @@
 /** A read-only look at a material. Never navigate the one native browser pane for a preview. */
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { parsePage } from "@zirma/module-notes/markdown";
 import type { PageDetail } from "@zirma/module-notes/types";
-import { useClient } from "../../client.tsx";
 import { t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { Icon } from "../../shell/icons.tsx";
+import { query } from "../../reads.ts";
+import { useRead } from "../../useRead.ts";
 import { canReplace, halfOf, isPage, isWeb, sidesOf, type Half, type OnDesk } from "./onDesk.ts";
 
 export function Preview({ desk, target, name, titleOf, dismiss, place }: {
   desk: OnDesk; target: string; name: string; titleOf(page: string): string;
   dismiss(): void; place(to: Half | "add" | "new"): void;
 }) {
-  const api = useClient();
-  const [body, setBody] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!isPage(target)) return;
-    let live = true;
-    void api.query<PageDetail>("note.page", { id: target }).then(page => {
-      if (!live) return;
-      if (typeof page.text !== "string") { setFailed(true); return; }
-      const parsed = parsePage(page.text);
-      setBody(parsed.body.slice(parsed.front?.end ?? 0));
-    }, () => { if (live) setFailed(true); });
-    return () => { live = false; };
-  }, [api, target]);
+  const read = useRead<PageDetail>(isPage(target) ? query("note.page", { id: target }) : null);
+  const text = read.data?.text;
+  const body = useMemo(() => {
+    if (typeof text !== "string") return null;
+    const parsed = parsePage(text);
+    return parsed.body.slice(parsed.front?.end ?? 0);
+  }, [text]);
+  const failed = read.failed !== null || (!!read.data && body === null);
   const add = (!desk.main || !desk.beside) && (isPage(target) || !!desk.main);
   return (
     <Pop onClose={dismiss}>
