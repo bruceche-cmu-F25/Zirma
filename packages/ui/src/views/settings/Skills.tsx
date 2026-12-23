@@ -7,27 +7,24 @@
  * the box empties once a skill from skills.sh is added, so the words searched for stop narrowing the Mac's. Only on the
  * Mac Zirma runs on.
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { FoundSkill, SkillContent, SkillInfo, SkillSearchResponse, SkillSearchResult, SkillsResponse, SkillUpdatesResponse } from "@zirma/protocol";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { FoundSkill, SkillContent, SkillInfo, SkillSearchResponse, SkillSearchResult, SkillUpdatesResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
+import { SKILLS } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
 import { Pop } from "../../shell/Pop.tsx";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said, useProblem } from "../../shell/Problem.tsx";
 
 /** How many skills a list shows before "show all": Zirma's own, and the ones found on this Mac. */
 const FEW = 10;
 
 function SkillCard({ skill, onClose, onRemove }: { skill: SkillInfo; onClose(): void; onRemove(): void }) {
-  const api = useClient();
-  const [content, setContent] = useState<string | null>(null);
-  const [error, setError] = useProblem();
+  // Its instructions, read while the card is open.
+  const read = useRead<SkillContent>({ key: `core skill ${skill.id}`, run: (api) => api.request(`/api/skills/content?id=${encodeURIComponent(skill.id)}`) });
+  const content = read.data?.content ?? null;
   const [asking, setAsking] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    api.request<SkillContent>(`/api/skills/content?id=${encodeURIComponent(skill.id)}`).then((next) => { if (alive) setContent(next.content); }, (reason: Error) => { if (alive) setError(reason); });
-    return () => { alive = false; };
-  }, [skill.id]);
   return (
     <div className="ev-edit skill-card" role="dialog" aria-modal="true" aria-label={skill.name}>
       <div className="ev-card-head">
@@ -36,8 +33,9 @@ function SkillCard({ skill, onClose, onRemove }: { skill: SkillInfo; onClose(): 
       </div>
       <p>{skill.description}</p>
       {skill.source && <p className="quiet"><a className="dev-link" href={skill.source.url} target="_blank" rel="noopener noreferrer">{skill.source.url.replace(/^https?:\/\//, "")} ↗</a></p>}
-      {error && <p className="problem" role="alert">{error}</p>}
-      {content === null && !error ? <p className="quiet">{t("skills.reading")}</p> : content !== null && <Markdown text={content} className="skill-text" />}
+      {content !== null ? <Markdown text={content} className="skill-text" />
+        : read.failed ? <p className="problem" role="alert">{said(read.failed)}</p>
+        : <p className="quiet">{t("skills.reading")}</p>}
       <div className="ev-foot">
         <span>{asking && t("skills.remove.confirm", { name: skill.name })}</span>
         {asking && <button type="button" className="set-button ghost" onClick={() => setAsking(false)}>{t("common.cancel")}</button>}
@@ -49,7 +47,8 @@ function SkillCard({ skill, onClose, onRemove }: { skill: SkillInfo; onClose(): 
 
 export function Skills() {
   const api = useClient();
-  const [data, setData] = useState<SkillsResponse | null>(null);
+  const read = useRead(SKILLS);
+  const data = read.data ?? null;
   const [error, setError] = useProblem();
   const [busy, setBusy] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -64,8 +63,7 @@ export function Skills() {
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(() => api.request<SkillsResponse>("/api/skills").then((next) => { if (alive.current) setData(next); }, (reason: Error) => setError(reason)), []);
-  useEffect(() => { void load(); }, [load]);
+  const load = read.again;
 
   const run = (key: string, action: () => Promise<unknown>) => {
     setError(null);
@@ -122,6 +120,7 @@ export function Skills() {
       <h2>{t("settings.tab.skills")}</h2>
       <p className="quiet">{t("skills.sub")}</p>
       {error && <p className="problem small" role="alert">{error}</p>}
+      {!data && !!read.failed && !error && <p className="problem small" role="alert">{said(read.failed)}</p>}
       {data?.problems.map((problem) => <p className="problem small" key={problem}>{problem}</p>)}
 
       {data && skills.length === 0 && <p className="quiet small skill-none">{t("skills.none")}</p>}

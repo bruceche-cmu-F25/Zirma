@@ -5,13 +5,15 @@
  * settings, used by any conversation that has not chosen its own.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EngineModel, ModelAccountsResponse, ModelAuthMethod, ModelProvider, ModelSignIn, ThinkingLevel } from "@zirma/protocol";
+import type { ModelAccountsResponse, ModelAuthMethod, ModelProvider, ModelSignIn, ThinkingLevel, UserSettings } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
+import { MODEL_ACCOUNTS, MODELS } from "../../coreReads.ts";
+import { useRead } from "../../useRead.ts";
 import { Logo, providerMark } from "../../brand/Logo.tsx";
 import { t } from "../../i18n/index.ts";
 import { UsageMeter, useSubscriptionUsage } from "./SubscriptionUsage.tsx";
 import { Select } from "../../shell/Select.tsx";
-import { useProblem } from "../../shell/Problem.tsx";
+import { said as failureSaid, useProblem } from "../../shell/Problem.tsx";
 import { stored, store } from "../../stored.ts";
 import { copyText, type Copied } from "../../shell/CopyButton.tsx";
 
@@ -28,12 +30,24 @@ const dismissedPi = () => stored(PI_DISMISSED) === "1";
 
 type Said = { kind: "done" | "signedOut"; name: string } | { kind: "imported"; n: number };
 
-/** `setup`: inside the first run (shell/FirstRun.tsx), only the ways to connect; `onConfigured` hears how many are. */
-export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConfigured?(n: number): void } = {}) {
+type Preferred = { model: string | null; thinking: ThinkingLevel | null };
+
+/** `setup`: inside the first run (shell/FirstRun.tsx), only the ways to connect; `onConfigured` hears how many are.
+ * `settings`: the user's settings as the state has them, where the default model and thinking level are (not in the
+ * first run, which does not show them). */
+export function ModelSettings({ setup, onConfigured, settings }: { setup?: boolean; onConfigured?(n: number): void; settings?: UserSettings } = {}) {
   const api = useClient();
-  const [data, setData] = useState<ModelAccountsResponse | null>(null);
-  const [models, setModels] = useState<EngineModel[]>([]);
-  const [preferred, setPreferred] = useState<{ model: string | null; thinking: ThinkingLevel | null }>({ model: null, thinking: null });
+  const accounts = useRead(MODEL_ACCOUNTS);
+  const data = accounts.data ?? null;
+  const usable = useRead(MODELS);
+  const models = usable.data?.models ?? [];
+  // The default model and thinking level are the state's, which follows every window and device. One chosen here shows
+  // at once, until the state says something else: this choice, saved, or a later one.
+  const fromState: Preferred = { model: settings?.model ?? null, thinking: settings?.thinking ?? null };
+  const stateSays = `${fromState.model} ${fromState.thinking}`;
+  const [chosen, setChosen] = useState<{ patch: Partial<Preferred>; over: string } | null>(null);
+  if (chosen && chosen.over !== stateSays) setChosen(null);
+  const preferred: Preferred = chosen ? { ...fromState, ...chosen.patch } : fromState;
   const [flow, setFlow] = useState<ModelSignIn | null>(null);
   const [answer, setAnswer] = useState("");
   const [error, setError] = useProblem();
@@ -44,15 +58,14 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   const { usage, checking, loadUsage } = useSubscriptionUsage();
   const opened = useRef(new Set<string>());
 
+  /** After a sign-in, a sign-out or keys brought in: who is signed in, the models that gives, and what is used. */
+  const again = accounts.again, againModels = usable.again;
   const load = useCallback(() => {
-    api.request<ModelAccountsResponse>("/api/connections/models").then(setData, (reason: Error) => setError(reason));
-    api.models().then((response) => setModels(response.models), () => setModels([]));
+    void again();
+    void againModels();
     loadUsage();
-  }, [loadUsage]);
-  useEffect(() => {
-    load();
-    api.state(null).then((state) => setPreferred({ model: state.settings.model ?? null, thinking: state.settings.thinking ?? null }), () => {});
-  }, [load]);
+  }, [again, againModels, loadUsage]);
+  useEffect(() => { loadUsage(); }, [loadUsage]);
 
   // Follow a sign-in while it runs; open the provider's page the first time it appears (the Mac app sends it to the
   // system browser; a plain browser may block it, so the card has a link too).
@@ -100,28 +113,25 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
   };
   const logout = (provider: ModelProvider) => {
     setError(null);
-    api.request<ModelAccountsResponse>(`/api/connections/models/${provider.id}/logout`, {}).then((next) => {
-      setData(next);
-      loadUsage();
+    api.request<ModelAccountsResponse>(`/api/connections/models/${provider.id}/logout`, {}).then(() => {
+      load();
       setSaid({ kind: "signedOut", name: provider.name });
-      api.models().then((response) => setModels(response.models), () => {});
     }, (reason: Error) => setError(reason));
   };
   const importPi = () => {
     if (!data) return;
     api.request<ModelAccountsResponse>("/api/connections/models/import", { providers: data.piKeys.map((item) => item.id) }).then((next) => {
       setSaid({ kind: "imported", n: data.piKeys.length - next.piKeys.length });
-      setData(next);
-      api.models().then((response) => setModels(response.models), () => {});
+      load();
     }, (reason: Error) => setError(reason));
   };
   const skipPi = () => {
     setPiHidden(true);
     store(PI_DISMISSED, "1");
   };
-  const choose = (patch: { model?: string | null; thinking?: ThinkingLevel | null }) => {
-    setPreferred((current) => ({ ...current, ...patch }));
-    api.settings(patch).catch((reason: Error) => setError(reason));
+  const choose = (patch: Partial<Preferred>) => {
+    setChosen((was) => ({ patch: { ...was?.patch, ...patch }, over: stateSays }));
+    api.settings(patch).catch((reason: Error) => { setChosen(null); setError(reason); });
   };
 
   const piSub = new Set(data?.piSubscriptions.map((item) => item.id) ?? []);
@@ -258,6 +268,7 @@ export function ModelSettings({ setup, onConfigured }: { setup?: boolean; onConf
       {!setup && <h2>{t("settings.models")}</h2>}
       {!setup && <p className="quiet">{t("models.sub")}</p>}
       {error && <p className="problem small" role="alert">{error}</p>}
+      {!data && !!accounts.failed && !error && <p className="problem small" role="alert">{failureSaid(accounts.failed)}</p>}
       {said && (
         <p className="set-message" role="status">
           {said.kind === "imported" ? t("models.imported", { n: said.n }) : t(said.kind === "done" ? "models.done" : "models.signedOut", { name: said.name })}

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
 import type { EngineModel } from "@zirma/protocol";
-import { useClient } from "../client.tsx";
+import { MODELS } from "../coreReads.ts";
+import { useRead } from "../useRead.ts";
 import { Logo, modelMark } from "../brand/Logo.tsx";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
@@ -10,18 +10,10 @@ import { Select, type Choice } from "./Select.tsx";
 export function ModelPicker({ model, preferred, onChange, disabled }: {
   model: string | null; preferred?: string | null; onChange(model: string | null): void; disabled?: boolean;
 }) {
-  const api = useClient();
-  const [models, setModels] = useState<EngineModel[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setStatus("loading");
-    api.models().then((response) => {
-      if (active) { setModels(response.models ?? []); setStatus("ready"); }
-    }, () => { if (active) setStatus("failed"); });
-    return () => { active = false; };
-  }, [attempt]);
+  // The one list of models (coreReads.ts), read again when the window comes back: one signed in elsewhere shows.
+  const read = useRead(MODELS);
+  const models: EngineModel[] = read.data?.models ?? [];
+  const status = read.data ? "ready" : read.failed ? "failed" : "loading";
 
   const idOf = (item: EngineModel) => `${item.provider}/${item.id}`;
   const engineDefault = models.find((item) => item.engineDefault);
@@ -40,5 +32,5 @@ export function ModelPicker({ model, preferred, onChange, disabled }: {
   const mark = modelMark(model ?? fallback ?? null);
   return <Select className="pick model-picker" label={t("conv.model")} value={model ?? ""} options={options} disabled={disabled}
     icon={mark ? <Logo name={mark} /> : <Icon name="model" />}
-    onChange={(value) => { if (value === "retry") setAttempt((n) => n + 1); else onChange(value || null); }} />;
+    onChange={(value) => { if (value === "retry") void read.again(); else onChange(value || null); }} />;
 }
