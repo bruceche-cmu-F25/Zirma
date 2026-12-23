@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
-import type { ProjectBranches } from "@zirma/protocol";
-import { useClient } from "../client.tsx";
+import { projectBranches } from "../coreReads.ts";
+import { useRead } from "../useRead.ts";
 import { t } from "../i18n/index.ts";
 import { Icon } from "./icons.tsx";
 import { Select, type Choice } from "./Select.tsx";
@@ -12,17 +11,10 @@ export const branchNameOf = (target: BranchTarget) => target.startsWith("refs/he
 export function BranchPicker({ projectId, target, onChange }: {
   projectId: string; target: BranchTarget; onChange(target: BranchTarget): void;
 }) {
-  const api = useClient();
-  const [catalog, setCatalog] = useState<ProjectBranches | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    let active = true;
-    api.projectBranches(projectId).then((next) => {
-      if (active) { setCatalog(next); setFailed(false); }
-    }, () => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [projectId, refresh]);
+  // Read again each time the picker is opened: a branch may have been made in the terminal meanwhile.
+  const read = useRead(projectBranches(projectId));
+  const catalog = read.data;
+  const failed = !!read.failed;
 
   const current = catalog?.current;
   const options: Choice[] = [
@@ -35,8 +27,8 @@ export function BranchPicker({ projectId, target, onChange }: {
   if (failed) options.push({ value: "refresh", label: t("dev.reloadBranches") });
   options.push({ value: "new", label: t("dev.newBranch") });
   return <Select className="pick branch-picker" label={t("dev.workOn")} value={target} options={options}
-    icon={<Icon name="branch" />} onFocus={() => setRefresh((n) => n + 1)}
-    onChange={(value) => { if (value === "refresh") setRefresh((n) => n + 1); else onChange(value as BranchTarget); }}>
+    icon={<Icon name="branch" />} onFocus={() => void read.again()}
+    onChange={(value) => { if (value === "refresh") void read.again(); else onChange(value as BranchTarget); }}>
     <span className="choice-value">{target === "project" ? current ?? t("dev.projectFolder")
       : target === "new" ? t("dev.newBranch") : branchNameOf(target)}</span>
   </Select>;

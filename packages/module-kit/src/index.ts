@@ -39,6 +39,7 @@ export {
   enqueueOutbound, listOutbound,
   getProposal, proposalsOf, amendProposal, withdrawProposals, sameProposal, refusedSteps, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
+  carryTicket, closeTicket, doneTicket, getTicket, latestTicket, retryAt, ticketOf, TICKET_KEY, type JobTicket, type TicketEnding,
   actingRun, runScope, runState, isRunUnfinished, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
@@ -86,15 +87,20 @@ export interface JobClock {
 }
 
 /** One run of a job, as the module wants it started. Its conversation is archived from the start: it is not one of
- * the user's chats and never waits on them, but it is kept, so what was read and written can be looked at later. */
+ * the user's chats and never waits on them, but it is kept, so what was read and written can be looked at later.
+ * The home node opens the run's job ticket with it (core job-tickets.ts, docs/design/job-runs.md): what the run's
+ * tools ask before they write (`ticketOf`), ended by the home node however the run stops. */
 export interface JobRun {
   /** Names this start: asked twice with the same one, the home node starts one run. */
   requestId: string;
   goal: string;
   /** The title of the run's conversation, in the user's language. */
   title: string;
-  /** Record the run id synchronously in the transaction that queues it. Throw to roll back both. */
-  started(runId: string): void;
+  /** What the run is for (a page's id, a save's id); left out for a job about everything (a weekly pass). A newer run
+   * of the job for the same thing closes the ticket of the one before. */
+  subject?: string | null;
+  /** Record the run id and its ticket's id synchronously in the transaction that queues it. Throw to roll back all. */
+  started(runId: string, ticket: string): void;
   /** After rollback, take back any preparation made before the start. */
   failed?(error: unknown): void;
 }

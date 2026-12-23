@@ -1,7 +1,7 @@
 /** Settings → Devices (docs/research/remote-access.md). On the Mac: one switch that has Tailscale Serve reach Zirma,
  * the address, pairing with a QR code, and the device list. On another device: just itself, and a way to disconnect.
  */
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import type { DeviceInfo, PairingCode, RemoteResponse } from "@zirma/protocol";
 import { WebLockSetting } from "./WebLockSetting.tsx";
@@ -99,27 +99,23 @@ function CopyAddress({ url, label, primary = false }: { url: string; label: stri
 }
 
 /** On the Mac. */
-function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: RemoteResponse): void; onError(problem: unknown): void }) {
+function Manage({ remote, onChange, onError }: { remote: Local; onChange(): Promise<void>; onError(problem: unknown): void }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
+  /** How many devices there were when the code was made. */
+  const before = useRef(0);
 
   const fail = (reason: Error) => onError(reason);
-  const reload = () => api.remote().then(onChange, fail);
 
-  // A device that just paired shows up in the list; the code it spent goes away.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: polls while pairing, against the count it began with
+  // A device that just paired shows up in the list (its event has the devices read again); the code it spent goes
+  // away, as does one that runs out.
   useEffect(() => {
     if (!pairing) return;
-    const count = remote.devices.length;
-    const timer = setInterval(() => api.remote().then((next) => {
-      if (!next.local) return;
-      onChange(next);
-      if (next.devices.length > count) setPairing(null);
-    }, () => {}), 2000);
     const expire = setTimeout(() => setPairing(null), Date.parse(pairing.expiresAt) - Date.now());
-    return () => { clearInterval(timer); clearTimeout(expire); };
+    return () => clearTimeout(expire);
   }, [pairing]);
+  if (pairing && remote.devices.length > before.current) setPairing(null);
 
   const toggle = () => {
     setBusy(true);
@@ -127,7 +123,7 @@ function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: R
     setPairing(null);
     api.setRemote(!remote.enabled).then(onChange, fail).finally(() => setBusy(false));
   };
-  const newCode = () => { onError(null); api.pairingCode().then(setPairing, fail); };
+  const newCode = () => { onError(null); before.current = remote.devices.length; api.pairingCode().then(setPairing, fail); };
   const revoke = (id: string) => api.revokeDevice(id).then(onChange, fail);
 
   const ts = remote.tailscale;
@@ -151,14 +147,14 @@ function Manage({ remote, onChange, onError }: { remote: Local; onChange(next: R
             {t("devices.ts.missing")}
             <div className="set-actions">
               <a className="set-button" href={TAILSCALE_DOWNLOAD} target="_blank" rel="noopener noreferrer">{t("devices.ts.install")}</a>
-              <button type="button" className="set-button ghost" onClick={() => void reload()}>{t("devices.ts.retry")}</button>
+              <button type="button" className="set-button ghost" onClick={() => void onChange()}>{t("devices.ts.retry")}</button>
             </div>
           </div>
         )}
         {ts.installed && !ts.running && (
           <div className="set-flow">
             {t("devices.ts.loggedOut")}
-            <div className="set-actions"><button type="button" className="set-button ghost" onClick={() => void reload()}>{t("devices.ts.retry")}</button></div>
+            <div className="set-actions"><button type="button" className="set-button ghost" onClick={() => void onChange()}>{t("devices.ts.retry")}</button></div>
           </div>
         )}
         {remote.enabled && remote.error && <p className="problem small">{remote.error}</p>}
@@ -256,7 +252,7 @@ function Notifications({ device }: { device: DeviceInfo }) {
   );
 }
 
-function Self({ device, onChange }: { device: DeviceInfo; onChange(next: RemoteResponse): void }) {
+function Self({ device, onChange }: { device: DeviceInfo; onChange(): Promise<void> }) {
   const api = useClient();
   const [confirming, setConfirming] = useState(false);
   const forget = () => quietly(disablePush(api), "best-effort").then(() => api.forgetDevice()).finally(() => location.reload());
@@ -291,7 +287,8 @@ function Self({ device, onChange }: { device: DeviceInfo; onChange(next: RemoteR
   );
 }
 
-export function Devices({ remote, onChange }: { remote: RemoteResponse | null; onChange(next: RemoteResponse): void }) {
+/** `onChange`: something changed here, or may have: the devices are read again, and it settles once they are. */
+export function Devices({ remote, onChange }: { remote: RemoteResponse | null; onChange(): Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   if (!remote) return null;
   return (

@@ -5,14 +5,15 @@
 import { randomBytes } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
 import { type AssistantActor, localDate, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
-import { linkPage, parsePage, setProperty } from "./markdown/index.ts";
+import { setProperty } from "./markdown/index.ts";
 import { inZirma, type Library, LibraryError, parentOf, safeName } from "./library.ts";
 import { pageWrites } from "./writes.ts";
 import { followPage } from "./follow.ts";
-import { addSkip, keptRow, noteKept } from "./layer-store.ts";
+import { addSkip } from "./layer-store.ts";
 import type { WrittenFrom } from "./marks.ts";
 import { indexLibrary, indexOne } from "./page-index.ts";
 import { recordEdit, recordStep } from "./history.ts";
+import { namesOf, relink } from "./relink.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "note:1",
@@ -172,59 +173,6 @@ export function createPage(world: World, library: Library, input: { parent?: str
   return { id };
 }
 
-/** The pages with a link that finds `id`. */
-function linkingPages(world: World, id: string): string[] {
-  return world.db.prepare("SELECT DISTINCT page FROM note_links WHERE resolved = ?").all(id).map((row) => row.page as string);
-}
-
-/** Pages whose links name `from` change those links to `to` (notes.md 4.4 #5): only links that would no longer find
- * the page. Each page is one save with its own fingerprint; a page that is being changed elsewhere is skipped and
- * reported, never written over. */
-function relink(world: World, library: Library, from: string, to: string, pages: readonly string[]): { changed: string[]; skipped: string[] } {
-  const titleTo = to.split("/").pop()!;
-  const othersNamed = world.db.prepare("SELECT count(*) AS n FROM note_pages WHERE lower(title) = lower(?) AND id != ? AND id != ?").get(titleTo, from, to)!.n as number;
-  const changed: string[] = [], skipped: string[] = [];
-  for (const page of pages) {
-    if (page === from) continue;
-    const read = library.read(page);
-    if (!read) continue;
-    const parsed = parsePage(read.text);
-    const edits: Array<{ start: number; end: number; text: string }> = [];
-    for (const source of parsed.blocks) {
-      const { block } = source;
-      if (!("content" in block)) continue;
-      const slice = parsed.body.slice(source.start, source.end);
-      let at = 0;
-      for (const run of block.content) {
-        if (run.t !== "wiki") continue;
-        const found = slice.indexOf(run.raw, at);
-        if (found === -1) continue;
-        at = found + run.raw.length;
-        const name = linkPage(run.target);
-        const pointsHere = name.toLowerCase() === from.toLowerCase() || name.toLowerCase() === from.split("/").pop()!.toLowerCase() || from.toLowerCase().endsWith(`/${name.toLowerCase()}`);
-        if (!pointsHere) continue;
-        const short = !name.includes("/") && !othersNamed;
-        const target = (short ? titleTo : to) + run.target.slice(linkPage(run.target).length === run.target.length ? run.target.length : run.target.search(/[#^]/));
-        const raw = `${run.embed ? "!" : ""}[[${target}${run.alias !== undefined ? `|${run.alias}` : ""}]]`;
-        if (raw !== run.raw) edits.push({ start: source.start + found, end: source.start + found + run.raw.length, text: raw });
-      }
-    }
-    if (!edits.length) continue;
-    let body = parsed.body;
-    for (const edit of edits.sort((a, b) => b.start - a.start)) body = body.slice(0, edit.start) + edit.text + body.slice(edit.end);
-    const text = (parsed.bom ? "\uFEFF" : "") + body;
-    const saved = pageWrites(world, library).save(page, read.fp, text);
-    if ("left" in saved) { skipped.push(page); continue; }
-    const written = saved.written;
-    // A page of Zirma's that followed a rename is still as Zirma left it.
-    if (inZirma(page) && keptRow(world, page)?.fp === read.fp) noteKept(world, page, text, written);
-    indexOne(world, library, page);
-    recordStep(world, page, "links", { from, to }, { before: read.text, after: text });
-    changed.push(page);
-  }
-  return { changed, skipped };
-}
-
 /** Renames and/or moves a page with its sub-pages; links that would lose it follow (notes.md 4.4 #5). */
 export function movePage(world: World, library: Library, input: { id: string; title?: string; parent?: string | null; actor?: "user" | AssistantActor }): { id: string; changed: string[]; skipped: string[] } {
   if (inZirma(input.id)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's; make one yours first");
@@ -234,15 +182,14 @@ export function movePage(world: World, library: Library, input: { id: string; ti
   if (parent && inZirma(parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const to = parent ? `${parent}/${title}` : title;
   if (to === input.id) return { id: to, changed: [], skipped: [] };
-  // Which pages link here is read before the move: after it, their links no longer find the page.
-  const linking = linkingPages(world, input.id).map((page) => (page === input.id || page.startsWith(`${input.id}/`) ? to + page.slice(input.id.length) : page));
   return world.tx(() => {
+    const names = namesOf(world, input.id);
     pageWrites(world, library).move(input.id, to);
     // The page, and every page under it, keep what is kept by their paths under the new ones.
     followPage(world, { from: input.id, to, under: true });
     indexLibrary(world, library);
     recordStep(world, to, "rename", { from: input.id, to }, {}, input.actor ?? "user");
-    return { id: to, ...relink(world, library, input.id, to, linking) };
+    return { id: to, ...relink(world, library, names, input.id, to) };
   });
 }
 

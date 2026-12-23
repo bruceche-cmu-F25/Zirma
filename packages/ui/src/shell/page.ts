@@ -17,6 +17,9 @@ export interface ChatProps {
   selected: string | null;
   /** Opens one here, or a new one (null). */
   onSelect(id: string | null): void;
+  /** The user was just taken here to `selected` (⌘K, a link in a reply), and the page says so once it shows it. */
+  arriving: boolean;
+  onArrived(): void;
   onShowArchive(): void;
   onArchive: ArchiveConversation;
   highlighted: ReadonlySet<string>;
@@ -30,8 +33,9 @@ export interface DevProps {
   state: StateResponse;
   /** The open session, or null for the new-session screen. */
   session: string | null;
-  /** A fresh composer opened with the + beside a project in the sidebar. */
-  newSession: { projectId: string; key: number } | null;
+  /** A fresh composer: opened with the + beside a project in the sidebar, or with work an everyday conversation handed
+   * over in it (`draft`, the key its words are kept under; with no project when the user is to pick one). */
+  newSession: { projectId?: string; draft?: string; key: number } | null;
   onSession(id: string | null): void;
   refresh(): void;
   highlighted: ReadonlySet<string>;

@@ -1,6 +1,6 @@
 /** What typing can go to, in the ask bar and in ⌘K's palette: a page, a command, a conversation. One list for both,
  * so searching is the same wherever it is done. */
-import type { Conversation } from "@zirma/protocol";
+import type { Conversation, FoundConversation } from "@zirma/protocol";
 import type { LinksSnapshot } from "@zirma/module-links/types";
 import type { TodoSnapshot } from "@zirma/module-todo/types";
 import type { CalendarSnapshot } from "@zirma/module-calendar/types";
@@ -20,7 +20,7 @@ export interface FindSources {
   pages: ReadonlyArray<{ key: string; title: string; icon: IconName }>;
   /** Extra commands, e.g. "new conversation", "close Zirma". */
   commands: readonly FindCommand[];
-  conversations: ReadonlyArray<Pick<Conversation, "id" | "title" | "unreadReplyId" | "automationOnly">>;
+  conversations: ReadonlyArray<Pick<Conversation, "id" | "title" | "unreadReplyId" | "automationOnly"> & { projectId?: string | null }>;
   links?: Pick<LinksSnapshot, "places" | "folders">;
   onFolder?(id: string): void;
   onPlace?(url: string): void;
@@ -43,7 +43,7 @@ export function findItems(query: string, { pages, commands, conversations, links
     ...commands.filter((command) => match(command.label)).map((command) => ({ ...command, kind: "command" as const })),
     ...findPlaces(q, links, onFolder, onPlace),
     ...conversations.filter((conversation) => !conversation.automationOnly && match(conversation.title)).slice(0, q ? 8 : 5).map((conversation) => ({
-      kind: "conversation" as const, id: `conv:${conversation.id}`, label: conversation.title, unread: !!conversation.unreadReplyId, icon: "chat" as const, hint: t("pal.conversation"), run: () => onSelect(conversation.id),
+      kind: "conversation" as const, id: `conv:${conversation.id}`, label: conversation.title, unread: !!conversation.unreadReplyId, icon: conversation.projectId ? "code" as const : "chat" as const, hint: t("pal.conversation"), run: () => onSelect(conversation.id),
     })),
   ];
 }
@@ -113,8 +113,31 @@ export interface ContentSources {
   covers?: ReadonlySet<string>;
   calendar?: Pick<CalendarSnapshot, "events">;
   mail?: Pick<MailSnapshot, "messages">;
+  /** Opens a conversation found by what was said in it, at that turn (they are searched on the home node). */
+  onFound(found: FoundConversation): void;
   /** Opens a page, and one thing on it where the page can show one (a letter: `<account>|<id>`). */
   onOpen(page: string, item?: string): void;
+}
+
+/** How much of a line stands before the words searched for, in a row that shows only its start. */
+const BEFORE = 8;
+
+/** A line cut so that the first of the words is near its start, where a narrow row still shows it. */
+export function nearWords(line: string, query: string): string {
+  const lower = line.toLowerCase();
+  const at = query.trim().toLowerCase().split(/\s+/).map((word) => lower.indexOf(word)).filter((index) => index >= 0);
+  const from = at.length ? Math.min(...at) - BEFORE : 0;
+  return from > 0 ? `…${line.slice(from).replace(/^[\s\p{P}]+/u, "")}` : line;
+}
+
+/** The conversations in which the words were said, below those named so (`listed`): each with the line that has them,
+ * and a development session with its project's name. */
+export function findSaid(query: string, found: readonly FoundConversation[], listed: readonly FindItem[], { onFound }: Pick<ContentSources, "onFound">): FindItem[] {
+  const named = new Set(listed.map((item) => item.id));
+  return found.filter((one) => !named.has(`conv:${one.id}`)).map((one) => ({
+    kind: "conversation", id: `conv:${one.id}`, label: one.title, detail: nearWords(one.line, query), icon: one.project === null ? "chat" : "code",
+    hint: one.project ?? undefined, run: () => onFound(one),
+  }));
 }
 
 /** How many of each kind ⌘K lists; typing more narrows them. */

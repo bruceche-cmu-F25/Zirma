@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
-import { useClient } from "../client.tsx";
 import { t, type Key } from "../i18n/index.ts";
-import { findContent, findItems, type ContentSources, type FindItem, type FindSources } from "./find.ts";
+import type { FoundConversation } from "@zirma/protocol";
+import { query as moduleQuery, type Read } from "../reads.ts";
+import { useRead } from "../useRead.ts";
+import { findContent, findItems, findSaid, type ContentSources, type FindItem, type FindSources } from "./find.ts";
 import { Icon } from "./icons.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { appendDictation } from "../voice/wav.ts";
@@ -30,37 +32,58 @@ const SECTIONS: ReadonlyArray<{ kinds: readonly Kind[]; title: Key }> = [
   { kinds: ["conversation"], title: "pal.conversations" },
 ];
 
+/** One letter is in nearly everything said: too little to search the conversations by. (One character of Chinese is a
+ * word.) */
+const LONE_LETTER = /^[\x00-\x7f]$/;
+
+const NONE: never[] = [];
+
+/** What the home node finds for the words, read a moment after typing stops (reads.ts: an answer for words since
+ * changed never shows, and it is read again when what it follows changes while the palette is open). What was found
+ * for the words before stays until the new words' is in, so the list does not jump at each key. Nothing while there
+ * are no words, for words not searched (`read` gives null), or when it could not be read. */
+function useSearched<T>(query: string, read: (q: string) => Read<T[]> | null): T[] {
+  const [asked, setAsked] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAsked(query.trim()), 120);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const wanted = asked ? read(asked) : null;
+  const searched = useRead(wanted);
+  const [found, setFound] = useState<T[]>(NONE);
+  const next = !wanted || searched.failed ? NONE : Array.isArray(searched.data) ? searched.data : found;
+  if (next !== found) setFound(next);
+  return query.trim() ? next : NONE;
+}
+
+type NoteHit = { id: string; title: string; line: string };
+
 /** ⌘K, anywhere, like Spotlight: one field in the middle of the window that finds a page, a command, a todo, an
  * event, a letter, a site or a conversation, and opens it; or, at the foot, says the words to Zirma. What is listed
  * is grouped by kind, with the best match on top. The ask bar under the page is for talking to Zirma (`/`). */
 export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
-  const api = useClient();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => { input.current?.focus(); }, []);
 
-  // Notes are searched on the home node (their words are not in the state): a moment after typing stops.
-  const [notes, setNotes] = useState<FindItem[]>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: searched again when the words change, not at each render of the palette
-  useEffect(() => {
-    const q = query.trim();
-    if (!q || !content.notes) { setNotes([]); return; }
-    let live = true;
-    const timer = window.setTimeout(() => {
-      api.query<Array<{ id: string; title: string; line: string }>>("note.search", { q, limit: 6 }).then((hits) => {
-        if (!live || !Array.isArray(hits)) return;
-        // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
-        setNotes(hits.filter((hit) => !content.covers?.has(hit.id)).map((hit) => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })));
-      }, () => { if (live) setNotes([]); });
-    }, 120);
-    return () => { live = false; window.clearTimeout(timer); };
-  }, [query, content.notes, content.onOpen]);
+  // The words of the notes, and what was said in conversations, are not in the state: they are searched on the home node.
+  // The notes' follow the notes; what was said, the conversations.
+  const notes = useSearched<NoteHit>(query, (q) => (content.notes ? moduleQuery<NoteHit[]>("note.search", { q, limit: 6 }) : null));
+  const said = useSearched<FoundConversation>(query, (q) => (LONE_LETTER.test(q) ? null : {
+    key: `core said ${q}`, run: async (api) => (await api.findConversations(q)).conversations, follows: (state) => state.conversations,
+  }));
 
   const { top, groups, items } = useMemo(() => {
     const q = query.trim();
-    const found = [...findItems(query, find), ...findContent(query, content), ...notes];
+    const named = findItems(query, find);
+    const found = [
+      ...named, ...findContent(query, content),
+      // A goal's workbench is a page of the notes that is not listed among them (modules.ts `coverPages`).
+      ...notes.filter((hit) => !content.covers?.has(hit.id)).map((hit): FindItem => ({ kind: "note", id: `note:${hit.id}`, label: hit.title, detail: hit.line || undefined, icon: "write", run: () => content.onOpen("note.list", hit.id) })),
+      ...findSaid(query, said, named, content),
+    ];
     // The best match: what Enter opens. A page or command named outright, else the first thing found in the order
     // the sections show them; a conversation only when nothing else matches, as in the ask bar.
     const ordered = SECTIONS.flatMap(({ kinds }) => found.filter((item) => kinds.includes(item.kind)));
@@ -71,7 +94,7 @@ export function Palette({ find, content, onAsk, onClose }: PaletteProps) {
     // Nothing found: the words go to Zirma, the only row.
     const items: Item[] = [...(best ? [best] : []), ...groups.flatMap((group) => group.items), ...(ask ? [ask] : [])];
     return { top: best, groups, items };
-  }, [query, find, content, onAsk, notes]);
+  }, [query, find, content, onAsk, notes, said]);
 
   /** New words: the first row is chosen again. */
   const setWords = (next: SetStateAction<string>) => { setQuery(next); setIndex(0); };

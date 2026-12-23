@@ -14,7 +14,7 @@ import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { NoteCard, TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
 import { BATCH_MAX, nextBatchRun, type StartBatch, startBatch } from "./batch.ts";
-import { askConnect, connectFailed, connectStarted, retryConnect, type ConnectAsk } from "./connect.ts";
+import { askConnect, connectStarted, retryConnect, type ConnectAsk } from "./connect.ts";
 import { mediaType } from "./media.ts";
 
 /** Pages larger than this are not saved through the editor. */
@@ -124,13 +124,14 @@ function done<T extends { ok: boolean }>(answer: T): { status: 200; json: T } {
   throw no(reason, rest);
 }
 
-/** A save asked for: its run started now, as the notes' `connect` job. */
+/** A save asked for: its run started now, as the notes' `connect` job, the save kept with the run's ticket. If the run
+ * cannot start, nothing of the save is kept. */
 function startConnect(world: World, asked: ConnectAsk | { ok: false; reason: "not_failed" }, locale: "zh" | "en", startJob: (job: string, run: JobRun) => string) {
   if (!asked.ok) throw no(asked.reason);
   startJob("connect", {
     requestId: `note-connect:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `存成一页：${asked.title}` : `Saving as a page: ${asked.title}`,
-    started: (run) => connectStarted(world, asked.id, run),
-    failed: () => connectFailed(world, asked.id),
+    subject: asked.id,
+    started: (_run, ticket) => connectStarted(world, asked, ticket),
   });
   return { status: 200, json: { ok: true, id: asked.id } };
 }

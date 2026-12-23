@@ -11,6 +11,7 @@ import { Welcome } from "./shell/Welcome.tsx";
 import { FirstRun } from "./shell/FirstRun.tsx";
 import { TellLine, useTell } from "./shell/Tell.tsx";
 import { KeepLinkContext } from "./shell/keepLink.ts";
+import { OpenChatContext } from "./markdown/ChatLink.tsx";
 import { useKeepLinks } from "./pages/link/keep.ts";
 import { QuickLink } from "./pages/link/QuickLink.tsx";
 import { QuickNote } from "./pages/note/QuickNote.tsx";
@@ -41,6 +42,7 @@ import { getScheme, setAppearance } from "./scheme.ts";
 import { failureWhy } from "./failure.ts";
 import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
+import { HandOffContext } from "./conversation/HandOff.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
 import { coverPages, snapshotOf, thingPlace } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
@@ -280,6 +282,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   }, [askSlot, askHost]);
 
   return (
+    <HandOffContext.Provider value={chats.openHandOff}>
+    <OpenChatContext.Provider value={chats.openLinked}>
     <KeepLinkContext.Provider value={keepLinks}>
     <BringLinksContext.Provider value={bringLinks.port}>
     <TalkFieldsContext.Provider value={talk.fields}>
@@ -320,7 +324,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         </div>
         {phone && navDrawn && <div className="scrim" data-leaving={navLeaving || undefined} onClick={() => setSheet(null)} />}
         {showArchive && <ArchivedConversations projects={state.projects ?? []} onClose={() => setShowArchive(false)}
-          onRestore={chats.restore} onEvent={onEvent} />}
+          onRestore={chats.restore} />}
 
         {/* A page holding the top bar in a colour stands in that colour (PageProps.bar). */}
         <main className="page" data-k={current?.k} data-held={frame.held ? "" : undefined} data-page={current?.key} data-bare={bare || undefined}>
@@ -345,7 +349,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
                 // The column stays the page's while the user looks at the pages list: it only slides out of view.
                 go: goTo, item: route.item, onItem: pages.clearItem, side: frame.sideHost, head: frame.headSlots, bar: frame.bar,
                 dev: { session: route.session, newSession: chats.newSession, onSession: chats.openSession, refresh, highlighted: chats.highlighted, onEvent, pageTitle, automationTitle: automationOf },
-                chat: { selected, onSelect: chats.openHere, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
+                chat: { selected, onSelect: chats.openHere, arriving: chats.arriving, onArrived: chats.arrived, onShowArchive: () => setShowArchive(true), onArchive: chats.archive, highlighted: chats.highlighted, pageTitle, automationTitle: automationOf, onEvent, onView },
               })}</CrashGuard></div>
               {/* Under the page: the page's own controls are at its top, Zirma and search at its foot; a request that
                   did not work is said just above the bar. */}
@@ -400,6 +404,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
             mail: snapshotOf(state, "mail"),
             notes: !!snapshotOf(state, "note"),
             covers,
+            onFound: chats.openFound,
             onOpen: goTo,
           }} />
         )}
@@ -414,5 +419,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
     </TalkFieldsContext.Provider>
     </BringLinksContext.Provider>
     </KeepLinkContext.Provider>
+    </OpenChatContext.Provider>
+    </HandOffContext.Provider>
   );
 }

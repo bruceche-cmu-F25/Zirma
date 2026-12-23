@@ -13,10 +13,12 @@ import { orderBy, orderOf, type PageOrders } from "./order.ts";
 const SUGGEST = 5;
 const LINK = /\[\[([^\]|#\n]+)/g;
 
-export function usePickOffer({ line, pages, at, detail, begin, orders }: {
+export function usePickOffer({ line, pages, at, detail, begin, blank, orders }: {
   line: PageLine | undefined;
   /** The user's ways to start a page (the notes' snapshot, modules/notes starters.ts). */
   begin: readonly string[];
+  /** The open page has no words yet. */
+  blank: boolean;
   /** The user's pages (not Zirma's). */
   pages: readonly NotePage[];
   at: string | null;
@@ -51,9 +53,10 @@ export function usePickOffer({ line, pages, at, detail, begin, orders }: {
       // With pages brought in: what 规整 does, said as a start (notes-agent.md §3.3b #4).
       starters: [t("notes.connect.chip.overview"), t("notes.connect.chip.compare"), t("notes.connect.chip.table"), t("notes.connect.chip.teach"), t("notes.connect.chip.quiz")],
       begin: beginNow.current,
+      alone: !at || blank ? beginNow.current[0] ?? null : null,
       hints: [t("notes.hint.ask"), t("notes.hint.pages"), t("notes.hint.shorter"), t("notes.hint.drop")],
     };
-  }, [pagesKey, orders, text, mentions, at, beginKey]);
+  }, [pagesKey, orders, text, mentions, at, beginKey, blank]);
   // Taken back when the notes page goes, or offers another.
   const offerPages = line?.offerPages;
   useEffect(() => offerPages?.(offer), [offerPages, offer]);

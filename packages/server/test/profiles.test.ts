@@ -27,9 +27,9 @@ function open(t: TestContext) {
 }
 const given = (profile: Parameters<typeof offeredTools>[0]) => offeredTools(profile).map((tool) => tool.name).sort();
 
-/** Asking, the user's automations, areas and preferences, a draft settled with them in a goal's main thread, and
- * forgetting about them: only the user decides these. */
-const NEEDS_USER = ["area_add", "ask_user", "automation_add", "automation_update", "goal_draft", "note_forget", "preference_add", "preference_remove"];
+/** Asking, the user's automations, areas and preferences, a draft settled with them in a goal's main thread, forgetting
+ * about them, and handing work to a development session: only the user decides these. */
+const NEEDS_USER = ["area_add", "ask_user", "automation_add", "automation_update", "goal_draft", "note_forget", "preference_add", "preference_remove", "session_handoff"];
 
 test("an automation's run gets exactly these tools", (t) => {
   const all = open(t);
@@ -95,6 +95,7 @@ test("the tools only the user decides say so, and the everyday assistant still h
   const assistant = all[ASSISTANT_PROFILE]!;
   assert.deepEqual(assistant.tools.filter((tool) => tool.needsUser).map((tool) => tool.name).sort(), NEEDS_USER);
   assert.ok(NEEDS_USER.every((name) => given(assistant).includes(name)));
-  // The automation's profile puts them together like the assistant's; the executor is what leaves them out.
-  assert.deepEqual(all[AUTOMATION_PROFILE]!.tools.filter((tool) => tool.needsUser).map((tool) => tool.name).sort(), NEEDS_USER);
+  // The automation's profile puts them together like the assistant's; the executor is what leaves them out. Handing
+  // work to a development session is the assistant's alone (handoff.ts).
+  assert.deepEqual(all[AUTOMATION_PROFILE]!.tools.filter((tool) => tool.needsUser).map((tool) => tool.name).sort(), NEEDS_USER.filter((name) => name !== "session_handoff"));
 });

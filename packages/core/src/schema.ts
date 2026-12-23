@@ -524,4 +524,29 @@ CREATE TABLE core_tool_grants (
   PRIMARY KEY (server, tool)
 ) STRICT;
 `,
+}, {
+  // A module's background jobs keep one kind of book (job-tickets.ts, docs/design/job-runs.md): a ticket for each run
+  // of a job, for one thing (`subject`). Open while its run may still write; done when it did; ended (with why) when
+  // the run stopped without it; closed when the module let it go or a newer run of the job for the same thing took
+  // its place. `settled_at` is when it stopped being open. The run is not a foreign key: a ticket outlives it.
+  id: "core:44",
+  sql: `
+CREATE TABLE core_job_tickets (
+  id TEXT PRIMARY KEY,
+  module TEXT NOT NULL CHECK (length(module) BETWEEN 1 AND 32),
+  job TEXT NOT NULL CHECK (length(job) BETWEEN 1 AND 64),
+  subject TEXT CHECK (subject IS NULL OR length(subject) BETWEEN 1 AND 1200),
+  run_id TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'done', 'ended', 'closed')),
+  ended TEXT CHECK (ended IS NULL OR ended IN ('failed', 'cancelled', 'interrupted', 'gone', 'no_result')),
+  at TEXT NOT NULL,
+  settled_at TEXT,
+  -- An ended ticket says why; a closed one keeps it, if it had ended before it was let go.
+  CHECK (state != 'ended' OR ended IS NOT NULL),
+  CHECK (ended IS NULL OR state IN ('ended', 'closed')),
+  CHECK ((state = 'open') = (settled_at IS NULL))
+) STRICT;
+CREATE INDEX core_job_tickets_run ON core_job_tickets(run_id);
+CREATE INDEX core_job_tickets_subject ON core_job_tickets(module, job, subject, at);
+`,
 }];

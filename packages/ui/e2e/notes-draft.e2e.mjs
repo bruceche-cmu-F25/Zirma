@@ -2,10 +2,12 @@
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). docs/design/notes-agent.md §3.3, §3.3b
  * (N6): an empty page of the user's says what can be done, takes files, and offers the user's ways to start it; a
  * click puts the words in the bar, files go to the bar and the same ways show above it; sent with no words, the first
- * is meant. What Zirma then writes into the empty page is said at its top, 「起草了这一页」, and taking it back
+ * is meant. On a page with words, files sent with no words are only looked at, from the bar and from Zirma's panel, and
+ * the page stays as it is until one of the ways is pressed. What Zirma then writes into the empty page is said at its top, 「起草了这一页」, and taking it back
  * leaves the page empty again. The 「页」 button explains itself once. Nothing overlaps, in Chinese and English, at a
  * desk's width and on a phone. The model is a stand-in that writes the page with note_put, as the real one is told to. */
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
@@ -14,8 +16,8 @@ import { createNotesModule } from "@zirma/module-notes";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  en: { page: "Kafka", hint: "Write something…", drop: "Drop a link, PDF or picture here", starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], drafted: "Drafted this page", undo: "Undo", tip: "Bring other pages into the talk" },
-  zh: { page: "Kafka", hint: "写点什么…", drop: "把链接、PDF、图片拖到这里", starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], drafted: "起草了这一页", undo: "撤回", tip: "带上别的页一起聊" },
+  en: { page: "Kafka", hint: "Write something…", drop: "Drop a link, PDF or picture here", starters: ["Keep as a note", "Explain it to me", "Just the key points", "Make a comparison table"], drafted: "Drafted this page", undo: "Undo", tip: "Bring other pages into the talk", look: "Take a look at this" },
+  zh: { page: "Kafka", hint: "写点什么…", drop: "把链接、PDF、图片拖到这里", starters: ["记成笔记", "讲给我听", "只要要点", "做成对照表"], drafted: "起草了这一页", undo: "撤回", tip: "带上别的页一起聊", look: "看看这个" },
 };
 const DRAFT = "## Partitions\n\n- a topic is split into partitions";
 
@@ -130,5 +132,59 @@ for (const locale of ["en", "zh"]) {
       assert.deepEqual(await overlaps(page, START), [], `${width}px`);
       await shot(page, `w${width}`);
     }
+  });
+
+  test(`Notes (${locale}): files sent with no words on a page with words are looked at, and the page is left as it is`, async (t) => {
+    const words = WORDS[locale];
+    const browser = await chrome(t);
+    const { dataDir, serve } = throwawayWorld(t, "notes-look");
+    const notes = createNotesModule({ defaultRoot: join(dataDir, "Notes") });
+    const asked = [];
+    const { home, base, op } = await serve({ modules: [notes], engine: { submit: async (request) => { asked.push(request.goal); return { reply: "A list of three topics." }; } } });
+    await op("note.create", { title: words.page });
+    const { library } = notes.library(home.world);
+    writeFileSync(join(dataDir, "Notes", `${words.page}.md`), "Partitions keep their order.\n");
+    updateSettings(home.world, { locale, firstRunAt: new Date().toISOString() });
+    const before = library.read(words.page).text;
+    const file = { name: "topics.txt", mimeType: "text/plain", buffer: Buffer.from("orders, payments, users") };
+
+    const page = await browser.newPage({ viewport: { width: 1180, height: 790 }, locale: locale === "en" ? "en-US" : "zh-CN" });
+    page.setDefaultTimeout(5000);
+    await page.goto(`${base}/#p=note.list&item=${encodeURIComponent(words.page)}`);
+    await page.locator(".nt-doc").getByText("Partitions keep").waitFor();
+    const until = async (count) => { for (let i = 0; i < 100 && asked.length < count; i++) await new Promise((resolve) => setTimeout(resolve, 40)); assert.equal(asked.length, count); };
+
+    // From the bar under the page.
+    const bar = page.locator("main.page > .ask");
+    await bar.locator("input[type=file]").first().setInputFiles(file);
+    await bar.locator(".attach-chip[data-state=ready]").waitFor();
+    await bar.locator(".ask-form [role=combobox]").press("Enter");
+    await until(1);
+    assert.equal(asked[0], words.look);
+
+    // From the panel; the message says what was meant.
+    await page.keyboard.press("ControlOrMeta+.");
+    const panel = page.locator(".zirma");
+    await panel.locator(".composer textarea").waitFor();
+    await page.waitForFunction(() => !document.querySelector(".workspace")?.dataset.moving);
+    const put = async () => {
+      await panel.locator('.composer input[type="file"]').first().setInputFiles(file);
+      await panel.locator(".composer .attach-chip[data-state=ready]").waitFor();
+    };
+    await put();
+    assert.deepEqual(await panel.locator(".suggestion").allInnerTexts(), words.starters, "the ways to start stay one press away");
+    if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `notes-draft-${locale}-look.png`) });
+    await panel.locator(".composer textarea").press("Enter");
+    await until(2);
+    assert.equal(asked[1], words.look);
+    await panel.locator(".said", { hasText: words.look }).last().waitFor();
+    assert.equal(library.read(words.page).text, before, "nothing is written in the page");
+
+    // One of the ways, pressed, is said as it is.
+    await panel.locator(".reply-text").last().waitFor();
+    await put();
+    await panel.locator(".suggestion", { hasText: words.starters[0] }).click();
+    await until(3);
+    assert.equal(asked[2], words.starters[0]);
   });
 }

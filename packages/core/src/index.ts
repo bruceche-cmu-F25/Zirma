@@ -42,8 +42,8 @@ export {
 export { actingTurn, conversationsAbout, followRefs, recordRef, refOf } from "./refs.ts";
 export { setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part } from "./parts.ts";
 export {
-  searchChats, readChat, recentSessions, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn,
-  type Recallable, type SessionStand,
+  searchChats, readChat, readTurn, recentSessions, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn,
+  type Recallable, type SessionStand, type TurnPiece,
 } from "./recall.ts";
 export { saidHere, userSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
 export {
@@ -93,6 +93,10 @@ export { readJsonFile } from "./json-file.ts";
 export { adoptLegacyEnv, carryingOver, LEGACY_NAMES, legacyKeychainServices } from "./legacy.ts";
 export { currentStage, dataDirNamed, stageDataDir, zirmaDataDirs, dataDirFor, portFor, keychainServiceFor, agentLabelFor, checkStage, type Stage } from "./stage.ts";
 export { tidyWorld, OUTPUT_DAYS, COMMAND_DAYS, type Upkeep } from "./upkeep.ts";
+export {
+  carryTicket, closeTicket, doneTicket, getTicket, latestTicket, openTicket, retryAt, ticketOf, RETRY_MS, RETRY_SLOW_MS, SLOW_AFTER, TICKET_DAYS, TICKET_KEY,
+  TICKET_ENDINGS, TICKET_STATES, type JobTicket, type TicketEnding, type TicketState,
+} from "./job-tickets.ts";
 export {
   enqueueOutbound, claimOutbound, finishOutbound, retryOutbound, interruptOutbound, getOutbound, listOutbound, OUTBOUND_STATES, OUTBOUND_MAX_ATTEMPTS,
   type Outbound, type OutboundState,

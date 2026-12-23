@@ -24,7 +24,8 @@ import { SentFiles, AskedAbout, SentLinks } from "./attach.tsx";
 import type { SentTurn } from "./sentTurn.ts";
 import { useProblem } from "../shell/Problem.tsx";
 import { useNow } from "../shell/useNow.ts";
-import { compact, dollars, num, phase, shownViews, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
+import { HandOffCard } from "./HandOff.tsx";
+import { compact, dollars, handOffs, num, phase, shownViews, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
 import { PERMISSION_ANSWER, Request } from "./Request.tsx";
 import { useAction } from "../shell/useAction.ts";
 
@@ -148,6 +149,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
                 ))}
               </p>
             )}
+            {!working && handOffs(activity).map((hand) => <HandOffCard key={hand.id} hand={hand} />)}
             <RunFailure run={run} />
             {run.state === "cancelled" && <p className="quiet">{t("run.cancelled")}</p>}
             {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}

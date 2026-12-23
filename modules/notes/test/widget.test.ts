@@ -11,7 +11,7 @@ import { createNotesModule, listHistory, safeName } from "../src/index.ts";
 import { jotOnPage } from "../src/jot.ts";
 import {
   appendJot, arrangeBench, asLinks, benchShape, benchText, doorTo, isBenchName, jotWords, kindNow, lastJot, layoutBench, linksOf, newWidget, parsePage, propOf, readDoor, readLink, readWidget, rowsOf, SMALL_SHOWN, writeLink,
-  widgetOf, withProp, withRows, writeDoor, writeWidget, type BenchAct,
+  widgetOf, withLink, withProp, withRows, writeDoor, writeWidget, type BenchAct,
 } from "../src/markdown/index.ts";
 
 test("a zirma block that says `widget:` first is a component; its settings, rows and size are read", () => {
@@ -252,6 +252,19 @@ test("a link is a row: a name and an address, a mark after one kept at the top, 
     assert.equal(writeLink(readLink(row)!), row, row);
   }
   assert.equal(writeLink({ name: "a | b\nc", to: { kind: "web", url: "https://example.com" }, pin: false }), "a b c | https://example.com");
+});
+
+test("a row can lead to a conversation, by its address", () => {
+  const chat = { kind: "chat" as const, id: "8f2c_A-1" };
+  assert.deepEqual(readLink("Why it is stable | zirma://chat/8f2c_A-1"), { name: "Why it is stable", to: chat, pin: false });
+  assert.deepEqual(readLink("zirma://chat/8f2c_A-1 | pin"), { name: "", to: chat, pin: true });
+  for (const row of ["Why it is stable | zirma://chat/8f2c_A-1", "zirma://chat/8f2c_A-1 | pin"]) assert.equal(writeLink(readLink(row)!), row, row);
+  assert.equal(writeLink({ name: "a | b", to: chat, pin: false }), "a b | zirma://chat/8f2c_A-1", "a title's own bar does not split the row");
+  assert.equal(readLink("x | zirma://chat/"), null);
+  assert.equal(readLink("x | zirma://todo/1"), null);
+  const page = withLink("Words.\n", { name: "Why", to: chat, pin: false })!;
+  assert.deepEqual(linksOf(widgetOf(parsePage(page).blocks[1].block)!).map((one) => one.link.to), [chat]);
+  assert.equal(withLink(page, { name: "Again", to: chat, pin: false }), null, "once is enough");
 });
 
 test("a doors block of before reads as links with nothing in it changed; its first change writes it as one", () => {

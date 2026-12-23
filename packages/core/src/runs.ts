@@ -21,6 +21,7 @@ import { FAILED_STREAK, failedStreak, heldForRetry, scheduledAttempt } from "./a
 import { TEMPLATE_TEXT } from "./automation-templates.ts";
 import { localeOf } from "./settings.ts";
 import { inPhase } from "./run-phase.ts";
+import { endRunTickets, reopenRunTickets } from "./job-tickets.ts";
 import { grantFolder, grantTool } from "./grants.ts";
 import { grantCommand } from "./shell.ts";
 import { localDate } from "./time.ts";
@@ -168,6 +169,8 @@ function setState(db: DatabaseSync, run: Run, state: RunState, now: number, extr
   const columns = Object.keys(extra);
   db.prepare(`UPDATE core_runs SET state = ?, updated_at = ?${columns.map((column) => `, ${column} = ?`).join("")} WHERE id = ?`)
     .run(state, iso(now), ...Object.values(extra), run.id);
+  // Every way a run stops comes through here, and so ends a job's ticket the run held (job-tickets.ts).
+  endRunTickets(db, run.id, state, now);
 }
 
 function runEvent(db: DatabaseSync, run: Run, kind: string, now: number, payload: Record<string, unknown> = {}): CoreEvent {
@@ -444,6 +447,7 @@ export function resumeRun(world: World, id: string, options: { now?: number } = 
     if (run.state !== "interrupted" || run.setAside) throw new RunError("state");
     requireOpenSession(db, run.conversationId, true);
     setState(db, run, "queued", now, { cancel_requested: 0 });
+    reopenRunTickets(db, id);
     touchConversation(db, run.conversationId, now);
     closeWaitingNotices(db, id, now);
     runEvent(db, run, "resumed", now);

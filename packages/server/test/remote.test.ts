@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { addProject, CORE_MIGRATIONS, deviceForToken, fileStore, listDevices, listEvents, openWorld, pairDevice, revokeDevice, startSession, submitRun, trustProject, type EnginePort } from "@zirma/core";
 import { createCredentialStore, ModelAccounts } from "@zirma/engine-pi";
 import { todoModule } from "@zirma/module-todo";
-import type { ArchivedConversation, ModelUsageResponse, OutletsResponse, PairingCode, RemoteResponse, StateResponse, SubmitRunResponse } from "@zirma/protocol";
+import type { ArchivedConversation, FoundConversation, ModelUsageResponse, OutletsResponse, PairingCode, RemoteResponse, StateResponse, SubmitRunResponse } from "@zirma/protocol";
 import { createHttpServer, createIngressServer, openHome, PushService, RemoteAccess, Tailscale, type Home, type Runner } from "../src/index.ts";
 
 const DNS = "mini.tail1234.ts.net";
@@ -356,6 +356,10 @@ test("a paired device stays out of development sessions until the user lets it i
     const daily = await ask(ingress, "/api/runs", { headers: as, body: { requestId: "p-10", goal: "hello" } });
     assert.equal(daily.status, 202);
     const dailyId = (daily.body as unknown as SubmitRunResponse).run.conversationId;
+    // What was said in a session is not found from here either; what was said in an everyday conversation is.
+    const found = async (q: string) => (await ask(ingress, `/api/conversations/search?q=${q}`, { headers: as })).body.conversations as FoundConversation[];
+    assert.deepEqual(await found("secret"), []);
+    assert.deepEqual((await found("hello")).map((one) => [one.id, one.line]), [[dailyId, "hello"]]);
     assert.equal((await ask(ingress, `/api/conversations/${dailyId}`, { headers: as, body: { archived: true } })).status, 200);
     assert.equal((await ask(local, `/api/conversations/${session.id}`, { body: { archived: true } })).status, 200);
     const archive = async () => (await ask(ingress, "/api/conversations/archived", { headers: as })).body.conversations as ArchivedConversation[];
@@ -367,6 +371,7 @@ test("a paired device stays out of development sessions until the user lets it i
 
     const granted = (await ask(local, `/api/devices/${device.id}/scope`, { body: { scope: "dev", enabled: true } })).body as Extract<RemoteResponse, { local: true }>;
     assert.deepEqual(granted.devices[0].scopes, ["dev"]);
+    assert.deepEqual((await found("secret")).map((one) => [one.id, one.project, one.archived, one.turn, one.line]), [[session.id, "Shop", true, run.id, "run the secret tests"]]);
     const [archived] = await archive();
     assert.equal(archived.id, session.id);
     assert.equal(archived.projectId, project.id);

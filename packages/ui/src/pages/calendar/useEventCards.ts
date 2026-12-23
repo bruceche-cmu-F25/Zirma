@@ -2,9 +2,9 @@
  * delete; and how a new event is started. */
 import { useEffect, useState } from "react";
 import type { CalendarEvent } from "@zirma/module-calendar/types";
-import { useClient } from "../../client.tsx";
 import { clock, draftOf, same, type Draft, type Shown, type Target } from "./model.ts";
-import { quietly } from "../../failure.ts";
+import { query } from "../../reads.ts";
+import { useRead } from "../../useRead.ts";
 
 export interface EventCards {
   picked: Shown | null;
@@ -35,23 +35,21 @@ export function useEventCards({ events, targets, connected, inRange }: {
   /** The days the mirror holds: an event outside them would not be seen again here. */
   inRange(day: string): boolean;
 }): EventCards {
-  const api = useClient();
   const [picked, setPicked] = useState<Pick<CalendarEvent, "account" | "id"> | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState<CalendarEvent | null>(null);
   const [noWrite, setNoWrite] = useState(false);
 
-  // An event's notes are read when it is opened to be changed; until then (or if they cannot be) they are left alone.
+  // An event's notes are read when it is opened to be changed, and put into the draft once; until then (or if they
+  // cannot be) they are left alone. A read again while it is open changes nothing in what is being typed.
   const editing = draft?.event;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again only when another event is being changed, not at each change to the draft
+  const read = useRead<{ notes?: string }>(editing ? query("calendar.event", { account: editing.account, id: editing.id }) : null);
+  const notes = read.data?.notes;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the event is named by its account and id, not by the draft's object
   useEffect(() => {
-    if (!editing) return;
-    let live = true;
-    void quietly(api.query<{ notes?: string }>("calendar.event", { account: editing.account, id: editing.id }).then((answer) => {
-      if (live && typeof answer.notes === "string") setDraft((current) => current?.event && same(current.event, editing) && current.notes === null ? { ...current, notes: answer.notes!, notesWere: answer.notes! } : current);
-    }), "best-effort");
-    return () => { live = false; };
-  }, [editing?.account, editing?.id]);
+    if (!editing || typeof notes !== "string") return;
+    setDraft((current) => current?.event && same(current.event, editing) && current.notes === null ? { ...current, notes, notesWere: notes } : current);
+  }, [notes, editing?.account, editing?.id]);
 
   return {
     picked: picked ? events.find((event) => same(event, picked)) ?? null : null,

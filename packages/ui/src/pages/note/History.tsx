@@ -1,11 +1,12 @@
 /** A page's history beside it: each change, by whom and when, its lines, and taking it back (or doing it again). It is
- * read while it is open and again when the page changes; a source mark on the page can open it at one change. */
+ * read while it is open and again when that page changes (reads.ts, following only its page's time in the snapshot,
+ * docs/design/reads.md §9.1); a source mark on the page can open it at one change. */
 import { ASSISTANT_ACTOR } from "@zirma/protocol";
 import { useEffect, useState } from "react";
-import type { HistoryEntry } from "@zirma/module-notes/types";
-import { useClient } from "../../client.tsx";
-import { quietly } from "../../failure.ts";
+import type { HistoryEntry, NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
+import { query } from "../../reads.ts";
+import { useRead } from "../../useRead.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { when } from "../../shell/when.ts";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
@@ -14,6 +15,8 @@ import { historyLine } from "./notesModel.ts";
 export interface PageHistory {
   open: boolean;
   entries: HistoryEntry[];
+  /** Whether they have been read: until then the panel says nothing, not that there are none. */
+  read: boolean;
   failed: unknown;
   /** The change looked for (from a source mark): scrolled to and marked for a moment. */
   sought: string | null;
@@ -26,20 +29,18 @@ export interface PageHistory {
   refresh(): void;
 }
 
-export function usePageHistory(at: string | null, mtime: number | undefined): PageHistory {
-  const api = useClient();
+const NONE: HistoryEntry[] = [];
+
+/** A page's changes, read while they are shown: again whenever that page's file is written (its every change is). */
+const pageHistory = (id: string) => query<HistoryEntry[]>("note.history", { id }, {
+  follows: (state) => (state.modules?.note as NotesSnapshot | undefined)?.pages.find((one) => one.id === id)?.mtime,
+});
+
+export function usePageHistory(at: string | null): PageHistory {
   const [open, setOpen] = useState(false);
-  const [entries, setEntries] = useState<HistoryEntry[]>([]);
-  const [failed, setFailed] = useState<unknown>(null);
-  const [tries, setTries] = useState(0);
   const [sought, setSought] = useState<string | null>(null);
-  // Read again while it is open and the page changes; an answer for a page already left is not shown.
-  useEffect(() => {
-    if (!open || !at) return;
-    let live = true;
-    api.query<HistoryEntry[]>("note.history", { id: at }).then((found) => { if (live) { setEntries(found); setFailed(null); } }, (error: unknown) => { if (live) setFailed(error); });
-    return () => { live = false; };
-  }, [api, open, at, mtime, tries]);
+  const read = useRead(open && at ? pageHistory(at) : null);
+  const entries = read.data ?? NONE;
   useEffect(() => {
     if (!sought || !entries.some((entry) => entry.id === sought)) return;
     document.getElementById(`h-${sought}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -47,12 +48,12 @@ export function usePageHistory(at: string | null, mtime: number | undefined): Pa
     return () => window.clearTimeout(done);
   }, [sought, entries]);
   return {
-    open, entries, failed, sought,
+    open, entries, read: read.data !== undefined, failed: read.failed, sought,
     toggle: () => setOpen((was) => !was),
     close: () => { setOpen(false); setSought(null); },
     seek: (entry) => { setOpen(true); setSought(entry); },
-    retry: () => setTries((n) => n + 1),
-    refresh: () => { if (at) void quietly(api.query<HistoryEntry[]>("note.history", { id: at }).then(setEntries), "refresh"); },
+    retry: () => void read.again(),
+    refresh: () => void read.again(),
   };
 }
 
@@ -78,7 +79,7 @@ export function HistoryPanel({ history, onMarkdown, onOriginal, onFlip, onTalk }
             </div>
           </div>
         )) : history.failed ? <div className="nt-hint"><ReadFailed error={history.failed} retry={history.retry} /></div>
-          : <p className="nt-hint">{t("notes.history.none")}</p>}
+          : history.read ? <p className="nt-hint">{t("notes.history.none")}</p> : null}
       </div>
     </aside>
   );

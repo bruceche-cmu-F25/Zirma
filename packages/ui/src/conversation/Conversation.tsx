@@ -67,7 +67,7 @@ export interface ConversationProps {
   pickAction?: SelectionExtra;
   /** A head drawn over the turns (the Chats page, talk-views.md §2.1 1), given the name of the page its first question
    * was asked on, once that question is loaded and was asked on one. */
-  head?(from: string | null): ReactNode;
+  head?(from: string | null, title: string | undefined): ReactNode;
   /** Under a turn, what its page draws of it (a goal's main thread: the drafts Zirma wrote in that turn, §4.1 4). */
   under?(runId: string): ReactNode;
   /** What the user said in a turn, where its message is more than that (a change asked of a draft). */
@@ -288,8 +288,8 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   const send = (text = draft, timing: "default" | "afterTurn" = "default") => {
     // Files alone are a message too: they go with a few words of their own.
     const files = attachments.ids;
-    // Files alone on a page that offers ways to start one: the first of them (notes-agent.md §3.3b #2).
-    const goal = text.trim() || (files.length ? pick?.offer?.begin[0] ?? t("attach.look") : brought.length ? t("bring.look") : "");
+    // Files alone on an empty page of the notes: the first way to start one (notes-agent.md §3.3b #2).
+    const goal = text.trim() || (files.length ? pick?.offer?.alone ?? t("attach.look") : brought.length ? t("bring.look") : "");
     const links = [...brought];
     if (!goal || attachments.busy) return;
     // With the page's door open, plain words are the page's to put down, as they are from the bar under it.
@@ -396,7 +396,7 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
   return (
     <section className="conversation" data-slim={slim || undefined} aria-label={detail?.conversation.title ?? t("conv.new")}>
       {slim && <TalkPaper busy={!waitingOn && (busyHere || !!sentNow?.runId)} />}
-      {head?.(from)}
+      {head?.(from, detail?.conversation.title)}
       {!slim && !head && <ConversationHead title={id ? detail?.conversation.title ?? "…" : t("conv.new")} detail={detail} sessionToolbar={sessionToolbar} />}
       {scope && (
         <div className="conv-scope" role="note">
