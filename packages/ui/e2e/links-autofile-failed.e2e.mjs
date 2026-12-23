@@ -5,9 +5,26 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { updateSettings } from "@zirma/core";
-import { beginFilePass, createLinksModule, finishFilePass, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
+import { claimNextRun, finishRun, openTicket, submitRun, updateSettings, withCoreContext } from "@zirma/core";
+import { createLinksModule, FILE_JOB, fileOne, filePassRun, QUIET_MS, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
 import { chrome, throwawayWorld } from "./browser.mjs";
+
+/** A filing pass, run as the home node runs one (server `startJob`): its run and the run's ticket, the pass begun with
+ * them, the run then held here instead of by the node's executor, `act` filing as its model would, and the job's next
+ * turn finishing the pass once the run has ended. */
+const filePass = (w, act, { status = "completed", now = Date.now() } = {}) => {
+  const job = filePassRun(w, { now });
+  assert.ok(job, "a pass is due");
+  const run = w.tx(() => {
+    const id = submitRun(w, { requestId: job.requestId, goal: job.goal, profile: "link-file", now }).run.id;
+    job.started(id, openTicket(w, { ...FILE_JOB, subject: null, run: id, now, completes: true }).id);
+    return id;
+  });
+  assert.equal(claimNextRun(w, "e2e", { now })?.id, run);
+  withCoreContext({ actor: "alfred", run: { id: run, owner: "e2e" } }, () => act((params) => fileOne(w, params)));
+  finishRun(w, run, "e2e", { status }, { now });
+  filePassRun(w, { now });
+};
 
 const overlaps = (page, selector) => page.evaluate((selector) => {
   const boxes = [...document.querySelectorAll(selector)].map((el) => [el, el.getBoundingClientRect()]).filter(([, box]) => box.width && box.height);
@@ -26,12 +43,12 @@ test("Links: a pass that did not go through says when it tries again, in zh and 
   const { serve } = throwawayWorld(t, "links-failed");
   const { home, base } = await serve({ modules: [links] });
   const w = home.world;
+  setAutoFile(w, true);
   const made = saveClip(w, { url: "https://example.com/waits" });
   assert.ok(!("error" in made));
   recordPage(w, made.clip.id, { title: "A link that waits to be filed" });
-  setAutoFile(w, true);
-  const pass = beginFilePass(w, { kind: "auto", sweep: null, itemIds: [made.clip.id] });
-  finishFilePass(w, pass, Date.now(), { failed: true });
+  // A minute on, once the link has been alone long enough; its run does not go through.
+  filePass(w, () => {}, { status: "failed", now: Date.now() + QUIET_MS + 1000 });
 
   // Half an hour on is tomorrow when this runs late in the evening.
   const said = { en: /Filing did not go through; trying again (tomorrow )?at \d\d:\d\d/, zh: /归类没成功，(明天 )?\d\d:\d\d 再试/ };

@@ -111,6 +111,9 @@ export interface LinksSnapshot {
   autoFile?: AutoFileState;
 }
 
+/** The module's id: the start of its operations' and events' names, and the module its job tickets are under. */
+export const LINK_MODULE = "link";
+
 /** The operations a device may ask of this module (POST /api/ops/<name>), as the module defines them. A test on the
  * home node checks this list against the module's own, so a device cannot name one that is not there. */
 export const LINK_OPS = ["link.save", "link.update", "link.remove", "link.refetch", "link.pin", "link.rename", "link.ungroup", "link.group", "link.move", "link.order", "link.topic", "link.place", "link.merge", "link.import", "link.import_undo", "link.autofile", "link.autofile_undo", "link.autofile_seen", "link.autofile_sweep"] as const;

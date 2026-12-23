@@ -9,11 +9,12 @@ import {
   importLinks, mergeTopic, undoImport, updatePlace,
 } from "./domain.ts";
 import { IMPORT_CHUNK } from "./bookmarks.ts";
+import { FILE_JOB } from "./autofile.ts";
 import { autoFileSnapshot, fileOne, FILE_INSTRUCTIONS, filePassRun, markPassSeen, startSweep, turnAutoFile, undoFilePass } from "./filing.ts";
 import { findTopic, topicPath, topicTree, under } from "./tree.ts";
 import { getCover, largeCovers, pendingCovers, recordCover, replaceCover } from "./covers.ts";
 import { fetchCover, fetchIcon, shrinkCover, fetchPage, PageFetchError, type IconFetcher, type PageFetcher, type PageInfo } from "./fetch.ts";
-import { CLIP_STATES, type LinksSnapshot } from "./types.ts";
+import { CLIP_STATES, LINK_MODULE, type LinksSnapshot } from "./types.ts";
 
 export * from "./domain.ts";
 export * from "./types.ts";
@@ -131,11 +132,11 @@ function lookUp(fetcher: PageFetcher, icons: IconFetcher, covers: typeof fetchCo
 /** `fetcher`, `icons`: how a page and a site's icon are looked up; the real ones unless a test passes its own. */
 export function createLinksModule(options: { fetcher?: PageFetcher; icons?: IconFetcher; covers?: typeof fetchCover } = {}): ZirmaModule {
   return defineModule({
-    id: "link",
+    id: LINK_MODULE,
     title: "Links",
     migrations: MIGRATIONS,
     snapshot,
-    // Whether a filing pass is running is the runs' to say; and its lines come and go by the clock (filing.ts
+    // A filing pass begins with its run, which says so; and its lines come and go by the clock (filing.ts
     // `autoFileSnapshot`: a line about a pass stays for a while, a failed one says when it is tried again).
     snapshotAfter: ["run."],
     snapshotReadsClock: true,
@@ -152,9 +153,11 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
     areaRemoved: (world, id, moveTo) => { moveTopicsOutOfArea(world, id, moveTo); },
     jobs: {
       // Zirma's passes that file links on their own (links-autofile.md): the home node asks `due` when to start one.
-      file: {
+      [FILE_JOB.job]: {
         instructions: FILE_INSTRUCTIONS,
         due: filePassRun,
+        // A pass may rightly file nothing (it skips what it is unsure of): its run coming off is the pass done.
+        doneWhenCompleted: true,
         tools: [defineTool({
           name: "link_file", label: "File link", level: "local",
           description: "File one link of this pass: into one of the user's categories (its path), or a new broad category at the top of an area (its name and the area's id). Or skip it.",

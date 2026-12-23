@@ -49,14 +49,13 @@ start?(host: ModuleHost): () => void;
 interface ModuleJob {
   instructions: ...; tools: ...;
   /** 这个任务现在该不该跑。主节点每 30 秒问一次（被叫醒时马上问）。模块在这里记自己的账
-   *（上一趟的 run 结束了就收尾、不用模型的活直接干掉），该跑就交回这一趟要起的 run。 */
+   *（上一趟的单子结了就收尾、不用模型的活直接干掉），该跑就交回这一趟要起的 run。 */
   due?(world: World, clock: JobClock): JobRun | null;
 }
 
 interface JobClock {
   now: number;
-  /** 这个任务以前起的某个 run 现在怎样了（id 是模块自己记着的）。 */
-  runState(runId: string): "unfinished" | "completed" | "failed" | "gone";
+  // 【J5 起】没有 runState 了：上一趟怎样了，问它的差事单（getTicket、latestTicket）。
 }
 
 interface JobRun {
@@ -64,8 +63,8 @@ interface JobRun {
   goal: string;
   title: string;       // 这个 run 的对话标题；对话一开始就归档，不算用户的对话，但留着可查
   subject?: string | null;        // 为了哪一样东西（一页、一次存页）；同一样东西的新一趟让旧的单子作废
-  started(runId: string, ticket: string): void;   // run 起了，连同它的差事单，模块记下
-  failed?(error: unknown): void;  // 没起成，模块收尾
+  started(runId: string, ticket: string): void;   // run 起了，连同它的差事单，模块在同一个事务里记下
+  // 【J5 起】没有 failed 了：run 没起成，模块在 started 里记下的也一起回滚，不用收尾。
 }
 
 interface ModuleHost {
@@ -87,7 +86,7 @@ interface ModuleHost {
 和 v0.1 不一样的两处，以及为什么：
 
 1. **没有单独的 `reactions`。** v0.1 想让主节点在事件之后统一调一个无状态的 `run(world, kinds)`。真正要搬的两处都做不成这样：笔记和待办的那一处要记着每条待办上次是不是勾着；日历和待办的那一处要在提交落地的当下判断「这是不是我自己刚写的」，晚一拍就会多跑一遍。所以只留一个生命周期钩子 `start(host)`，订阅事件用注入进来的 `host.onEvents`，语义和 core 的 `onEvents` 完全一样。契约更小，行为不变。
-2. **`due` 自己交回 `started` / `failed`。** v0.1 是模块上另放一个 `started(world, runId)`。两个任务记账的方式不同（笔记记一趟的种类，链接记一趟的 id），让 `due` 把「起了以后记什么」连同目标一起交回来，主节点就不用知道任何一种。
+2. **`due` 自己交回 `started` / `failed`。**【J5 起只有 `started`：模块记的账和 run、差事单在同一个事务里，没起成就什么都不留。】 v0.1 是模块上另放一个 `started(world, runId)`。两个任务记账的方式不同（笔记记一趟的种类，链接记一趟的 id），让 `due` 把「起了以后记什么」连同目标一起交回来，主节点就不用知道任何一种。
 
 ## 3. 模块之间的桥
 
@@ -208,7 +207,7 @@ interface ModuleBridge {
 
 【建议】核心的表只由核心读写，模块要知道的事从 `module-kit` 问，规则也用测试锁住：
 
-1. **run 到哪了**：`module-kit` 加 `runState(world, runId): RunState | null`（没有这趟就是 null）。笔记的四处改成先读自己的表，再逐条问。这几张表都很小（开着的整理、批次、连接），不需要在 SQL 里 join。
+1. **run 到哪了**：`module-kit` 加 `runState(world, runId): RunState | null`（没有这趟就是 null）。笔记的四处改成先读自己的表，再逐条问。这几张表都很小（开着的整理、批次、连接），不需要在 SQL 里 join。【2026-12-22 起不再给模块：一种差事怎样了，读它的差事单（[job-runs.md](job-runs.md)）；`module-types.test.ts` 锁住模块不再问运行、表里不再记运行的 id。】
 2. **用户的语言存了没有**：`module-kit` 加 `savedLocale(world): Locale | null`，和 `userLocale` 放在一起；`userLocale` 照旧在没存时给英文。
 3. **对外队列**：`module-kit` 导出已有的 `listOutbound`，加一个 `action` 条件。
    - 日历：用 `listOutbound(world, { module: "calendar", action: "add", states: ["queued", "sending", "done"] })`，在代码里按 payload 找这个事件最后一次新建。

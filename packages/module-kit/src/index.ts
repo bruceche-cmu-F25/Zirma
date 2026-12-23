@@ -40,7 +40,7 @@ export {
   getProposal, amendProposal, withdrawProposals, refusedSteps, ProposalStateError,
   saidHere, userSaid, plainSaid, type SaidHere,
   carryTicket, closeTicket, doneTicket, getTicket, latestTicket, retryAt, ticketOf, TICKET_KEY, type JobTicket, type TicketEnding,
-  actingRun, runScope, runState, isRunUnfinished, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
+  actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
   listAutomations, automationName, type AutomationView,
@@ -63,8 +63,8 @@ export interface ModuleJob {
   instructions: string | ((world: World) => string);
   tools: readonly ModuleTool[];
   /** Whether a run of this job is due now. The home node asks every half minute. The module keeps its own books
-   * here (ends a pass whose run is over, does the part that needs no model) and answers the run to start, or null.
-   * A job without it is started only by code that names it. */
+   * here (finishes a pass whose ticket is settled, does the part that needs no model) and answers the run to start,
+   * or null. A job without it is started only by code that names it. */
   due?(world: World, clock: JobClock): JobRun | null;
   /** `given`: the job may also read the web addresses written in its own request (the one the home node started it
    * with), and no other. Left out, a job has nothing to do with the web. */
@@ -83,11 +83,10 @@ export interface ModuleSession {
   guidance(world: World): string;
 }
 
-/** What a job is told when it is asked whether it is due. */
+/** What a job is told when it is asked whether it is due. How a run it started stands is its ticket's to say
+ * (`getTicket`, `latestTicket`), never the run's: the ticket is settled wherever the run stops. */
 export interface JobClock {
   now: number;
-  /** How a run this job started earlier stands now (the module kept its id); `gone` when there is no such run. */
-  runState(runId: string): "unfinished" | "completed" | "failed" | "gone";
 }
 
 /** One run of a job, as the module wants it started. Its conversation is archived from the start: it is not one of
@@ -103,10 +102,9 @@ export interface JobRun {
   /** What the run is for (a page's id, a save's id); left out for a job about everything (a weekly pass). A newer run
    * of the job for the same thing closes the ticket of the one before. */
   subject?: string | null;
-  /** Record the run id and its ticket's id synchronously in the transaction that queues it. Throw to roll back all. */
+  /** Record the run id and its ticket's id synchronously in the transaction that queues it, with what the module
+   * keeps for the run: a start that fails then leaves nothing behind. Throw to roll back all. */
   started(runId: string, ticket: string): void;
-  /** After rollback, take back any preparation made before the start. */
-  failed?(error: unknown): void;
 }
 
 /** What the home node hands a module that has work of its own to do (ZirmaModule.start). */
