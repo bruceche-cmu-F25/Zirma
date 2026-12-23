@@ -549,4 +549,9 @@ CREATE TABLE core_job_tickets (
 CREATE INDEX core_job_tickets_run ON core_job_tickets(run_id);
 CREATE INDEX core_job_tickets_subject ON core_job_tickets(module, job, subject, at);
 `,
+}, {
+  // A job whose run has done it once the run completes (job-tickets.ts `openTicket`): a pass that may rightly change
+  // nothing, like the notes' weekly one. Its ticket is then done, not ended without a result.
+  id: "core:45",
+  sql: "ALTER TABLE core_job_tickets ADD COLUMN completes INTEGER NOT NULL DEFAULT 0 CHECK (completes IN (0, 1));",
 }];
