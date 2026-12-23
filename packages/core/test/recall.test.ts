@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  addProject, againRun, claimNextRun, CORE_MIGRATIONS, finishRun, firstTurn, openRequest, openWorld, readChat, readTurn, recallTerms, recentSessions, removeProject, searchChats,
+  addProject, againRun, claimNextRun, conversationWords, CORE_MIGRATIONS, finishRun, firstTurn, openRequest, openWorld, readChat, readTurn, recallTerms, recentSessions, removeProject, searchChats,
   startSession, submitRun, trustProject, updateConversation, type World,
 } from "../src/index.ts";
 
@@ -84,6 +84,8 @@ test("a version of a turn that was set aside is neither found nor read: only the
   assert.deepEqual(searchChats(world, { query: "松间小馆", profiles: PROFILES }).hits.map((hit) => hit.turn), [run.id]);
   assert.equal(readChat(world, { turn: first.turn, profiles: PROFILES }), null);
   assert.deepEqual(readChat(world, { turn: run.id, profiles: PROFILES })?.turns.map((turn) => turn.reply), ["松间小馆不错。"]);
+  // Nor is it among the words a note is made of.
+  assert.deepEqual(conversationWords(world, first.conversation), { title: "推荐一家餐厅", session: false, turns: [{ said: "推荐一家餐厅", reply: "松间小馆不错。" }], cut: 0 });
 });
 
 test("one conversation gives three turns at most, or as many as the caller says", (t) => {

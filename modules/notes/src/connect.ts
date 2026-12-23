@@ -290,6 +290,15 @@ function unsourcedConnect(text: string, valid: (ref: string) => boolean): string
   return out;
 }
 
+/** The save came off: its ticket done and its row naming the page, in the transaction that wrote the page (job-runs.md
+ * §3.4), so a page that is there is never a save shown as not done, which Retry would write a second time. */
+function connectDone(world: World, permit: Save, page: string, dropped: number): void {
+  if (!world.inTx()) throw new Error("A save is done in the transaction that writes its page");
+  doneTicket(world, permit.ticket.id);
+  world.db.prepare("UPDATE note_connect SET page = ?, dropped = ? WHERE id = ?").run(page, dropped, permit.id);
+  recordDomainEvent(world, { kind: "note.connect_done", subject: `note:${page}`, payload: { id: permit.id, page } });
+}
+
 /** The run hands in the page (`note_connect_write`). Lines without a source within the scope are sent back twice,
  * then left out; what comes from the conversation links to it; the page is made in the user's layer as Zirma's, with
  * a line in its history, so it can be taken back like any page Zirma made. */
@@ -318,7 +327,12 @@ export function connectWrite(world: World, library: Library, libraryId: string, 
     .join("\n").replace(/^\s+|\s+$/g, "");
   if (permit.into) {
     // Into a page that exists: the one guarded write, at the page's end, from the conversation.
-    const put = putIntoPage(world, library, { page: permit.into, text: `${body}\n`, how: "append", from: { conversation: permit.conversation } });
+    const into = permit.into;
+    const put = world.tx(() => {
+      const put = putIntoPage(world, library, { page: into, text: `${body}\n`, how: "append", from: { conversation: permit.conversation } });
+      if (put.ok) connectDone(world, permit, put.page, dropped.size);
+      return put;
+    });
     if (!put.ok) {
       if (put.reason === "repeated" && permit.tries < CONNECT_TRIES) {
         world.tx((db) => db.prepare("UPDATE note_connect SET tries = tries + 1 WHERE id = ?").run(permit.id));
@@ -327,21 +341,15 @@ export function connectWrite(world: World, library: Library, libraryId: string, 
       // The save stays open: the run may hand in something else, and if it stops without, the save did not come off.
       return `Nothing was written (${put.reason}).`;
     }
-    world.tx((db) => {
-      doneTicket(world, permit.ticket.id);
-      db.prepare("UPDATE note_connect SET page = ?, dropped = ? WHERE id = ?").run(put.page, dropped.size, permit.id);
-      recordDomainEvent(world, { kind: "note.connect_done", subject: `note:${put.page}`, payload: { id: permit.id, page: put.page } });
-    });
     return `Added ${put.added} block(s) to [[${put.page}]]${dropped.size ? `; left out ${dropped.size} line(s) with no source` : ""}.`;
   }
   const words = conversationWords(world, permit.conversation, 1);
   const why = permit.locale === "zh" ? `Zirma 从《${words?.title ?? ""}》存成了这一页` : `Zirma saved this page from "${words?.title ?? ""}"`;
   // The page is the conversation's: its marks and history name that one, not this save's own run.
-  const { id } = createPage(world, library, { parent: permit.parent, title: permit.title, text: `${body}\n`, actor: ASSISTANT_ACTOR, why, from: { conversation: permit.conversation } });
-  world.tx((db) => {
-    doneTicket(world, permit.ticket.id);
-    db.prepare("UPDATE note_connect SET page = ?, dropped = ? WHERE id = ?").run(id, dropped.size, permit.id);
-    recordDomainEvent(world, { kind: "note.connect_done", subject: `note:${id}`, payload: { id: permit.id, page: id } });
+  const id = world.tx(() => {
+    const { id } = createPage(world, library, { parent: permit.parent, title: permit.title, text: `${body}\n`, actor: ASSISTANT_ACTOR, why, from: { conversation: permit.conversation } });
+    connectDone(world, permit, id, dropped.size);
+    return id;
   });
   return `Wrote [[${id}]]${dropped.size ? `; left out ${dropped.size} line(s) with no source` : ""}.`;
 }
