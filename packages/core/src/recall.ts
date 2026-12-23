@@ -299,14 +299,15 @@ export function readTurn(world: World, input: Recallable & { turn: string; from:
 }
 
 /** One conversation's words, oldest first, as a run that sums it up reads it (notes-study.md 5.3): what the user said
- * and what came back, no tools. The latest turns are kept when it is longer than `chars`; `cut` says how many earlier
- * ones were left out. `session`: it is a development session. Null for no such conversation. */
+ * and what came back, no tools; of a turn done again or edited, only the version in use. The latest turns are kept
+ * when it is longer than `chars`; `cut` says how many earlier ones were left out. `session`: it is a development
+ * session. Null for no such conversation. */
 export function conversationWords(world: World, conversationId: string, chars = 60_000): { title: string; session: boolean; turns: Array<{ said: string; reply: string }>; cut: number } | null {
   const conversation = world.db.prepare("SELECT title, project_id FROM core_conversations WHERE id = ?").get(conversationId);
   if (!conversation) return null;
   const rows = world.db.prepare(`SELECT r.goal AS said, coalesce(body.reply, json_extract(r.outcome, '$.reply'), '') AS reply
     FROM core_runs r LEFT JOIN core_run_replies body ON body.run_id = r.id
-    WHERE r.conversation_id = ? AND r.automation_id IS NULL ORDER BY r.created_at, r.rowid`).all(conversationId);
+    WHERE r.conversation_id = ? AND r.automation_id IS NULL AND r.set_aside = 0 ORDER BY r.created_at, r.rowid`).all(conversationId);
   const turns: Array<{ said: string; reply: string }> = [];
   let left = chars;
   for (const row of [...rows].reverse()) {

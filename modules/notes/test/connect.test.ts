@@ -4,7 +4,7 @@
  * stand-in; every library is a temporary folder of made-up pages. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claimNextRun, conversationsAbout, CORE_MIGRATIONS, finishRun, interruptOrphanedRuns, openTicket, openWorld, submitRun, tidyWorld, withCoreContext, type World } from "@zirma/core";
@@ -201,6 +201,30 @@ test("a page that could not be put leaves the save open for the run to try again
   assert.deepEqual(connectStates(world).map((one) => one.state), ["running"]);
   finishRun(world, run, "test", { status: "completed", reply: "done" });
   assert.deepEqual(connectStates(world).map((one) => one.state), ["failed"], "a run that ended with no page written");
+});
+
+test("the page and its save are one: when the save cannot be marked done, no page is left, and the next try makes one page", async () => {
+  const { world, root, job, saving } = await setup();
+  const talk = talked(world, "talk-one", "为什么只看支持向量？", "因为别的点的乘子是零。");
+  const before = readFileSync(join(root, "机器学习.md"), "utf8");
+  const text = "- 别的点乘子是零（对话）";
+  const stop = () => world.db.exec("CREATE TRIGGER stop BEFORE UPDATE OF page ON note_connect BEGIN SELECT RAISE(ABORT, 'stopped here'); END");
+  const go = () => world.db.exec("DROP TRIGGER stop");
+
+  const made = saving(askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "体系", parent: "机器学习" }, "zh"), "connect-new");
+  stop();
+  await assert.rejects(job(made, "note_connect_write", { text }), /stopped here/);
+  assert.equal(existsSync(join(root, "机器学习", "体系.md")), false, "no page without its save");
+  assert.deepEqual(connectStates(world).map((one) => one.state), ["running"]);
+  go();
+  assert.match(await job(made, "note_connect_write", { text }), /^Wrote \[\[机器学习\/体系\]\]\.$/, "under its own name, not a second one");
+
+  const added = saving(askConnect(world, { conversation: talk.conversationId, pages: SCOPE.pages, title: "x", parent: null, into: "机器学习" }, "zh"), "connect-add");
+  stop();
+  await assert.rejects(job(added, "note_connect_write", { text }), /stopped here/);
+  assert.equal(readFileSync(join(root, "机器学习.md"), "utf8"), before, "the page it goes into is as it was");
+  go();
+  assert.match(await job(added, "note_connect_write", { text }), /^Added 1 block\(s\)/);
 });
 
 test("saves kept before job tickets move onto them as they stand, a save whose run is already over shown as not done", async () => {
