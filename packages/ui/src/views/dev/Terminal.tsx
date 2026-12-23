@@ -3,7 +3,7 @@
  * comes back on a stream that replays the last of it when the page returns.
  * The terminal library is loaded only when a terminal is first opened.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { TerminalInfo } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { useClient } from "../../client.tsx";
@@ -23,6 +23,8 @@ function theme() {
 export function Terminal({ session, onClose }: { session: string; onClose(): void }) {
   const api = useClient();
   const tell = useTell();
+  /** Keys that did not get there: said, without opening the shell again. */
+  const lost = useEffectEvent((error: unknown) => tell.failed(error));
   const host = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useProblem();
   const [exited, setExited] = useState(false);
@@ -59,9 +61,9 @@ export function Terminal({ session, onClose }: { session: string; onClose(): voi
       // The home node restarted (its shells end with it) or the terminal was closed elsewhere: the stream is refused
       // and the browser gives up on it. Said, not left as a terminal that silently takes no keys.
       source.onerror = () => { if (source?.readyState === EventSource.CLOSED && alive) setExited(true); };
-      // Keys go out a few at a time: one request per burst of typing, in order.
+      // Keys go out a few at a time: one request per burst of typing, in order. Keys that did not get there are said.
       let pending = "", sending = Promise.resolve();
-      const flush = () => { const data = pending; pending = ""; if (data) sending = sending.then(() => api.request(`${base}/input`, { data }).then(() => undefined, () => undefined)); };
+      const flush = () => { const data = pending; pending = ""; if (data) sending = sending.then(() => api.request(`${base}/input`, { data }).then(() => undefined, lost)); };
       const typed = term.onData((data) => { pending += data; queueMicrotask(flush); });
       const resized = term.onResize(({ cols, rows }) => { quietly(api.request(`${base}/resize`, { cols, rows }), "best-effort"); });
       const observer = new ResizeObserver(() => { try { fit.fit(); } catch { /* not laid out yet */ } });

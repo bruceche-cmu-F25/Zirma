@@ -16,6 +16,7 @@ import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { said, useProblem } from "../../shell/Problem.tsx";
 import { useTell } from "../../shell/Tell.tsx";
+import { quietly } from "../../failure.ts";
 
 const errorOf = (reason: unknown) => (reason instanceof ApiError && reason.code && reason.code.startsWith("git_") && reason.code !== "git_failed"
   ? t(`git.${reason.code.slice(4)}` as Parameters<typeof t>[0]) : reason);
@@ -49,7 +50,8 @@ export function Ship({ id, title, changes, onChanged }: { id: string; title: str
   const review = async (): Promise<Review | null> => {
     const next = await api.branch(id);
     if (!publishable(next)) { void branchRead.again(); return null; }
-    const found = mayHavePr(next) ? await api.pullRequest(id).then((answer) => answer.pr, () => null) : null;
+    // GitHub could not be asked: said, and the card does not open (sending would need GitHub too).
+    const found = mayHavePr(next) ? (await api.pullRequest(id)).pr : null;
     return { branch: next.branch, main: next.main, review: next.publish, pr: found };
   };
   const openPublish = () => {
@@ -207,7 +209,7 @@ function PublishCard({ id, title, branch, main, review, pr, renew, onChanged, on
 export function useProcesses(id: string): { list: SessionProcess[]; reload(): void } {
   const api = useClient();
   const [list, setList] = useState<SessionProcess[]>([]);
-  const reload = useCallback(() => { api.processes(id).then((next) => setList(next.processes), () => {}); }, [id]);
+  const reload = useCallback(() => { void quietly(api.processes(id).then((next) => setList(next.processes)), "refresh"); }, [id]);
   useEffect(() => {
     reload();
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") reload(); }, 3000);
@@ -232,7 +234,7 @@ export function Processes({ id, mode, processes, onOpen, onLogs }: {
       setError(reason instanceof ApiError && reason.code === "local_only" ? t("proc.localOnly") : reason);
     });
   };
-  const stop = (process: SessionProcess) => { api.stopProcess(id, process.id).then(processes.reload, () => {}); };
+  const stop = (process: SessionProcess) => { setError(null); api.stopProcess(id, process.id).then(processes.reload, (reason: unknown) => setError(reason)); };
   return (
     <>
       {processes.list.length === 0 ? <p className="small quiet">{t(mode === "plan" ? "proc.nonePlan" : "proc.none")}</p> : (

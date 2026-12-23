@@ -146,7 +146,7 @@ quietly(api.voiceWarm(), "warm-up");   // 没预热成，第一次说话慢一�
 
 ### 4.6 守住【建议】
 
-- `packages/ui/test/no-silent-catch.test.ts`：扫 `packages/ui/src`，出现 `.catch(() => {})`、`.catch(() => null)`、`.catch(() => undefined)` 就不过，`failure.ts` 自己除外。
+- `packages/ui/test/no-silent-catch.test.ts`：扫 `packages/ui/src`，出现 `.catch(() => {})`、`.catch(() => null)`、`.catch(() => undefined)` 就不过，`failure.ts` 自己除外。交给 `.then` 第二个参数的同样写法（`.then(next, () => {})`）也算（2026-12-22 补上：它一直没被拦住，那时有 7 处）。
 - 和 #112 的 `noUnusedLocals` 一样：不加依赖，CI 就会拦。
 
 ## 5. 安全和隐私
