@@ -9,7 +9,7 @@ import { pruneHistory } from "./history.ts";
 import { LibraryError } from "./library.ts";
 import { pruneSources } from "./layer.ts";
 import { compileInstructions, compilePassRun } from "./compile.ts";
-import { pruneTidy, tidyInstructions } from "./tidy.ts";
+import { tidyInstructions } from "./tidy.ts";
 import { readMaterials } from "./material.ts";
 import { nextBatchRun } from "./batch.ts";
 import { connectInstructions } from "./connect.ts";
@@ -86,7 +86,6 @@ export function notesJobs(context: NotesContext, tools: Pick<NotesTools, "compil
           if (!active()) return;
           library.pruneVersions();
           pruneHistory(world);
-          pruneTidy(world);
           setLibraryError(world, null);
         } catch (error) {
           if (active()) setLibraryError(world, error instanceof LibraryError ? error.code : "unreadable");

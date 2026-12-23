@@ -30,7 +30,9 @@ function keep(world: World, pages: readonly string[]) {
     world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind) VALUES (?, ?, ?, 'user', 'edit')").run(`h${i}`, page, AT);
     world.db.prepare("INSERT INTO note_order (id, rank) VALUES (?, ?)").run(page, i);
     world.db.prepare("INSERT INTO note_orders (device, level, sort) VALUES (?, ?, 'name')").run(`d${i}`, page);
-    world.db.prepare("INSERT INTO note_tidy (id, page, fp, named, state, at) VALUES (?, ?, 'fp', 0, 'held', ?)").run(`t${i}`, page, AT);
+    world.db.prepare("INSERT INTO core_job_tickets (id, module, job, subject, run_id, state, at, settled_at) VALUES (?, 'note', 'tidy', ?, 'r', 'done', ?, ?)")
+      .run(`jt${i}`, page, AT, AT);
+    world.db.prepare("INSERT INTO note_tidy (id, ticket, page, fp, named, body, at) VALUES (?, ?, ?, 'fp', 0, 'held words', ?)").run(`t${i}`, `jt${i}`, page, AT);
     world.db.prepare("INSERT INTO note_rejects (page, words, at) VALUES (?, 'words', ?)").run(page, AT);
     world.db.prepare("INSERT INTO note_suggestions (id, page, kind, under, reason, sources, key, at) VALUES (?, ?, 'move', ?, 'why', ?, ?, ?)")
       .run(`s${i}`, page, page, JSON.stringify([{ page, label: "it" }, { page: null, label: "a reply" }]), `k${i}`, AT);

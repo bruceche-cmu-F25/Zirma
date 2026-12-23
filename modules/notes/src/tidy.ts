@@ -4,14 +4,18 @@
  *
  * Zirma writes a page of the user's directly in this one case only, and code holds that boundary, not the model's
  * instructions. Pressing the button makes a permit: this page, as it was at that moment (its fingerprint), for one
- * run. `note_tidy` writes only for the run a permit names, and only while the page is still that version. A page the
- * user changed meanwhile is not written over: the result waits on the permit for their yes. A run without a permit
- * writes nothing. The model cannot make a permit: the home node does, when the user asks.
+ * run, kept with that run's job ticket (core job-tickets.ts, docs/design/job-runs.md). `note_tidy` writes only for the
+ * run whose ticket is open, and only while the page is still that version. A page the user changed meanwhile is not
+ * written over: the result waits on the permit for their yes. A run without a permit writes nothing. The model cannot
+ * make a permit: the home node does, when the user asks; however its run stops, the home node ends its ticket.
  *
  * How to shape a page is the notes' writing guide (guide.ts). */
-import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, Refused, runState, type Migration, type World } from "@zirma/module-kit";
+import {
+  ASSISTANT_ACTOR, carryTicket, closeTicket, doneTicket, getTicket, newId, recordDomainEvent, Refused, TICKET_KEY, ticketOf, type JobTicket, type Migration, type World,
+} from "@zirma/module-kit";
 import { webAddress } from "@zirma/protocol";
 import { movePage } from "./domain.ts";
+import { NOTE_MODULE } from "./follow.ts";
 import { indexOne } from "./page-index.ts";
 import { flipHistory, recordEdit } from "./history.ts";
 import { inZirma, parentOf, safeName, type Library } from "./library.ts";
@@ -22,6 +26,9 @@ import type { TidyState } from "./types.ts";
 import { pageWrites } from "./writes.ts";
 import { findMaterial, validMaterialCitation, type NoteFile } from "./material.ts";
 import { explainGoal, mergeGoal, missingOwn, ownLines, unsourcedAdditions, unsourcedLines } from "./merge.ts";
+
+/** The notes' job that tidies a page (jobs.ts); a batch's files are tidied by it too. */
+const TIDY = { module: NOTE_MODULE, job: "tidy" } as const;
 
 export const TIDY_MIGRATIONS: Migration[] = [{
   id: "note:5",
@@ -72,6 +79,48 @@ ALTER TABLE note_rules ADD COLUMN explain TEXT;
 }, {
   id: "note:14",
   sql: "ALTER TABLE note_tidy ADD COLUMN source_problem INTEGER NOT NULL DEFAULT 0 CHECK (source_problem IN (0, 1));",
+}];
+
+export const TIDY_TICKET_MIGRATIONS: Migration[] = [{
+  // A permit keeps its job ticket (docs/design/job-runs.md J3): how it stands and its run are the ticket's, so its own
+  // `state` and `run` go. A permit from before is carried onto a ticket (`carryTicket`), a result held for the user's
+  // yes as done (its words are still here), one still going as its run stands now. Its row goes with its ticket.
+  id: "note:25",
+  sql: `
+CREATE TABLE note_tidy_new (
+  id TEXT PRIMARY KEY NOT NULL,
+  ticket TEXT NOT NULL UNIQUE ${TICKET_KEY},
+  page TEXT NOT NULL,
+  fp TEXT NOT NULL,
+  url TEXT,
+  named INTEGER NOT NULL,
+  body TEXT,
+  title TEXT,
+  entry TEXT,
+  renamed TEXT,
+  changed INTEGER NOT NULL DEFAULT 0,
+  at TEXT NOT NULL,
+  material TEXT,
+  pasted TEXT,
+  own INTEGER NOT NULL DEFAULT 0,
+  altered INTEGER NOT NULL DEFAULT 0,
+  mode TEXT,
+  tries INTEGER NOT NULL DEFAULT 0,
+  source_problem INTEGER NOT NULL DEFAULT 0 CHECK (source_problem IN (0, 1))
+) STRICT;
+`,
+  apply(db) {
+    const permit = db.prepare(`INSERT INTO note_tidy_new (id, ticket, page, fp, url, named, body, title, entry, renamed, changed, at, material, pasted, own, altered, mode, tries, source_problem)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of db.prepare("SELECT * FROM note_tidy ORDER BY at, rowid").all()) {
+      const was = row.state === "running" ? "open" : row.state === "held" ? "done" : (row.state as "done" | "closed");
+      const ticket = carryTicket(db, { ...TIDY, subject: row.page as string, run: (row.run as string | null) ?? null, was, at: row.at as string });
+      permit.run(row.id as string, ticket, row.page as string, row.fp as string, row.url as string | null, row.named as number, row.body as string | null,
+        row.title as string | null, row.entry as string | null, row.renamed as string | null, row.changed as number, row.at as string, row.material as string | null,
+        row.pasted as string | null, row.own as number, row.altered as number, row.mode as string | null, row.tries as number, row.source_problem as number);
+    }
+    db.exec("DROP TABLE note_tidy; ALTER TABLE note_tidy_new RENAME TO note_tidy; CREATE INDEX note_tidy_page ON note_tidy(page);");
+  },
 }];
 
 /** How many times a run is told to fix sources before the draft waits for the user. */
@@ -140,39 +189,66 @@ export function isUntitled(title: string): boolean {
   return /^(无标题|Untitled)( \d+)?$/i.test(title.trim());
 }
 
-interface Permit {
-  id: string; page: string; fp: string; url: string | null; named: boolean; run: string | null;
-  state: "running" | "done" | "held" | "closed"; body: string | null; title: string | null; entry: string | null; renamed: string | null; changed: boolean; at: string;
+/** What a permit is for, as the user pressed it. */
+interface TidyAsk {
+  page: string; fp: string; url: string | null; named: boolean;
   /** Merging into the user's own notes: the file (its path in the library), or the words just pasted in. */
   material: string | null; pasted: string | null;
-  /** How many lines of the user's the page had when they pressed; how many of them the result changed or lost. */
-  own: number; altered: number;
-  /** `explain`: a file explained on a page of its own (notes-study.md 4.4); `tries`: times the run was told to fix
-   * lines without a source. */
-  mode: "explain" | null; tries: number; sourceProblem: boolean;
+  /** How many lines of the user's the page had when they pressed. */
+  own: number;
+  /** `explain`: a file explained on a page of its own (notes-study.md 4.4). */
+  mode: "explain" | null;
 }
 
-const toPermit = (row: Record<string, unknown>): Permit => ({
-  id: row.id as string, page: row.page as string, fp: row.fp as string, url: (row.url as string | null) ?? null, named: row.named === 1,
-  run: (row.run as string | null) ?? null, state: row.state as Permit["state"], body: (row.body as string | null) ?? null, title: (row.title as string | null) ?? null,
-  entry: (row.entry as string | null) ?? null, renamed: (row.renamed as string | null) ?? null, changed: row.changed === 1, at: row.at as string,
-  material: (row.material as string | null) ?? null, pasted: (row.pasted as string | null) ?? null, own: Number(row.own ?? 0), altered: Number(row.altered ?? 0),
-  mode: row.mode === "explain" ? "explain" : null, tries: Number(row.tries ?? 0), sourceProblem: row.source_problem === 1,
-});
+interface Permit extends TidyAsk {
+  id: string; ticket: JobTicket;
+  /** A result the run handed in that waits for the user's yes (the page changed meanwhile, or a line of theirs did). */
+  body: string | null; title: string | null; entry: string | null; renamed: string | null; changed: boolean; at: string;
+  /** How many of the user's lines the result changed or lost; times the run was told to fix lines without a source. */
+  altered: number; tries: number; sourceProblem: boolean;
+}
 
-const permitById = (world: World, id: string): Permit | null => {
-  const row = world.db.prepare("SELECT * FROM note_tidy WHERE id = ?").get(id);
-  return row ? toPermit(row) : null;
-};
+/** How a tidying stands: its ticket's state (open: being worked on; ended: it did not come off), with a written page
+ * and a result that waits for the user's yes told apart, both done for the run. */
+export type TidyStand = "running" | "done" | "held" | "ended" | "closed";
+
+const standOf = (permit: Permit): TidyStand => permit.ticket.state === "open" ? "running"
+  : permit.ticket.state === "done" ? (permit.body !== null ? "held" : "done") : permit.ticket.state;
+
+function toPermit(world: World, row: Record<string, unknown> | undefined): Permit | null {
+  const ticket = row ? getTicket(world, row.ticket as string) : null;
+  return row && ticket ? {
+    id: row.id as string, ticket, page: row.page as string, fp: row.fp as string, url: (row.url as string | null) ?? null, named: row.named === 1,
+    body: (row.body as string | null) ?? null, title: (row.title as string | null) ?? null,
+    entry: (row.entry as string | null) ?? null, renamed: (row.renamed as string | null) ?? null, changed: row.changed === 1, at: row.at as string,
+    material: (row.material as string | null) ?? null, pasted: (row.pasted as string | null) ?? null, own: Number(row.own ?? 0), altered: Number(row.altered ?? 0),
+    mode: row.mode === "explain" ? "explain" : null, tries: Number(row.tries ?? 0), sourceProblem: row.source_problem === 1,
+  } : null;
+}
+
+const permitById = (world: World, id: string): Permit | null => toPermit(world, world.db.prepare("SELECT * FROM note_tidy WHERE id = ?").get(id));
+
+/** The permit of a run while its ticket is open: what it may read and write. */
+function permitFor(world: World, run: string | null): Permit | null {
+  const ticket = run ? ticketOf(world, TIDY, run) : null;
+  return ticket ? toPermit(world, world.db.prepare("SELECT * FROM note_tidy WHERE ticket = ?").get(ticket.id)) : null;
+}
+
+/** A tidying as a batch keeps track of it (batch.ts): how it stands, its run, and what it wrote. Null when there is
+ * none: its run never started. */
+export function tidyOf(world: World, id: string): { stand: TidyStand; run: string; entry: string | null; renamed: string | null; fp: string; at: string } | null {
+  const permit = permitById(world, id);
+  return permit ? { stand: standOf(permit), run: permit.ticket.run, entry: permit.entry, renamed: permit.renamed, fp: permit.fp, at: permit.at } : null;
+}
 
 export type AskTidy =
-  | { ok: true; id: string; goal: string; title: string; url: string | null }
+  | { ok: true; id: string; goal: string; title: string; url: string | null; permit: TidyAsk }
   /** `changed`: the page is not the version the user was looking at; `zirma`: not one of the user's pages;
    * `empty`: nothing in it to tidy. */
   | { ok: false; reason: "gone" | "changed" | "zirma" | "empty" };
 
-/** The user pressed "tidy" on a page: the permit, and what the run is told. An earlier permit for the page that is
- * still open is closed (its run, if one is still going, then finds none and writes nothing).
+/** The user pressed "tidy" on a page: what the permit is for, and what the run is told; kept when its run starts
+ * (`tidyStarted`).
  *
  * With `material` (a file the caller has read, notes-study.md 3) or `pasted` (words just pasted into a page that has
  * the user's own notes), the page is merged: the run may read that one file, and what it writes goes in only if every
@@ -195,12 +271,7 @@ export function askTidy(world: World, library: Library, input: { page: string; f
   // explained again from here: it is changed by talking on it (writing-style.md v0.4).
   const explaining = !!input.material && pasted === null && own === 0;
   const id = newId();
-  world.tx((db) => {
-    db.prepare("UPDATE note_tidy SET state = 'closed' WHERE page = ? AND state != 'closed'").run(input.page);
-    db.prepare("INSERT INTO note_tidy (id, page, fp, url, named, state, at, material, pasted, own, mode) VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)")
-      .run(id, input.page, read.fp, url, named ? 1 : 0, now(), input.material?.path ?? null, pasted, own, explaining ? "explain" : null);
-    recordDomainEvent(world, { kind: "note.tidy_asked", subject: `note:${input.page}`, actor: "user", payload: { page: input.page } });
-  });
+  const permit: TidyAsk = { page: input.page, fp: read.fp, url, named, material: input.material?.path ?? null, pasted, own, mode: explaining ? "explain" : null };
   // The part of the writing guide that applies to this run, and only that: shaping a page when it is tidied or merged
   // into, explaining when a file is explained (the two can disagree, on the language for one).
   const shaping = `How to shape a page, between the tags (the notes' writing guide, about shaping pages and nothing else; what the user has said they prefer comes first):\n${fencedGuide(world, locale, "keep")}`;
@@ -210,7 +281,7 @@ export function askTidy(world: World, library: Library, input: { page: string; f
       ...(explaining ? [] : [shaping]),
       named ? "The user named this page themself: give no title." : "The page has no name yet: give it a short one with `title`.",
     ].join("\n\n");
-    return { ok: true, id, goal, title: titleOf(input.page), url: null };
+    return { ok: true, id, goal, title: titleOf(input.page), url: null, permit };
   }
   const goal = [
     `Tidy the page [[${input.page}]] of the user's notes: they pasted it in and asked you to shape it into a note. Read it with note_read, then write it once with note_tidy.`,
@@ -219,12 +290,20 @@ export function askTidy(world: World, library: Library, input: { page: string; f
     named ? "The user named this page themself: give no title." : "The page has no name yet: give it a short one with `title`.",
     `When you are done, reply with one short line saying what you did, in ${locale === "zh" ? "Chinese" : "English"}.`,
   ].join("\n\n");
-  return { ok: true, id, goal, title: titleOf(input.page), url };
+  return { ok: true, id, goal, title: titleOf(input.page), url, permit };
 }
 
-/** The run the home node started for a permit. */
-export function tidyStarted(world: World, id: string, run: string): void {
-  world.tx((db) => db.prepare("UPDATE note_tidy SET run = ? WHERE id = ? AND state = 'running'").run(run, id));
+/** A permit's run was started (server `startJob`, in its transaction): the permit is kept with the run's ticket. Any
+ * earlier one for the page that is not closed yet is closed: a run still going for it then finds no permit and writes
+ * nothing, and what it showed goes. */
+export function tidyStarted(world: World, asked: Extract<AskTidy, { ok: true }>, ticket: string): void {
+  const { permit } = asked;
+  world.tx((db) => {
+    for (const row of db.prepare("SELECT ticket FROM note_tidy WHERE page = ?").all(permit.page)) closeTicket(world, row.ticket as string);
+    db.prepare("INSERT INTO note_tidy (id, ticket, page, fp, url, named, at, material, pasted, own, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(asked.id, ticket, permit.page, permit.fp, permit.url, permit.named ? 1 : 0, now(), permit.material, permit.pasted, permit.own, permit.mode);
+    recordDomainEvent(world, { kind: "note.tidy_asked", subject: `note:${permit.page}`, actor: "user", payload: { page: permit.page } });
+  });
 }
 
 /* ── Writing ── */
@@ -269,7 +348,9 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
   }
   const changed = !!entry || !!renamed;
   world.tx((db) => {
-    db.prepare("UPDATE note_tidy SET state = 'done', page = ?, body = NULL, title = NULL, entry = ?, renamed = ?, changed = ?, at = ? WHERE id = ?").run(page, entry, renamed, changed ? 1 : 0, now(), permit.id);
+    // The run's ticket is done here, or was when its result was held for the yes this writes.
+    doneTicket(world, permit.ticket.id);
+    db.prepare("UPDATE note_tidy SET page = ?, body = NULL, title = NULL, entry = ?, renamed = ?, changed = ?, at = ? WHERE id = ?").run(page, entry, renamed, changed ? 1 : 0, now(), permit.id);
     recordDomainEvent(world, { kind: "note.tidied", subject: `note:${page}`, actor: ASSISTANT_ACTOR, payload: { page, changed } });
   });
   return { ok: true, page, changed };
@@ -277,12 +358,11 @@ function putTidied(world: World, library: Library, permit: Permit, read: { text:
 
 /** `note_tidy`, as the run that holds a permit calls it. Answers what the model reads. */
 export function tidyWrite(world: World, library: Library, libraryId: string, run: string | null, input: { text: string; title?: string }): string {
-  const row = run ? world.db.prepare("SELECT * FROM note_tidy WHERE run = ? AND state = 'running'").get(run) : undefined;
-  if (!row) return "You have no permit to write a page here: the user stopped this, or the page was already written. Nothing was written; do not try another way.";
-  const permit = toPermit(row);
+  const permit = permitFor(world, run);
+  if (!permit) return "You have no permit to write a page here: the user stopped this, or the page was already written. Nothing was written; do not try another way.";
   const read = library.read(permit.page);
   if (!read) {
-    world.tx((db) => db.prepare("UPDATE note_tidy SET state = 'closed' WHERE id = ?").run(permit.id));
+    closeTicket(world, permit.ticket.id);
     return "The page is no longer there. Nothing was written.";
   }
   // A page without a name gets one; not a page the user has named since they pressed.
@@ -291,7 +371,8 @@ export function tidyWrite(world: World, library: Library, libraryId: string, run
   if (!body) return "Give the page's words in `text`: the whole page, as Markdown.";
   const hold = (altered = 0, sourceProblem = false) => {
     world.tx((db) => {
-      db.prepare("UPDATE note_tidy SET state = 'held', body = ?, title = ?, altered = ?, source_problem = ?, at = ? WHERE id = ?")
+      doneTicket(world, permit.ticket.id);
+      db.prepare("UPDATE note_tidy SET body = ?, title = ?, altered = ?, source_problem = ?, at = ? WHERE id = ?")
         .run(body, title, altered, sourceProblem ? 1 : 0, now(), permit.id);
       recordDomainEvent(world, { kind: "note.tidy_held", subject: `note:${permit.page}`, actor: ASSISTANT_ACTOR, payload: { page: permit.page } });
     });
@@ -347,7 +428,7 @@ const tidyGone = () => new Refused("missing", "That tidying is no longer open");
  * now. What was there is in the page's history. */
 export function applyHeld(world: World, library: Library, id: string): TidyAnswer {
   const permit = permitById(world, id);
-  if (!permit || permit.state !== "held" || permit.body === null) throw tidyGone();
+  if (!permit || standOf(permit) !== "held" || permit.body === null) throw tidyGone();
   const read = library.read(permit.page);
   if (!read) throw new Refused("missing", "The page is gone");
   const put = putTidied(world, library, permit, read, permit.body, permit.title);
@@ -359,7 +440,7 @@ export function applyHeld(world: World, library: Library, id: string): TidyAnswe
  * when either cannot be taken back (flipHistory): then nothing is. */
 export function undoTidy(world: World, library: Library, id: string, options: { includeClosed?: boolean } = {}): TidyAnswer {
   const permit = permitById(world, id);
-  if (!permit || (permit.state !== "done" && !(options.includeClosed && permit.state === "closed" && (permit.entry || permit.renamed)))) throw tidyGone();
+  if (!permit || (standOf(permit) !== "done" && !(options.includeClosed && standOf(permit) === "closed" && (permit.entry || permit.renamed)))) throw tidyGone();
   return world.tx((db) => {
     if (permit.entry) flipHistory(world, library, permit.entry);
     let page = permit.page;
@@ -369,7 +450,8 @@ export function undoTidy(world: World, library: Library, id: string, options: { 
       const { from, to } = entry ? JSON.parse(entry.extra as string) as { from: string; to: string } : { from: page, to: page };
       if (from !== to) page = from;
     }
-    db.prepare("UPDATE note_tidy SET state = 'closed', page = ? WHERE id = ?").run(page, id);
+    closeTicket(world, permit.ticket.id);
+    db.prepare("UPDATE note_tidy SET page = ? WHERE id = ?").run(page, id);
     recordDomainEvent(world, { kind: "note.tidy_closed", subject: `note:${page}`, payload: { page } });
     return { ok: true, id: page };
   });
@@ -379,43 +461,43 @@ export function undoTidy(world: World, library: Library, id: string, options: { 
  * goes with it. */
 export function closeTidy(world: World, id: string): { ok: true } {
   world.tx((db) => {
-    const row = db.prepare("SELECT page FROM note_tidy WHERE id = ? AND state != 'closed'").get(id);
-    if (!row) return;
-    db.prepare("UPDATE note_tidy SET state = 'closed', body = NULL, title = NULL WHERE id = ?").run(id);
+    const permit = permitById(world, id);
+    if (!permit || !closeTicket(world, permit.ticket.id)) return;
+    db.prepare("UPDATE note_tidy SET body = NULL, title = NULL WHERE id = ?").run(id);
     // Devices read the notes again on an event: the line goes from every window.
-    recordDomainEvent(world, { kind: "note.tidy_closed", subject: `note:${row.page as string}`, payload: { page: row.page as string } });
+    recordDomainEvent(world, { kind: "note.tidy_closed", subject: `note:${permit.page}`, payload: { page: permit.page } });
   });
   return { ok: true };
 }
 
 /* ── What a device shows ── */
 
-/** The permits a device shows a line for: one being worked on, one that ended without writing, a result held back,
- * and one just written (until closed, or an hour). A run the user stopped leaves nothing to show. */
+/** The permits a device shows a line for: one being worked on, one that ended without writing (however its run
+ * stopped, and as soon as it did), a result held back, and one just written (until closed, or an hour). A run the
+ * user stopped leaves nothing to show. */
 export function tidyStates(world: World): TidyState[] {
-  const rows = world.db.prepare("SELECT * FROM note_tidy WHERE state != 'closed' ORDER BY at").all();
   const out: TidyState[] = [];
-  for (const row of rows) {
-    const permit = toPermit(row);
+  for (const row of world.db.prepare("SELECT * FROM note_tidy ORDER BY at, rowid").iterate()) {
+    const permit = toPermit(world, row);
+    const stand = permit ? standOf(permit) : "closed";
+    if (!permit || stand === "closed") continue;
     const base = {
-      id: permit.id, page: permit.page, run: permit.run,
+      id: permit.id, page: permit.page, run: permit.ticket.run,
       ...(permit.material ? { material: permit.material } : {}), ...(permit.pasted !== null ? { pasted: true } : {}),
       ...(permit.material || permit.pasted !== null ? { own: permit.own } : {}),
       ...(permit.mode ? { mode: permit.mode } : {}),
     };
-    if (permit.state === "held") out.push({ ...base, state: "held", ...(permit.altered ? { altered: permit.altered } : {}), ...(permit.sourceProblem ? { sourceProblem: true } : {}) });
-    else if (permit.state === "done") {
+    if (stand === "held") out.push({ ...base, state: "held", ...(permit.altered ? { altered: permit.altered } : {}), ...(permit.sourceProblem ? { sourceProblem: true } : {}) });
+    else if (stand === "done") {
       if (Date.now() - Date.parse(permit.at) < SHOWN_MS) out.push({ ...base, state: "done", entry: permit.entry, changed: permit.changed });
-    } else {
-      // No run yet: the home node is about to start it.
-      if (!permit.run || isRunUnfinished(world, permit.run)) out.push({ ...base, state: "running" });
-      else if (runState(world, permit.run) !== "cancelled") out.push({ ...base, state: "failed" });
-    }
+    } else if (stand === "running") out.push({ ...base, state: "running" });
+    else if (permit.ticket.ended !== "cancelled") out.push({ ...base, state: "failed" });
   }
   return out;
 }
 
-/** Whether the user has ever had a page tidied (the first time, the button says what it sends to the model). */
+/** Whether the user has ever had a page tidied (the first time, the button says what it sends to the model). The
+ * world's upkeep keeps the newest ticket of every job, and the permit with it (job-tickets.ts `pruneTickets`). */
 export function everTidied(world: World): boolean {
   return !!world.db.prepare("SELECT 1 FROM note_tidy LIMIT 1").get();
 }
@@ -428,19 +510,12 @@ export function tidyOriginal(world: World, entry: string): { text: string } | nu
 
 /** The file and pasted text the active run may read, as recorded when the user approved the job. */
 export function permitMaterial(world: World, run: string | null): { file: string | null; pasted: string | null } | null {
-  if (!run) return null;
-  const row = world.db.prepare("SELECT material, pasted FROM note_tidy WHERE run = ? AND state = 'running'").get(run);
-  return row ? { file: row.material as string | null, pasted: row.pasted as string | null } : null;
+  const permit = permitFor(world, run);
+  return permit ? { file: permit.material, pasted: permit.pasted } : null;
 }
 
 /** A result that waits for the user's yes: its words. */
 export function tidyHeld(world: World, id: string): { text: string; title: string | null } | null {
   const permit = permitById(world, id);
-  return permit?.state === "held" && permit.body !== null ? { text: permit.body, title: permit.title } : null;
-}
-
-/** Permits long over are let go (with the page's history, which keeps the texts for a month). */
-export function pruneTidy(world: World, days = 30): void {
-  const before = new Date(Date.now() - days * 86_400_000).toISOString();
-  world.tx((db) => db.prepare("DELETE FROM note_tidy WHERE at < ? AND state IN ('done', 'closed') AND id NOT IN (SELECT id FROM note_tidy ORDER BY at DESC LIMIT 1)").run(before));
+  return permit && standOf(permit) === "held" && permit.body !== null ? { text: permit.body, title: permit.title } : null;
 }

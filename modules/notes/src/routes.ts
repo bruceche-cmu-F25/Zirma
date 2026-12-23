@@ -10,7 +10,7 @@ import { createPage, type SaveAnswer, savePage } from "./domain.ts";
 import { type JotAnswer, jotOnPage } from "./jot.ts";
 import type { Library } from "./library.ts";
 import { refusing } from "./context.ts";
-import { askTidy, closeTidy, onlyAddress, tidyStarted } from "./tidy.ts";
+import { askTidy, onlyAddress, tidyStarted } from "./tidy.ts";
 import type { NoteCard, TidyStart } from "./types.ts";
 import type { NoteFile } from "./material.ts";
 import { BATCH_MAX, nextBatchRun, type StartBatch, startBatch } from "./batch.ts";
@@ -95,8 +95,8 @@ export function startTidy(world: World, notes: { library: Library; id: string },
   if (!asked.ok) return asked;
   host.startJob("tidy", {
     requestId: `note-tidy:${asked.id}`, goal: asked.goal, title: locale === "zh" ? `整理：${asked.title}` : `Tidying: ${asked.title}`,
-    started: (run) => tidyStarted(world, asked.id, run),
-    failed: () => { closeTidy(world, asked.id); },
+    // If the run cannot start, nothing of the permit is kept.
+    subject: asked.permit.page, started: (_run, ticket) => tidyStarted(world, asked, ticket),
   });
   return { ok: true, id: asked.id };
 }

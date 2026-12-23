@@ -7,12 +7,12 @@
  * The batch keeps its own books: which file is where. `nextBatchRun` takes the next step when the step before it is
  * over (the module asks the moment a run ends; the clock asks every half minute too). Stopping keeps what is done;
  * taking the batch back puts the pages it made in the trash and takes back what it merged. */
-import { ASSISTANT_ACTOR, isRunUnfinished, newId, recordDomainEvent, Refused, runState, type JobRun, type Migration, type World } from "@zirma/module-kit";
+import { ASSISTANT_ACTOR, newId, recordDomainEvent, Refused, type JobRun, type Migration, type World } from "@zirma/module-kit";
 import { createPage, orderPages, trashPage } from "./domain.ts";
 import { fingerprint, inZirma, LibraryError, type Library } from "./library.ts";
 import type { Locale } from "./kept-format.ts";
 import { findMaterial } from "./material.ts";
-import { askTidy, closeTidy, tidyStarted, undoTidy } from "./tidy.ts";
+import { askTidy, closeTidy, tidyOf, tidyStarted, undoTidy } from "./tidy.ts";
 import type { BatchState, UndoBatchAnswer } from "./types.ts";
 
 export const BATCH_MIGRATIONS: Migration[] = [{
@@ -100,16 +100,14 @@ export function startBatch(world: World, library: Library, input: { parent: stri
   return { ok: true, id };
 }
 
-/** Where the file being worked on stands, from its tidying (tidy.ts `note_tidy`): still going, or how it ended. */
+/** Where the file being worked on stands, from its tidying (tidy.ts `tidyOf`): still going, or how it ended. A
+ * tidying that is not there is one whose run never started. */
 function settle(world: World, item: Item): void {
   if (item.status !== "working" || !item.permit) return;
-  const row = world.db.prepare("SELECT state, run FROM note_tidy WHERE id = ?").get(item.permit);
-  if (!row) { item.status = "failed"; item.why = "run"; return; }
-  if (row.state === "done") item.status = "done";
-  else if (row.state === "held") item.status = "held";
-  else if (row.state === "closed") { item.status = "failed"; item.why = "run"; }
-  // Its run ended without writing.
-  else if (row.run && runState(world, row.run as string) !== null && !isRunUnfinished(world, row.run as string)) { item.status = "failed"; item.why = "run"; }
+  const stand = tidyOf(world, item.permit)?.stand;
+  if (stand === "running") return;
+  if (stand === "done" || stand === "held") item.status = stand;
+  else { item.status = "failed"; item.why = "run"; }
 }
 
 /** The next step of every running batch: books what the step before it came to, then starts the next file's
@@ -167,8 +165,8 @@ function beginItem(world: World, library: Library, libraryId: string, batch: Bat
     // Per permit: a file taken up again after a stop is a new run, not the one that was let go.
     requestId: `note-batch:${batch.id}:${index}:${asked.id}`, goal: asked.goal,
     title: locale === "zh" ? `讲解：${item.title}` : `Explaining: ${item.title}`,
-    started: (run) => tidyStarted(world, asked.id, run),
-    failed: () => { closeTidy(world, asked.id); },
+    // If the run cannot start, there is no tidying: the file is booked as failed when the batch next looks (`settle`).
+    subject: item.page, started: (_run, ticket) => tidyStarted(world, asked, ticket),
   };
 }
 
@@ -209,7 +207,7 @@ export function stopBatch(world: World, id: string): { ok: true; run: string | n
   let run: string | null = null;
   if (working) settle(world, working);
   if (working?.permit && working.status === "working") {
-    run = (world.db.prepare("SELECT run FROM note_tidy WHERE id = ?").get(working.permit)?.run as string | null | undefined) ?? null;
+    run = tidyOf(world, working.permit)?.run ?? null;
     closeTidy(world, working.permit);
     working.status = "waiting";
     working.permit = null;
@@ -236,10 +234,10 @@ export function resumeBatch(world: World, id: string): { ok: true } {
 
 /** Undo one item. Only trash a page that is still the batch's, at the version it left. */
 function undoItem(world: World, library: Library, item: Item): "done" | "trashed" | "conflict" {
-  const permit = item.permit ? world.db.prepare("SELECT state, entry, renamed, fp, at FROM note_tidy WHERE id = ?").get(item.permit) : undefined;
-  if (permit?.state === "held" && item.permit) closeTidy(world, item.permit);
+  const permit = item.permit ? tidyOf(world, item.permit) : null;
+  if (permit?.stand === "held" && item.permit) closeTidy(world, item.permit);
   if (item.into) {
-    if (item.permit && (permit?.state === "done" || permit?.entry || permit?.renamed)) {
+    if (item.permit && (permit?.stand === "done" || permit?.entry || permit?.renamed)) {
       try { undoTidy(world, library, item.permit, { includeClosed: true }); } catch (error) {
         if (error instanceof Refused) return "conflict";
         throw error;
@@ -319,7 +317,7 @@ export function batchStates(world: World): BatchState[] {
     const batch = read(world, row.id as string)!;
     const index = batch.items.findIndex((item) => item.status === "working");
     const current = index === -1 ? null : batch.items[index];
-    const run = current?.permit ? (world.db.prepare("SELECT run FROM note_tidy WHERE id = ?").get(current.permit)?.run as string | null | undefined) ?? null : null;
+    const run = current?.permit ? tidyOf(world, current.permit)?.run ?? null : null;
     return {
       id: batch.id, page: batch.parent, state: batch.state as BatchState["state"], total: batch.items.length,
       finished: batch.items.filter((item) => item.status !== "waiting" && item.status !== "working").length,
