@@ -14,6 +14,7 @@ import { t } from "../../i18n/index.ts";
 import { UsageMeter, useSubscriptionUsage } from "./SubscriptionUsage.tsx";
 import { Select } from "../../shell/Select.tsx";
 import { said as failureSaid, useProblem } from "../../shell/Problem.tsx";
+import { quietly } from "../../failure.ts";
 import { stored, store } from "../../stored.ts";
 import { copyText, type Copied } from "../../shell/CopyButton.tsx";
 
@@ -72,7 +73,8 @@ export function ModelSettings({ setup, onConfigured, settings }: { setup?: boole
   useEffect(() => {
     if (!flow || flow.status !== "running") return;
     const timer = setInterval(() => {
-      api.request<ModelSignIn>(`/api/connections/models/flows/${flow.id}`).then((next) => {
+      // Asked again in a moment if this one did not get through.
+      void quietly(api.request<ModelSignIn>(`/api/connections/models/flows/${flow.id}`).then((next) => {
         setFlow(next);
         if (next.status !== "running") {
           const name = data?.providers.find((provider) => provider.id === next.provider)?.name ?? next.provider;
@@ -80,7 +82,7 @@ export function ModelSettings({ setup, onConfigured, settings }: { setup?: boole
           if (next.status === "failed") setError(t("models.failed", { error: next.error ?? "" }));
           load();
         }
-      }, () => {});
+      }), "refresh");
     }, 800);
     return () => clearInterval(timer);
   }, [flow, data, load]);
