@@ -53,7 +53,7 @@ import { ownSkills, zirmaRules } from "./resources.ts";
 import { LOOKERS, lookCall } from "./looking.ts";
 import { loadZirmaMcpConfig, mcpPath } from "./mcp-config.ts";
 import { createMcpTransport, createMcpVault, type McpSecrets } from "./mcp-store.ts";
-import { composePrompt, titlePrompt, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
+import { modelTurn, titlePrompt, type ModelInfo, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
 import { Skills } from "./skills.ts";
 import { titleThinkingLevel } from "./title-thinking.ts";
 import { failureCode, turnFailure } from "./turn-failure.ts";
@@ -427,6 +427,9 @@ const recordPath = (thread: string) => join(sessions, `${thread}.turns.json`);
 
 async function runTurn(run: string, job: RunJob): Promise<string> {
   if (!THREAD.test(job.thread)) throw new Error("Invalid thread");
+  // A home node still running code from before its source changed sends the words another way: fail the turn rather
+  // than hand the model nothing.
+  if (typeof job.goal !== "string" || typeof job.opening !== "string") throw new Error("The home node is older than this engine worker: restart it");
   const entry = await placed(job);
   if (entry.idle) clearTimeout(entry.idle);
   entry.idle = null;
@@ -460,10 +463,9 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
     const fresh = session.messages.length === 0;
     const before = session.messages.length;
     const started = Date.now();
-    const goal = entry.development ? skills.expandCommand(job.prompt.goal) : job.prompt.goal;
-    const prompt = composePrompt({ ...job.prompt, goal }, job.locale);
-    const history = fresh && job.history ? `${job.history}\n\n---\n\n` : "";
-    await session.prompt(history + prompt + sent.text, sent.images.length ? { images: sent.images } : undefined);
+    // A selected skill is expanded in the user's words alone, never in what Zirma put before them.
+    const words = entry.development ? skills.expandCommand(job.goal) : job.goal;
+    await session.prompt(modelTurn(job, words, sent.text, fresh), sent.images.length ? { images: sent.images } : undefined);
     if (aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
     const usage = session.getContextUsage();
     const model = session.model;

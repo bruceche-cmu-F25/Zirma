@@ -11,7 +11,7 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { EngineError, GATE_TELL, isEngineFailure, type EngineModel, type EnginePort, type RunTool } from "@zirma/core";
-import { composeHistory, type RunJob, type ToParent, type ToWorker } from "./protocol.ts";
+import type { RunJob, ToParent, ToWorker } from "./protocol.ts";
 
 export interface WorkerEngineOptions {
   /** The worker module to run. */
@@ -179,13 +179,13 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
       const job: RunJob = {
         thread: request.thread,
         instructions: request.instructions,
-        prompt: { today: request.today, ...(request.now ? { now: request.now } : {}), timezone: request.timezone, goal: request.goal, context: request.context },
-        history: composeHistory(request),
+        opening: request.opening,
+        goal: request.goal,
+        recap: request.recap,
         tools: request.tools.map((tool) => ({ name: tool.name, label: tool.label, description: tool.description, parameters: tool.parameters })),
         ...(request.model ? { model: request.model } : {}),
         ...(request.thinking ? { thinking: request.thinking } : {}),
         ...(request.speed ? { speed: request.speed } : {}),
-        ...(request.locale ? { locale: request.locale } : {}),
         ...(request.workspace ? { workspace: request.workspace } : {}),
         ...(request.attachments?.length ? { attachments: request.attachments } : {}),
         ...(request.turn ? { turn: request.turn } : {}),
