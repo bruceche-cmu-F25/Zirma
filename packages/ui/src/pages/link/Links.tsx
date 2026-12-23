@@ -8,7 +8,7 @@
  * that searches and saves (`useLinkField`), narrowing a list (`useLinkFilter`), and what is drawn under the head
  * (`views.tsx`, from the `Board` they all read).
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Area } from "@zirma/protocol";
 import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
@@ -82,6 +82,14 @@ export function Links({ snapshot, fresh, areas, focus, onFocused, side, onOpenPa
     filter.reset();
     page.current?.querySelector(".lk-col")?.scrollTo({ top: 0 });
   };
+
+  // Sent here for one thing (⌘K): a category is gone to; a folder of places opens itself (Places), which a search hides.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each thing sent for, on the tree as it is then
+  useEffect(() => {
+    if (!focus) return;
+    if (searching) field.clear();
+    if (tree.byId.has(focus)) { go(focus); onFocused?.(); }
+  }, [focus]);
 
   const treeCounts = useMemo(() => counts(tree, matches), [tree, matches]);
   treeCounts.set("all", matches.length);

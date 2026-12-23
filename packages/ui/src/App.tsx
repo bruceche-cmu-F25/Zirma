@@ -12,7 +12,9 @@ import { FirstRun } from "./shell/FirstRun.tsx";
 import { TellLine, useTell } from "./shell/Tell.tsx";
 import { KeepLinkContext } from "./shell/keepLink.ts";
 import { OpenChatContext } from "./markdown/ChatLink.tsx";
+import { findLinks } from "./pages/link/find.ts";
 import { useKeepLinks } from "./pages/link/keep.ts";
+import { linkItems } from "./pages/link/model.tsx";
 import { QuickLink } from "./pages/link/QuickLink.tsx";
 import { QuickNote } from "./pages/note/QuickNote.tsx";
 import { BringLinksContext } from "./shell/bringLinks.ts";
@@ -211,11 +213,12 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
       ? { id: "scheme", label: t("scheme.to.light"), icon: "sun" as const, run: () => setAppearance("light") }
       : { id: "scheme", label: t("scheme.to.dark"), icon: "moon" as const, run: () => setAppearance("dark") },
   ];
+  const openLink = (url: string) => { window.open(url, "_blank", "noopener,noreferrer"); };
   const find: FindSources = {
     pages: pages.all, commands, conversations: state.conversations, onPage: goPage, onSelect: chats.openInChats,
-    links: snapshotOf(state, "link"),
+    links: linksHere,
     onFolder: (id) => goTo("link.list", id),
-    onPlace: (url) => { window.open(url, "_blank", "noopener,noreferrer"); },
+    onPlace: openLink,
   };
   // Under the Notes page the bar finds its pages first (everywhere else ⌘K finds them).
   const notePages = current && moduleOf(current) === "note" ? snapshotOf(state, "note")?.pages : undefined;
@@ -398,6 +401,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
             todo: snapshotOf(state, "todo"),
             calendar: snapshotOf(state, "calendar"),
             mail: snapshotOf(state, "mail"),
+            links: linksHere && ((words, listed) => findLinks(words, { items: linkItems(linksHere.places, linksHere.clips), topics: linksHere.topics }, state.areas ?? [], listed,
+              { onLink: openLink, onCategory: (id) => goTo("link.list", id) })),
             notes: !!snapshotOf(state, "note"),
             onFound: chats.openFound,
             onOpen: goTo,
