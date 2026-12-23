@@ -20,6 +20,7 @@
  * address (modules.ts `deskItem`), so Zirma is told about that one. Kept on this device: it changes many times a day,
  * and is no part of the thing's own pages. */
 import { isTalk, isWeb, talkOf, talkThing } from "../../modules.ts";
+import type { BenchItem } from "@zirma/module-goals/types";
 import { readValue as storedJson, writeValue as storeJson } from "./deskStore.ts";
 import type { NotePlace } from "../note/place.ts";
 
@@ -432,6 +433,8 @@ export const keptAs = (desk: OnDesk) => ({
 });
 
 export const readDesk = (goal: string): OnDesk => restored(storedJson(KEY(goal)));
+/** This device has laid this desk out before, if only to put everything away. */
+export const hasDesk = (goal: string): boolean => storedJson(KEY(goal)) !== null;
 export function keepDesk(goal: string, desk: OnDesk): void {
   storeJson(KEY(goal), keptAs(desk));
 }
@@ -468,4 +471,29 @@ export function placesMoved(goal: string, from: string, to: string): void {
   const kept = placesOf(goal);
   const now = (page: string) => (page === from ? to : page.startsWith(`${from}/`) ? to + page.slice(from.length) : page);
   if (kept.some(([id]) => now(id) !== id)) storeJson(PLACES_KEY(goal), kept.map(([id, place]) => [now(id), place]));
+}
+
+/** The things a desk has had on it, as its workbench's own materials (docs/design/desk.md §17.8): what is out, the pages
+ * one of the two took the place of (the last first), then its links and its conversations. */
+export function thingsOn(desk: OnDesk): string[] {
+  const sheets = [desk.main, desk.beside].filter((one): one is Sheet => !!one);
+  return [...new Set([...sheets.map((one) => one.page), ...sheets.flatMap((one) => [...(one.previous ?? [])].reverse()), ...desk.links, ...desk.talks.map(talkThing)])];
+}
+/** A thing on a desk as its workbench's page holds it; null for one no page can (an address with a blank in it). */
+export function itemOf(thing: string): BenchItem | null {
+  const talk = talkOf(thing);
+  if (talk !== null) return /^[A-Za-z0-9_-]{1,64}$/.test(talk) ? { kind: "chat", id: talk } : null;
+  if (isWeb(thing)) return /^\S{1,8000}$/.test(thing) ? { kind: "web", url: thing } : null;
+  return thing.length <= 1000 ? { kind: "page", page: thing } : null;
+}
+export const itemsOf = (things: readonly string[]): BenchItem[] => things.flatMap((thing) => itemOf(thing) ?? []);
+
+/** A workbench opened on a device that never had it open: the first page on it that is there (`has`), else the first
+ * thing, alone in the middle; its links and conversations are in the side. */
+export function laidFrom(items: readonly BenchItem[], has: (page: string) => boolean): OnDesk {
+  const things = items.flatMap((one) => (one.kind === "page" ? (has(one.page) ? [one.page] : []) : [one.kind === "web" ? one.url : talkThing(one.id)]));
+  const links = things.filter(isWeb).slice(0, KEPT_MAX), talks = things.flatMap((one) => talkOf(one) ?? []).slice(0, KEPT_MAX);
+  const out = things.find(isPage) ?? things[0];
+  const desk: OnDesk = { ...EMPTY, links, talks };
+  return out === undefined ? desk : isPage(out) ? toMain(desk, out) : toBeside(desk, out, true);
 }

@@ -38,8 +38,9 @@ export interface ThingPages {
   /** What the Notes page does not list: each thing's folder and every page in it, and the category above them
    * (目标 / Goals) while nothing else is in it: a page the user keeps there themselves stays listed, under it. */
   hidden: ReadonlySet<string>;
-  /** The covers among them: each folder's workbench (§4.1), which no list of pages shows, a search included. A
-   * page of that name anywhere else is a page like any other. */
+  /** The covers among them: each folder's own (§4.1), and its workbenches' pages under it (docs/design/desk.md §17.7),
+   * which no list of pages shows, a search included. A page of that name anywhere else, and a page the user keeps
+   * under a cover, is a page like any other. */
   covers: ReadonlySet<string>;
 }
 
@@ -62,6 +63,7 @@ export function thingPages(state: AppState): ThingPages {
     hidden.add(page.id);
     if (page.parent !== null && folders.includes(page.parent) && isBenchName(page.title)) covers.add(page.id);
   }
+  for (const goal of goals.goals) for (const bench of goal.benches) { hidden.add(bench.page); covers.add(bench.page); }
   // The category the folders are in is only their holder: hidden with them unless it is a page itself or holds
   // something that is not a thing's.
   for (const root of new Set(folders.flatMap((folder) => (folder.includes("/") ? [folder.slice(0, folder.lastIndexOf("/"))] : [])))) {
@@ -77,13 +79,15 @@ export function thingPages(state: AppState): ThingPages {
 export const coverPages = (state: AppState): ReadonlySet<string> => thingPages(state).covers;
 
 /** The long-term thing a page of the notes is in, and the page's address in that thing's place (the goals page's
- * item: the thing alone for its folder or its cover, `<thing>/p/<the page within the folder>` otherwise). Told by the
- * folder alone, so a page made a moment ago, which no list has yet, is placed too. Null for a page of the notes' own.
+ * item: the thing alone for its folder or its cover, the desk for a workbench's own page, `<thing>/p/<the page within
+ * the folder>` otherwise). Told by the folder alone, so a page made a moment ago, which no list has yet, is placed too. Null for a page of the notes' own.
  * `page` may end in `#<a to-do on the page>`, which the address keeps. */
 export function thingOf(state: AppState, page: string): { id: string; name: string; item: string } | null {
   const hash = page.indexOf("#"), id = hash === -1 ? page : page.slice(0, hash);
   const goal = (snapshotOf(state, "goal")?.goals ?? []).find((one) => id === one.folder || id.startsWith(`${one.folder}/`));
   if (!goal) return null;
+  const bench = goal.benches.find((one) => one.page === id);
+  if (bench) return { id: goal.id, name: goal.name, item: deskItem(goal, null, bench.id) };
   const within = id.slice(goal.folder.length + 1);
   return { id: goal.id, name: goal.name, item: !within || isBenchName(within) ? goal.id : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
 }

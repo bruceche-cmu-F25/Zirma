@@ -33,7 +33,9 @@ import { homePage } from "./Home.tsx";
 import { Inside, type FolderActions } from "./Inside.tsx";
 import type { DeskTalk } from "./TalkSheet.tsx";
 import { Preview } from "./Preview.tsx";
-import { activeRow, addDesk, deskScope, loadDesks, newId, saveDesks, type Desks } from "./desks.ts";
+import { deskBook, idNow, saveBook } from "./benchBook.ts";
+import { activeRow, addDesk, deskScope, newId, type Desks } from "./desks.ts";
+import { useBenchesSent, useDeskBook } from "./useBenches.ts";
 import { EMPTY, halfOf, inUse, intoUse, keepDesk, readDesk, replaceHalf, sidesOf, toBeside, type OnDesk, type Half } from "./onDesk.ts";
 import { nameOf } from "./names.tsx";
 import { ShelfSide, ShelfTools } from "./ShelfSide.tsx";
@@ -85,6 +87,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
   conversations?: readonly Conversation[];
 } & NotesProps) {
   const goals = useMemo(() => snapshot?.goals ?? [], [snapshot?.goals]);
+  useBenchesSent(goals);
   const where = thingPlace(item);
   /** A phone has no desk (workbench.md §16.9): a folder there is its pages and its cover, one at a time. */
   const phone = useMedia(PHONE);
@@ -116,8 +119,8 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
     const goal = goals.find(one => one.id === id);
     if (!goal) return;
     if (page && where.goal === id && actions.current) { actions.current.preview(page); return; }
-    const book = loadDesks(id);
-    const key = desk === null ? null : desk ?? book.last;
+    const book = deskBook(goal);
+    const key = desk === null ? null : desk ? idNow(id, desk) : book.last;
     const layout = key ? readDesk(deskScope(id, key)) : EMPTY;
     if (page && key && inUse(layout) && !halfOf(layout, page)) {
       setPeek({ goal, book, layout, key, page });
@@ -136,7 +139,7 @@ export function Goals({ snapshot, notes, things, modules, areas, item, go, side,
       const target = to === "new" ? newId() : key;
       const next = to === "new" ? intoUse(EMPTY, page) : to === "add" ? toBeside(layout, page, true) : replaceHalf(layout, to, page);
       keepDesk(deskScope(goal.id, target), next);
-      if (to === "new") saveDesks(goal.id, addDesk(book, target, titleOf(page)));
+      if (to === "new") saveBook(goal.id, book, addDesk(book, target, titleOf(page)));
       setPeek(null);
       go(PAGE, deskItem(goal, page, target));
     });
@@ -222,7 +225,8 @@ function lastWord(mtime: number): string {
  * are said when the pointer rests on it. Pressed and dragged, it moves among the others of its row (`sort`). */
 function FolderCard({ phone, notes, goal, line, pages, nth, sort, onOpen }: { phone: boolean; notes?: NotesSnapshot; goal: GoalSummary; line: GoalShelfLine | undefined; pages: number | undefined; nth: number; sort: Reorder; onOpen(key?: string | null): void }) {
   const [choosing, choose] = useState(false);
-  const book = useMemo(() => phone ? null : loadDesks(goal.id), [goal.id, phone]);
+  const desks = useDeskBook(goal);
+  const book = phone ? null : desks;
   const last = book && activeRow(book, book.last);
   const rows = book?.rows.filter(row => !row.archived) ?? [];
   const materials = (key: string) => {
@@ -299,7 +303,7 @@ function Shelf({ bar, find, named, phone, goals, templates, notes, covers, lines
   useEffect(() => { if (shelf) onLines(shelf); }, [shelf, onLines]);
   const open = (id: string, chosen?: string | null) => moving("open", id, () => {
     const goal = goals.find(one => one.id === id);
-    const key = phone || chosen === null ? null : chosen ?? loadDesks(id).last;
+    const key = phone || chosen === null || !goal ? null : chosen ?? deskBook(goal).last;
     go(PAGE, goal && key ? deskItem(goal, inUse(readDesk(deskScope(id, key))), key) : id);
   });
   /** How many pages each thing has, as its Home's 「笔记」 counts them (`homePage`): not its cover, nor its goal's own file. */
@@ -451,7 +455,8 @@ function Folder({ actions, find, id, where, listed, notes, things, templates, si
   /** Why the thing could not be read, while there is none to show (errors.md §4.4). */
   const readFailed = missing ? null : failed;
 
-  const shown: GoalSummary | null = goal ?? listed ?? null;
+  // Its desks as the list has them: the thing itself is read only now and then.
+  const shown = useMemo<GoalSummary | null>(() => (goal && listed ? { ...goal, benches: listed.benches } : goal ?? listed ?? null), [goal, listed]);
   /** 「让 Zirma 看这个网站」 on a web page of the desk: the sites it may read here, kept in the goal's file (D4). */
   const setReads = useCallback((reads: string[]) => void act(async () => {
     await op("goal.update", { id, reads });

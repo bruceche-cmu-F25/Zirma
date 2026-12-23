@@ -12,6 +12,7 @@
  * The module holds no goal of its own: every goal, its words, its deadline and its steps are the user's. */
 import { actingTurn, defineModule, defineOp, defineQuery, defineTool, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { asRefused, type NotesPages } from "@zirma/module-notes";
+import { addToBench, benchItems, changeBench, makeBench, orderBenches } from "./benches.ts";
 import { createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, placeGoals, recentPages, removeGoal, restoreGoal, saveTemplate, setStep, shelfLines, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
 import { atDesk, deskOf, formatDesk, type DeskWeb, type GoalBrowser, type GoalLinks, type WebLike } from "./desk.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
@@ -58,6 +59,14 @@ const said = (action: () => string): string => {
 };
 const PartRef = Type.String({ minLength: 3, maxLength: 200, pattern: "^(todo|automation):.+$" });
 const oneOf = <T extends string>(values: readonly T[]) => Type.Union(values.map((value) => Type.Literal(value)));
+/** A workbench's id, made on the device that makes the bench (it is part of the bench's address). */
+const BenchId = Type.String({ pattern: "^[A-Za-z0-9_-]{1,64}$" });
+const BenchName = Type.String({ maxLength: 200 });
+const BenchItems = Type.Array(Type.Union([
+  Type.Object({ kind: Type.Literal("page"), page: Type.String({ minLength: 1, maxLength: 1000 }) }),
+  Type.Object({ kind: Type.Literal("web"), url: Type.String({ pattern: "^https?://\\S+$", maxLength: 8000 }) }),
+  Type.Object({ kind: Type.Literal("chat"), id: Type.String({ pattern: "^[A-Za-z0-9_-]{1,64}$" }) }),
+]), { maxItems: 500 });
 /** A template as a device sends it; templates.ts keeps what of it is one. */
 const Template = Type.Object({
   id: Type.String({ maxLength: 64 }),
@@ -188,12 +197,47 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         input: Type.Object({ ids: Type.Array(GoalId, { maxItems: 1000 }) }),
         run: (world, input) => placeGoals(world, input.ids),
       }),
+      // A thing's workbenches (benches.ts, docs/design/desk.md §17.7). Each answers them all as they are now.
+      defineOp({
+        // A new one, by the id the device gave it: asked twice, it is made once. `from`: a copy of that one.
+        name: "goal.bench_make",
+        input: Type.Object({
+          id: GoalId, bench: BenchId, name: BenchName, next: Type.Optional(Type.String({ maxLength: 2000 })),
+          archived: Type.Optional(Type.Boolean()), items: Type.Optional(BenchItems), from: Type.Optional(BenchId),
+        }),
+        run: (world, { id: goal, bench, ...input }) => refusing(() => makeBench(world, options.notes, lang(world), goal, { id: bench, ...input })),
+      }),
+      defineOp({
+        name: "goal.bench_change",
+        input: Type.Object({
+          id: GoalId, bench: BenchId, name: Type.Optional(BenchName), next: Type.Optional(Type.String({ maxLength: 2000 })), archived: Type.Optional(Type.Boolean()),
+        }),
+        run: (world, { id: goal, ...input }) => refusing(() => changeBench(world, options.notes, lang(world), goal, input)),
+      }),
+      defineOp({
+        // The benches in the order the user dragged them into.
+        name: "goal.bench_order",
+        input: Type.Object({ id: GoalId, benches: Type.Array(BenchId, { maxItems: 1000 }) }),
+        run: (world, input) => refusing(() => orderBenches(world, options.notes, lang(world), input.id, input.benches)),
+      }),
+      defineOp({
+        // More things on one: what the user put on its desk that it did not hold.
+        name: "goal.bench_add",
+        input: Type.Object({ id: GoalId, bench: BenchId, items: BenchItems }),
+        run: (world, { id: goal, ...input }) => refusing(() => addToBench(world, options.notes, goal, input)),
+      }),
     ],
     queries: [
       defineQuery({
         name: "goal.detail",
         input: Type.Object({ id: GoalId }),
         run: (world, input) => refusing(() => goalDetail(world, notes(world).library, input.id)),
+      }),
+      defineQuery({
+        // What is on one of a goal's workbenches.
+        name: "goal.bench",
+        input: Type.Object({ id: GoalId, bench: BenchId }),
+        run: (world, input) => refusing(() => benchItems(world, notes(world).library, input.id, input.bench)),
       }),
       defineQuery({
         // A goal's work by whose hands it is in now: the user's, someone else's, Zirma's.

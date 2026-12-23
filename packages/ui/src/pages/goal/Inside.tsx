@@ -3,9 +3,11 @@
 import { useTell } from "../../shell/Tell.tsx";
 import { Preview } from "./Preview.tsx";
 import { useDeskNav } from "./DeskNav.tsx";
-import { activate, activeRow, addDesk, deskScope, firstId, loadDesks, moveAcrossDesks, saveDesks, visited, newId, type Desks } from "./desks.ts";
+import { idNow, putOnBench, saveBook } from "./benchBook.ts";
+import { activate, activeRow, addDesk, deskScope, moveAcrossDesks, visited, newId, type Desks } from "./desks.ts";
+import { useDeskBook } from "./useBenches.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
+import { siteOf, type BenchItem, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
 import type { Conversation } from "@zirma/protocol";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -13,6 +15,8 @@ import { desktop } from "../../desktop.ts";
 import { deskItem, deskPage, snapshotOf, type ThingPlace } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
 import type { PageBar } from "../../shell/page.ts";
+import { query } from "../../reads.ts";
+import { useRead } from "../../useRead.ts";
 import { Notes, notesShared, type NotesPart } from "../note/Notes.tsx";
 import { useWidgetWorld, WidgetWorldContext, type WidgetWorld } from "../note/widgets/world.ts";
 import { bare, Desk, ONE_UNDER, type Change, type ForNotes, type Words } from "./Desk.tsx";
@@ -20,8 +24,8 @@ import { Home, homePage, type HomeLink, type HomeTalk } from "./Home.tsx";
 import { keptAddress, useAddLink, useCoverHolds, usePins } from "./homeCover.ts";
 import type { Room } from "./PutBeside.tsx";
 import {
-  arrived, asked, back, browsed, forgot, forward, fromHome, goesOnAt, halfOf, inUse, intoUse, isTalk, isWeb, keepDesk, movedTo, nextTo, readDesk, remembered, replaceHalf, EMPTY, sidesOf, stillThere, talkOn,
-  talkThing, toBeside, webAt, type OnDesk,
+  arrived, asked, back, browsed, forgot, forward, fromHome, goesOnAt, halfOf, hasDesk, inUse, intoUse, isTalk, isWeb, keepDesk, laidFrom, movedTo, nextTo, readDesk, remembered, replaceHalf, EMPTY, sidesOf, stillThere, talkOn,
+  talkThing, thingsOn, toBeside, webAt, type OnDesk,
 } from "./onDesk.ts";
 import { nameOf, talkTitle } from "./names.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
@@ -81,23 +85,53 @@ interface InsideProps {
 export function Inside(props: InsideProps) {
   const { thing, where, go } = props;
   const tell = useTell();
-  const [book, setBook] = useState(() => loadDesks(thing.id));
-  const id = where.deskId ?? book.last ?? firstId(book);
+  const book = useDeskBook(thing);
+  // The desk to come, while the goal has none open: the id it is made by, another once that one is made.
+  const next = useRef("");
+  if (!next.current || book.rows.some((row) => row.id === next.current)) next.current = newId();
+  const id = where.deskId ? idNow(thing.id, where.deskId) : book.last ?? next.current;
   const missing = !!where.deskId && !activeRow(book, id);
   useEffect(() => {
     if (missing) { tell.say({ text: t("desks.missing") }); go(PAGE, thing.id); }
   }, [missing, tell, go, thing.id]);
-  const save = useCallback((next: Desks) => { saveDesks(thing.id, next); setBook(next); }, [thing.id]);
+  const save = useCallback((next: Desks) => saveBook(thing.id, book, next), [thing.id, book]);
   // A legacy link or the first material opened on Home can start a desk without a naming dialog.
   const live = !where.desk || missing ? book : activeRow(book, id) ? activate(book, id) : addDesk(book, id, "");
   useEffect(() => { if (live !== book) save(live); }, [live, book, save]);
+  const { waits, turn } = useLaidOut(props, id, missing);
   if (missing) return null;
-  return <Workspace key={id} {...props} id={id} book={live} save={save} />;
+  return <Workspace key={`${id}/${turn}`} {...props} id={id} book={live} save={save} waits={waits} />;
 }
 
-function Workspace({ id, book, save, actions, thing, main, reread, sentence, problem, where, notes, covers, hidden, side, bar, go, head, reads, setReads, talk, conversations, forNotes }: InsideProps & { id: string; book: Desks; save(next: Desks): void }) {
+/** A desk this device never had open is laid out from what its workbench holds, before its middle is drawn. `waits`: that
+ * is still being read; `turn`: another once it is laid out, to be drawn from there. Not read, the desk opens with
+ * nothing on it, and is laid out another time. */
+function useLaidOut({ thing, where, notes, go }: InsideProps, id: string, missing: boolean): { waits: boolean; turn: number } {
+  const scope = deskScope(thing.id, id);
+  // Once drawn it is the user's to lay out, also one with nothing on it yet.
+  const drawn = useRef("");
+  const theirs = !missing && drawn.current !== scope && !hasDesk(scope) && thing.benches.some((one) => one.id === id);
+  const { data, failed } = useRead<{ items: BenchItem[] }>(theirs ? query("goal.bench", { id: thing.id, bench: id }) : null);
+  const [turn, setTurn] = useState(0);
+  const pages = notes?.pages;
+  const bare = where.desk && deskPage(thing, where) === null && !where.web && !where.talk;
+  useEffect(() => {
+    if (!theirs || !data?.items.length || !pages) return;
+    const desk = laidFrom(data.items, (page) => pages.some((one) => one.id === page));
+    keepDesk(scope, desk);
+    setTurn((n) => n + 1);
+    // The address says what is in use, as for any desk.
+    if (bare && inUse(desk)) go(PAGE, deskItem(thing, inUse(desk), where.deskId && id));
+  }, [theirs, data, pages, scope, bare, go, thing, where.deskId, id]);
+  const waits = theirs && !failed && (!data || !!data.items.length);
+  if (!waits && !missing) drawn.current = scope;
+  return { waits, turn };
+}
+
+function Workspace({ id, book, save, waits, actions, thing, main, reread, sentence, problem, where, notes, covers, hidden, side, bar, go, head, reads, setReads, talk, conversations, forNotes }: InsideProps & { id: string; book: Desks; save(next: Desks): void; waits: boolean }) {
   const scopeKey = deskScope(thing.id, id);
-  const routeId = !activeRow(book, id) || (id === "first" && book.rows.length <= 1 && !where.deskId) ? undefined : id;
+  /** The desk's part of an address: none while it is the goal's only one and was come to without it. */
+  const routeId = !activeRow(book, id) || (book.rows.length <= 1 && !where.deskId) ? undefined : id;
   const named = where.web ?? where.talk ?? deskPage(thing, where);
   /** The Home is shown, not the Desk: what is out stays as it was left, and nothing of it is in use here. */
   const over = !where.desk;
@@ -142,7 +176,17 @@ function Workspace({ id, book, save, actions, thing, main, reread, sentence, pro
     if (was.over ? show : next !== was.desk && inUse(next) !== was.named) go(PAGE, deskItem(thing, inUse(next), routeId));
   }, [go, thing, routeId]);
 
-  useEffect(() => keepDesk(scopeKey, desk), [scopeKey, desk]);
+  // The layout is this device's; what is new on the desk is its workbench's too. What it had as it was opened was said
+  // then. A desk with nothing on it yet is not kept: come to again, it is laid out from what was put on it elsewhere.
+  const [said] = useState(() => new Set(thingsOn(readDesk(scopeKey))));
+  useEffect(() => {
+    const things = thingsOn(desk);
+    if (things.length || hasDesk(scopeKey)) keepDesk(scopeKey, desk);
+    const fresh = things.filter((one) => !said.has(one));
+    if (!fresh.length) return;
+    for (const one of fresh) said.add(one);
+    putOnBench(thing, id, fresh);
+  }, [scopeKey, desk, said, thing, id]);
   // The app's ‹ › go back through what the middle showed, then on to the page before.
   const stepBack = desk.past.length > 0, stepOn = desk.ahead.length > 0;
   useEffect(() => {
@@ -225,10 +269,12 @@ function Workspace({ id, book, save, actions, thing, main, reread, sentence, pro
    * takes the place of the one in use (`fromHome`). The thing's own cover is its Home. */
   const openBeside = useCallback((page: string, words?: Words) => {
     const id = bare(page);
+    const bench = thing.benches.find((one) => one.page === id);
+    if (bench) { go(PAGE, deskItem(thing, null, bench.id)); return; }
     if (covers.has(id)) { if (id.startsWith(`${thing.folder}/`)) go(PAGE, thing.id); else go("note.list", id); return; }
     setFlash(words ? { page: id, words } : null);
     apply((was) => (now.current.over ? fromHome : toBeside)(was, id), true);
-  }, [apply, covers, go, thing.folder, thing.id]);
+  }, [apply, covers, go, thing]);
   /** A link pressed on a card or in a page, where the app's browser pane is: its page opens beside the work, where the
    * link leads (not where it was browsed to before). Elsewhere the link goes to the user's browser. */
   const openWeb = useCallback((url: string, name?: string) => {
@@ -381,7 +427,7 @@ function Workspace({ id, book, save, actions, thing, main, reread, sentence, pro
     save(next);
     if (!key) { go(PAGE, thing.id); return; }
     const target = readDesk(deskScope(thing.id, key));
-    go(PAGE, deskItem(thing, inUse(target), key === "first" && next.rows.length === 1 ? undefined : key));
+    go(PAGE, deskItem(thing, inUse(target), next.rows.length === 1 ? undefined : key));
   });
   const nav = useDeskNav({
     goal: thing.id, goalName: thing.name, bar, book, current: over ? null : id,
@@ -457,7 +503,7 @@ function Workspace({ id, book, save, actions, thing, main, reread, sentence, pro
               )}
             </div>
           )
-          : <Desk scopeKey={scopeKey} thing={thing} desk={desk} named={named} where={where} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash}
+          : !waits && <Desk scopeKey={scopeKey} thing={thing} desk={desk} named={named} where={where} notes={notes} covers={covers} hiddenPages={hidden} shared={shared} flash={flash}
             width={width} sized={sized} lead={lead} status={status} titles={titles} titleOf={titleOf} talkName={talkName} talk={talk} line={line} keepOf={keepOf}
             othersThan={othersThan} foot={setAskSlot} apply={apply} moved={moved} go={go} beside={openBeside} holds={holds.current} forNotes={forNotes} room={room} />}
         </ThreadDraftsContext>

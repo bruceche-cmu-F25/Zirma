@@ -130,8 +130,9 @@ export function deskOf(world: World, deps: { library: Library; todos?: GoalTodos
     const at = places[index].at;
     return widget && at !== "words" ? [{ kind: kindNow(widget.kind), at, holds: at === "off" ? [] : holdsOf(widget, goal.folder, hands, saved) }] : [];
   });
-  // Not listed as pages: the goal's own file, its cover, and the note Zirma keeps there (each under either name).
-  const own = new Set([...pageIds(goal.folder, "goal"), ...pageIds(goal.folder, "bench"), ...pageIds(goal.folder, "now")]);
+  // Not listed as pages: the goal's own file, its cover, and the note Zirma keeps there (each under either name); and
+  // its workbenches, which say what is on them and hold no words.
+  const own = new Set([...pageIds(goal.folder, "goal"), ...pageIds(goal.folder, "bench"), ...pageIds(goal.folder, "now"), ...goal.benches.map((bench) => bench.page)]);
   const all = pagesUnder(deps.library, goal.folder).filter((id) => !own.has(id));
   return {
     goal, bench: cover?.id ?? null, pieces,

@@ -371,7 +371,7 @@ for (const locale of ["zh", "en"]) {
     await page.locator(`.gl-folder[data-id="${thing}"]`).click();
     assert.deepEqual((await shows([w.solution, w.plan], "opened from its folder")).map((one) => one.use), [false, true]);
     assert.deepEqual(await last(), [w.solution, w.plan]);
-    assert.equal(await item(), `${thing}/d/first/p/${w.plan}`);
+    assert.match(await item(), new RegExp(`^${thing}/d/b[0-9a-f]{16}/p/${w.plan}$`));
 
     // A page of the notes from outside the folder, by its own address on this desk: it is the main, the page beside
     // stays, it is shown as the notes show it, and a question is about it.
@@ -481,7 +481,10 @@ for (const locale of ["zh", "en"]) {
       sheets: [...document.querySelectorAll(".dk-mid > .dk-sheet")].map((sheet) => sheet.getBoundingClientRect()).sort((a, b) => a.left - b.left).map((box) => Math.round(box.width)),
       now: document.querySelector(".dk-seam")?.getAttribute("aria-valuenow"),
     }));
-    const kept = () => page.evaluate((thing) => localStorage.getItem(`zirma.desk-split.${thing}/first`), thing);
+    const kept = () => page.evaluate((thing) => {
+      const desk = JSON.parse(localStorage.getItem(`zirma.benches.v1.${thing}`)).last;
+      return localStorage.getItem(`zirma.desk-split.${thing}/${desk}`);
+    }, thing);
     const even = await widths();
     assert.equal(even.now, "50", "two pages share it evenly");
     assert.ok(Math.abs(even.sheets[0] - even.sheets[1]) <= 1, `even: ${even.sheets}`);
