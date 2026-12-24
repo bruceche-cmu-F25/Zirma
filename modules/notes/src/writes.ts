@@ -119,6 +119,13 @@ export function pageWrites(world: World, library: Library): PageWrites {
 
 const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 
+/** Whether two paths lead to one entry on the disk: on a Mac, the same name in another case. Not told by `realpathSync`,
+ * which hands a name back in the case it was asked with. */
+function sameEntry(one: string, other: string): boolean {
+  const [a, b] = [one, other].map((path) => lstatSync(path, { throwIfNoEntry: false, bigint: true }));
+  return !!a && !!b && a.ino === b.ino && a.dev === b.dev;
+}
+
 /** A page moved with its folder of pages, and what each was before, so that only the same ones are moved back: the
  * file's fingerprint, and the folder's id. Null: there was none. */
 interface Moved { from: string; to: string; file: string | null; folder: string | null }
@@ -192,11 +199,10 @@ class PageFiles {
     const hasFile = existsSync(file), hasFolder = existsSync(folder) && lstatSync(folder).isDirectory();
     if (!hasFile && !hasFolder) throw new LibraryError("not_found", `No page ${from}`);
     const toFile = this.library.file(to), toFolder = this.library.folder(to);
-    // The same name in another case is the same page on macOS: renaming to it is allowed.
+    // The same name in another case is the same page on macOS: renaming to it is allowed. On a volume that tells the
+    // two apart it may be another page, which is not written over.
     const sameIgnoringCase = from.toLowerCase() === to.toLowerCase();
-    // Even case-only changes must not overwrite a different entry on a case-sensitive volume.
-    const taken = (source: string, target: string) => existsSync(target) &&
-      (!sameIgnoringCase || !existsSync(source) || realpathSync(source) !== realpathSync(target));
+    const taken = (source: string, target: string) => existsSync(target) && !(sameIgnoringCase && sameEntry(source, target));
     if (taken(file, toFile) || taken(folder, toFolder)) throw new LibraryError("exists", `A page is already called ${titleOf(to)}`);
     mkdirSync(dirname(toFile), { recursive: true });
     if (hasFile) renameSync(file, toFile);
@@ -216,7 +222,11 @@ class PageFiles {
     const parts = [
       { had: file, id: (page: string) => this.library.read(page)?.fp ?? null, path: (page: string) => this.library.file(page) },
       { had: folder, id: (page: string) => this.folderId(page), path: (page: string) => this.library.folder(page) },
-    ].map(({ had, id, path }) => ({ had, path, here: id(from), there: id(to) }));
+    ].map(({ had, id, path }) => ({
+      had, path, there: id(to),
+      // Only the case differs and both names find it: which of them it has is not told, and it is moved back either way.
+      here: sameEntry(path(from), path(to)) ? null : id(from),
+    }));
     const away = parts.filter((part) => part.had !== null && part.here === null && part.there === part.had);
     const home = parts.filter((part) => part.had !== null && part.here === part.had);
     if (!away.length) return home.length === parts.filter((part) => part.had !== null).length;

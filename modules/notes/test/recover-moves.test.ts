@@ -30,6 +30,8 @@ const PLANS = {
     after: { "Other/Plan": "Monday\n", "Other/Plan/Part": "Monday\n", Reader: "See [[Plan]].\n", Other: "Friday\n" } },
   "two renames": { steps: [move("Plan", { title: "Draft" }), edit("Draft/Part"), move("Draft", { title: "Launch" })],
     after: { Launch: "Friday\n", "Launch/Part": "Monday\n", Reader: "See [[Launch]].\n", Other: "Friday\n" } },
+  "only the case of a name, then another page": { steps: [move("Plan", { title: "PLAN" }), edit("Other")],
+    after: { PLAN: "Friday\n", "PLAN/Part": "Friday\n", Reader: "See [[PLAN]].\n", Other: "Monday\n" } },
 } satisfies Record<string, { steps: ProposalStep[]; after: Pages }>;
 type Plan = keyof typeof PLANS;
 
