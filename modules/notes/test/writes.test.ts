@@ -129,6 +129,26 @@ test("create: refused when the name is taken, or taken in the very instant; roll
   tidy();
 });
 
+test("move: only the case of the name changes; rolled back, it is as it was; another page with that name is not written over", () => {
+  const { root, write, inTx, rolledBack, library, tidy } = setup();
+  const names = () => readdirSync(root, { recursive: true }).map(String).filter((name) => /^kafka/i.test(name)).sort();
+  write("kafka", "words\n");
+  write("kafka/Topics", "under it\n");
+  const before = names();
+  rolledBack((writes) => writes.move("kafka", "Kafka"));
+  assert.deepEqual(names(), before);
+  inTx((writes) => writes.move("kafka", "Kafka"));
+  assert.deepEqual(names(), ["Kafka", "Kafka.md", "Kafka/Topics.md"]);
+  assert.equal(library.read("Kafka")!.text, "words\n");
+  // Only where the disk tells the two names apart can there be another page by this one.
+  if (!existsSync(join(root, "kafka.md"))) {
+    write("kafka", "another page\n");
+    assert.throws(() => inTx((writes) => writes.move("Kafka", "kafka")), { code: "exists" });
+    assert.equal(library.read("kafka")!.text, "another page\n");
+  }
+  tidy();
+});
+
 test("trash: refused for a page that is gone; rolled back, put back, unless a page took its name meanwhile", () => {
   const { write, text, rolledBack, inTx, root, path } = setup();
   assert.throws(() => inTx((writes) => writes.trash("无")), /No page/);
