@@ -3,8 +3,9 @@
  * cursor goes into it, when its source is there to edit; an inline `$…$` stays one piece, its formula shown and its
  * source in the tooltip. KaTeX is loaded the first time a page has math, so other pages do not wait for it. */
 import { NodeSelection, Plugin, TextSelection } from "prosemirror-state";
-import { Decoration, DecorationSet, type EditorView, type NodeView } from "prosemirror-view";
+import { Decoration, DecorationSet, type EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-view";
 import type { Node as PmNode } from "prosemirror-model";
+import { ownDrawing } from "./ownDrawing.ts";
 import { schema } from "./schema.ts";
 import { quietly } from "../../failure.ts";
 
@@ -100,7 +101,5 @@ export class RawView implements NodeView {
     return true;
   }
   stopEvent(event: Event) { return this.preview.contains(event.target as Node); }
-  ignoreMutation(mutation: MutationRecord | { type: "selection"; target: Node }) {
-    return mutation.type !== "selection" && !this.contentDOM.contains(mutation.target as Node);
-  }
+  ignoreMutation(mutation: ViewMutationRecord) { return ownDrawing(this, mutation); }
 }
