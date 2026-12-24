@@ -17,6 +17,7 @@ import { useKeepLinks } from "./pages/link/keep.ts";
 import { linkItems } from "./pages/link/model.tsx";
 import { QuickLink } from "./pages/link/QuickLink.tsx";
 import { QuickNote } from "./pages/note/QuickNote.tsx";
+import { NoteDraft } from "./pages/note/quickNote.ts";
 import { BringLinksContext } from "./shell/bringLinks.ts";
 import { useBringLinksPort } from "./pages/note/bringLinks.tsx";
 import { AskBar } from "./shell/AskBar.tsx";
@@ -143,8 +144,10 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const [palette, setPalette] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   /** The card something is kept on from any page (the top bar's ···, ⌘K), and a note's words put away unsaved. */
-  const [keeping, setKeeping] = useState<"note" | "link" | null>(null);
-  const noteDraft = useRef("");
+  // A new object each time a card is opened: one answered late, after it was put away, closes itself and no other.
+  const [keeping, setKeeping] = useState<{ what: "note" | "link" } | null>(null);
+  const closeKeeping = () => setKeeping((open) => (open === keeping ? null : open));
+  const [noteDraft] = useState(() => new NoteDraft());
 
   // Words of a notes page not saved when it closed are saved later, from wherever the user is: the bottom line says so.
   useHeldEdits(tell, (id) => goTo("note.list", id));
@@ -200,8 +203,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   /** What the top bar's ··· and ⌘K can start from any page. */
   const newThings: FindCommand[] = [
     { id: "new", label: t("cmd.new"), icon: "plus", run: () => chats.openInChats(null) },
-    ...(notesHere && !notesHere.library.error ? [{ id: "note", label: t("quick.note"), icon: "write" as const, run: () => setKeeping("note") }] : []),
-    ...(linksHere ? [{ id: "link", label: t("quick.link"), icon: "link" as const, run: () => setKeeping("link") }] : []),
+    ...(notesHere && !notesHere.library.error ? [{ id: "note", label: t("quick.note"), icon: "write" as const, run: () => setKeeping({ what: "note" }) }] : []),
+    ...(linksHere ? [{ id: "link", label: t("quick.link"), icon: "link" as const, run: () => setKeeping({ what: "link" }) }] : []),
   ];
   /** What searching can run besides going to a page or a conversation: in the ask bar, and in ⌘K's palette. */
   const commands: FindCommand[] = [
@@ -412,8 +415,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         {!firstRun && <Says<Notice> items={shown} id={(notice) => notice.id} lines={(notice) => noticeSaid(notice, name)} stayMs={noticeStayMs}
           remove={unshow} onMood={setSpeaking} done={onSaid} />}
         {bringLinks.card}
-        {keeping === "note" && <QuickNote draft={noteDraft} onOpen={(id) => goTo("note.list", id)} onClose={() => setKeeping(null)} />}
-        {keeping === "link" && <QuickLink autoFile={!!linksHere?.autoFile?.enabled} onClose={() => setKeeping(null)} />}
+        {keeping?.what === "note" && <QuickNote draft={noteDraft} onOpen={(id) => goTo("note.list", id)} onClose={closeKeeping} />}
+        {keeping?.what === "link" && <QuickLink autoFile={!!linksHere?.autoFile?.enabled} onClose={closeKeeping} />}
       </div>
     </PagePickContext.Provider>
     </TalkFieldsContext.Provider>
