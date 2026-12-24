@@ -11,6 +11,7 @@ import { addedLines } from "./kept-format.ts";
 import { markAgain, zirmaWrote, type WrittenFrom } from "./marks.ts";
 import { indexLibrary, indexOne } from "./page-index.ts";
 import { namesOf, relink } from "./relink.ts";
+import { fromTrash, toTrash, type Trashed } from "./trash.ts";
 
 /* ── Writing it down ── */
 
@@ -42,13 +43,17 @@ export function recordEdit(world: World, page: string, before: string, after: st
   return id;
 }
 
+/** An entry's `extra` as others hear of it: what a page in the trash gets back with its files (trash.ts) is only for
+ * putting it back, and long for a folder of pages. */
+const told = ({ places: _places, ...extra }: Record<string, unknown>) => extra;
+
 export function recordStep(world: World, page: string, kind: "create" | "rename" | "delete" | "links" | "adopt", extra: Record<string, unknown>, texts: { before?: string; after?: string } = {}, actor: "user" | AssistantActor = "user", from?: WrittenFrom): string {
   const id = newId();
   world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind, before, after, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .run(id, page, new Date().toISOString(), actor, kind, texts.before ?? null, texts.after ?? null, JSON.stringify(extra));
   // Zirma's words in a new page are its writing; its other steps (a rename) only say which turn took them.
   if (actor === ASSISTANT_ACTOR) zirmaWrote(world, { page, entry: id, before: texts.before ?? null, after: kind === "create" ? texts.after ?? null : null, from });
-  recordDomainEvent(world, { kind: `note.${kind === "links" ? "links_updated" : kind === "create" ? "created" : kind === "rename" ? "renamed" : kind === "adopt" ? "adopted" : "deleted"}`, subject: `note:${page}`, actor, payload: { page, ...extra } });
+  recordDomainEvent(world, { kind: `note.${kind === "links" ? "links_updated" : kind === "create" ? "created" : kind === "rename" ? "renamed" : kind === "adopt" ? "adopted" : "deleted"}`, subject: `note:${page}`, actor, payload: { page, ...told(extra) } });
   return id;
 }
 
@@ -72,7 +77,7 @@ export function listHistory(world: World, page: string, most = 50): HistoryEntry
     id: row.id as string, page: row.page as string, at: row.at as string, actor: row.actor as "user" | AssistantActor, kind: row.kind as HistoryEntry["kind"],
     summary: row.summary as string, undone: row.undone === 1,
     lines: row.kind === "edit" || row.kind === "links" ? changedLines((row.before as string | null) ?? "", (row.after as string | null) ?? "") : [],
-    extra: row.extra ? JSON.parse(row.extra as string) : {},
+    extra: (row.extra ? told(JSON.parse(row.extra as string)) : {}) as Record<string, string>,
     // Undo needs the texts; past the time they are kept, an entry is only a record.
     undoable: row.kind === "edit" || row.kind === "links" || row.kind === "create" || row.kind === "adopt" ? row.before !== null || row.after !== null : true,
     ...(row.actor === ASSISTANT_ACTOR ? { run: (row.run_id as string | null) ?? null, conversation: (row.conversation_id as string | null) ?? null } : {}),
@@ -118,12 +123,14 @@ export function flipHistory(world: World, library: Library, entryId: string, red
   if (!row) throw new LibraryError("not_found", "No such change");
   if ((row.undone === 1) !== redo) return { ok: true };
   const page = row.page as string;
-  const extra = row.extra ? JSON.parse(row.extra as string) as Record<string, string> : {};
+  const extra = (row.extra ? JSON.parse(row.extra as string) : {}) as Record<string, string> & Trashed;
   const before = row.before as string | null, after = row.after as string | null;
   const mark = () => world.tx(() => {
     world.db.prepare("UPDATE note_history SET undone = ? WHERE id = ?").run(redo ? 0 : 1, entryId);
     recordDomainEvent(world, { kind: redo ? "note.redone" : "note.undone", subject: `note:${page}`, payload: { entry: entryId, page } });
   });
+  /** The page goes to the trash (its making taken back, or its delete done again): the entry says what puts it back. */
+  const trashAgain = () => world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify({ ...extra, ...toTrash(world, library, page) }), entryId);
   try {
     switch (row.kind) {
       case "edit": case "links": {
@@ -167,17 +174,14 @@ export function flipHistory(world: World, library: Library, entryId: string, red
           if (!read) throw pageGone();
           if (after !== null && read.text !== after) throw changedSince();
           world.tx(() => {
-            const place = pageWrites(world, library).trash(page);
-            world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify({ ...extra, place }), entryId);
-            indexLibrary(world, library);
+            trashAgain();
             if (inZirma(page)) addSkip(world, page.split("/").pop()!, "deleted");
             mark();
           });
         } else {
           if (!extra.place) throw pageGone();
           world.tx(() => {
-            pageWrites(world, library).restore(page, extra.place);
-            indexLibrary(world, library);
+            fromTrash(world, library, page, extra);
             if (inZirma(page)) removeSkip(world, page.split("/").pop()!);
             mark();
           });
@@ -186,10 +190,8 @@ export function flipHistory(world: World, library: Library, entryId: string, red
       }
       case "delete": {
         world.tx(() => {
-          const writes = pageWrites(world, library);
-          if (!redo) writes.restore(page, extra.place);
-          else world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify({ ...extra, place: writes.trash(page) }), entryId);
-          indexLibrary(world, library);
+          if (redo) trashAgain();
+          else fromTrash(world, library, page, extra);
           if (extra.skip) { if (redo) addSkip(world, extra.skip, "deleted"); else removeSkip(world, extra.skip); }
           mark();
         });
@@ -247,11 +249,11 @@ function trashedAt(place: string): string | null {
 
 /** The pages in the trash that can be put back, the last to go there first: those still in it. */
 export function deletedPages(world: World, library: Library, most = 50): DeletedPage[] {
-  const rows = world.db.prepare(`SELECT id, page, at, kind, extra FROM note_history
+  const rows = world.db.prepare(`SELECT id, page, at, kind, json_extract(extra, '$.place') AS place FROM note_history
     WHERE ((kind = 'delete' AND undone = 0) OR (kind = 'create' AND undone = 1)) AND json_extract(extra, '$.place') IS NOT NULL`).all();
   const out: DeletedPage[] = [];
   for (const row of rows) {
-    const place = JSON.parse(row.extra as string).place as string;
+    const place = row.place as string;
     if (!library.inTrash(place)) continue;
     const page = row.page as string;
     out.push({ entry: row.id as string, page, title: page.split("/").pop()!, when: trashedAt(place) ?? (row.at as string), redo: row.kind === "create", zirma: inZirma(page) });

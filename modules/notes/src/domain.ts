@@ -14,6 +14,7 @@ import type { WrittenFrom } from "./marks.ts";
 import { indexLibrary, indexOne } from "./page-index.ts";
 import { recordEdit, recordStep } from "./history.ts";
 import { namesOf, relink } from "./relink.ts";
+import { toTrash } from "./trash.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "note:1",
@@ -196,12 +197,11 @@ export function movePage(world: World, library: Library, input: { id: string; ti
 /** Moves a page and its sub-pages to the library's trash. */
 export function trashPage(world: World, library: Library, id: string, options?: { pageOnly?: boolean }): { place: string } {
   return world.tx(() => {
-    const place = pageWrites(world, library).trash(id, options);
-    indexLibrary(world, library);
+    const trashed = toTrash(world, library, id, options);
     // A page of Zirma's the user deleted: Zirma does not keep that subject again (notes-two-layers.md 4.4).
     if (inZirma(id)) addSkip(world, id.split("/").pop()!, "deleted");
-    recordStep(world, id, "delete", { place, ...(inZirma(id) ? { skip: id.split("/").pop()! } : {}) });
-    return { place };
+    recordStep(world, id, "delete", { ...trashed, ...(inZirma(id) ? { skip: id.split("/").pop()! } : {}) });
+    return { place: trashed.place };
   });
 }
 
