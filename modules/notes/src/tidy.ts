@@ -317,43 +317,40 @@ function cleanBody(text: string, title: string | null): string {
   return body.trim() ? `${body.replace(/\s+$/, "")}\n` : "";
 }
 
-/** Puts a tidied body into the page it is for, as Zirma's change, and gives the page its name if it had none.
- * `read` is the page as it is now; the caller has decided it may be written. */
+/** Puts a tidied body into the page it is for, as Zirma's change, and gives the page its name if it had none. `read` is
+ * the page as it is now; the caller has decided it may be written. The page, its name and the ticket are one step
+ * (docs/design/job-runs.md §3.4): a page that is written is never shown as not done. */
 function putTidied(world: World, library: Library, permit: Permit, read: { text: string; fp: string }, body: string, title: string | null):
   { ok: true; page: string; changed: boolean } | { ok: false } {
   let text = bodyOf(read.text).front + body;
   if (permit.url) text = setProperty(text, "source", permit.url);
-  let entry: string | null = null;
-  if (text !== read.text) {
-    // Not written: the file was no longer that version, or another app wrote it in the very instant (writes.ts).
-    const written = world.tx(() => {
-      if ("left" in pageWrites(world, library).save(permit.page, read.fp, text)) return false;
+  return world.tx((db) => {
+    let entry: string | null = null;
+    if (text !== read.text) {
+      // Not written: the file was no longer that version, or another app wrote it in the very instant (writes.ts).
+      if ("left" in pageWrites(world, library).save(permit.page, read.fp, text)) return { ok: false };
       indexOne(world, library, permit.page);
       entry = recordEdit(world, permit.page, read.text, text, ASSISTANT_ACTOR, TIDY_SUMMARY, { tidy: permit.id });
-      return true;
-    });
-    if (!written) return { ok: false };
-  }
-  let page = permit.page, renamed: string | null = null;
-  const wanted = !permit.named && title && isUntitled(titleOf(page)) ? safeName(title) : "";
-  if (wanted && wanted.toLowerCase() !== titleOf(page).toLowerCase()) {
-    try {
-      const free = library.freeName(parentOf(page), wanted);
-      const moved = movePage(world, library, { id: page, title: titleOf(free), actor: ASSISTANT_ACTOR });
-      if (moved.id !== page) {
-        page = moved.id;
-        renamed = (world.db.prepare("SELECT id FROM note_history WHERE page = ? AND kind = 'rename' ORDER BY at DESC, rowid DESC LIMIT 1").get(page)?.id as string | undefined) ?? null;
-      }
-    } catch { /* a name the system will not take: the page keeps the one it has */ }
-  }
-  const changed = !!entry || !!renamed;
-  world.tx((db) => {
+    }
+    let page = permit.page, renamed: string | null = null;
+    const wanted = !permit.named && title && isUntitled(titleOf(page)) ? safeName(title) : "";
+    if (wanted && wanted.toLowerCase() !== titleOf(page).toLowerCase()) {
+      try {
+        const free = library.freeName(parentOf(page), wanted);
+        const moved = movePage(world, library, { id: page, title: titleOf(free), actor: ASSISTANT_ACTOR });
+        if (moved.id !== page) {
+          page = moved.id;
+          renamed = (db.prepare("SELECT id FROM note_history WHERE page = ? AND kind = 'rename' ORDER BY at DESC, rowid DESC LIMIT 1").get(page)?.id as string | undefined) ?? null;
+        }
+      } catch { /* a name the system will not take: the page keeps the one it has */ }
+    }
+    const changed = !!entry || !!renamed;
     // The run's ticket is done here, or was when its result was held for the yes this writes.
     doneTicket(world, permit.ticket.id);
     db.prepare("UPDATE note_tidy SET page = ?, body = NULL, title = NULL, entry = ?, renamed = ?, changed = ?, at = ? WHERE id = ?").run(page, entry, renamed, changed ? 1 : 0, now(), permit.id);
     recordDomainEvent(world, { kind: "note.tidied", subject: `note:${page}`, actor: ASSISTANT_ACTOR, payload: { page, changed } });
+    return { ok: true, page, changed };
   });
-  return { ok: true, page, changed };
 }
 
 /** `note_tidy`, as the run that holds a permit calls it. Answers what the model reads. */

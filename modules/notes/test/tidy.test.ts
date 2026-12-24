@@ -58,6 +58,22 @@ function setup(locale: "zh" | "en" = "zh") {
 
 const FRONT = "---\ncreated: 2026-11-28\n---\n";
 
+test("the page, its name and its ticket are one step: when the tidying cannot be marked done, the page is as it was", () => {
+  const { write, press, tidy, file, states, world, root } = setup();
+  write("无标题", `${FRONT}${PASTED}\n`);
+  const { run } = press("无标题");
+  world.db.exec("CREATE TRIGGER stop_here BEFORE UPDATE OF state ON core_job_tickets WHEN NEW.state = 'done' BEGIN SELECT RAISE(ABORT, 'stopped here'); END");
+  assert.throws(() => tidy(run, { text: TIDIED, title: "发布对齐" }), /stopped here/);
+  assert.equal(file("无标题"), `${FRONT}${PASTED}\n`);
+  assert.ok(!existsSync(join(root, "发布对齐.md")));
+  assert.deepEqual(listHistory(world, "无标题").filter((entry) => entry.actor === "alfred"), []);
+  assert.deepEqual(states().map((one) => one.state), ["running"], "still to be done");
+  world.db.exec("DROP TRIGGER stop_here");
+  assert.match(tidy(run, { text: TIDIED, title: "发布对齐" }), /^Written\. The page is \[\[发布对齐\]\]/);
+  assert.equal(file("发布对齐"), `${FRONT}${TIDIED}`);
+  assert.deepEqual(states().map((one) => one.state), ["done"]);
+});
+
 test("the run the user's press started writes the page, keeps its properties, names it, and the history says who", () => {
   const { write, press, tidy, file, states, world, moved, root } = setup();
   write("无标题", `${FRONT}${PASTED}\n`);
