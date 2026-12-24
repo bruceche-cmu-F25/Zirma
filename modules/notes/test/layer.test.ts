@@ -5,7 +5,7 @@
  * Every library is a temporary folder of made-up pages. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acceptProposal, claimNextRun, CORE_MIGRATIONS, declineProposal, finishRun, listOpenProposals, openTicket, openWorld, submitRun, type World } from "@zirma/core";
@@ -339,6 +339,38 @@ test("a pass that does not come off moves nothing: it is tried again half an hou
   end(start(at(9, 10))!, "failed", at(9, 10, 1));
   assert.equal(due(at(9, 10, 20)), null);
   assert.equal(due(at(9, 10, 40))?.kind, "asked");
+});
+
+test("a pass asked for that did not come off is not asked again once another has read its pages", () => {
+  const { world, root, index } = setup();
+  const { at, change, due, start, end } = passes(world, root, index);
+  end(start(at(0, 7))!, "completed", at(0, 7, 5));
+  change(at(6, 20), "这周准备求职\n");
+  askCompile(world);
+  end(start(at(7, 7, 50))!, "failed", at(7, 7, 51));
+  // The weekly pass comes while the asked one waits, and reads the same pages.
+  assert.equal(due(at(7, 8, 1))?.kind, "weekly");
+  end(start(at(7, 8, 1))!, "completed", at(7, 8, 5));
+  assert.equal(due(at(7, 8, 30)), null, "nothing is left of what was asked");
+  // A page changed after that is the next weekly pass's, not a pass nobody asked for.
+  change(at(8, 10), "下周面试\n");
+  assert.equal(due(at(8, 11)), null);
+  assert.equal(due(at(14, 9))?.kind, "weekly");
+});
+
+test("a pass asked for that did not come off, whose pages are gone since, is passed over once", () => {
+  const { world, root, index } = setup();
+  const { at, change, due, start, end } = passes(world, root, index);
+  // A day on: the other pages are written now, before it.
+  end(start(at(1, 9))!, "completed", at(1, 9, 5));
+  change(at(2, 9), "这周准备求职\n");
+  askCompile(world);
+  end(start(at(2, 10))!, "failed", at(2, 10, 1));
+  rmSync(join(root, "周计划.md"));
+  index();
+  assert.deepEqual([due(at(2, 10, 40))?.kind, due(at(2, 10, 40))?.goal], ["asked", ""]);
+  assert.equal(start(at(2, 10, 40)), null, "passed over, with no run");
+  assert.equal(due(at(2, 10, 41)), null);
 });
 
 test("a trashed page of Zirma's can be deleted by the user from the page, and the user's own trash still works", () => {

@@ -117,7 +117,8 @@ const linked = (ids: readonly string[]) => ids.map((id) => `[[${id}]]`).join(", 
 
 /** Whether a pass is due now, and what it is told. Null: nothing to do (or passes are off, or one is running). The
  * weekly pass comes at the set time on the first day a week or more after the last one that came off. One that did
- * not come off is tried again when `retryAt` says, as the kind it was; the user asking is a pass now. */
+ * not come off is tried again when `retryAt` says, as the kind it was, unless a pass since has read what it was to
+ * read; the user asking is a pass now. */
 export function compileDue(world: World, input: { now: number; locale: Locale }): DuePass | null {
   const state = compileState(world);
   if (!state.enabled || state.running) return null;
@@ -128,7 +129,8 @@ export function compileDue(world: World, input: { now: number; locale: Locale })
   const weeklyDue = !state.lastWeekly || lastSlot(state.time, input.now) - Date.parse(state.lastWeekly) > WEEK_MS - 86_400_000;
   const at = new Date(input.now).toISOString();
   const waits = (subject: string | null) => { const retry = retryAt(world, { ...COMPILE, subject }); return retry !== null && input.now < retry; };
-  const askedAgain = retryAt(world, { ...COMPILE, subject: ASKED }) !== null && !waits(ASKED);
+  const asked = latestTicket(world, { ...COMPILE, subject: ASKED });
+  const askedAgain = asked?.state === "ended" && lastAt !== null && Date.parse(asked.at) > lastAt && !waits(ASKED);
   let kind: DuePass["kind"];
   if (lastAt === null && !waits(null)) kind = "first";
   else if (lastAt === null) return null;
