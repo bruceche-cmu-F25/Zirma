@@ -53,10 +53,11 @@ export interface Theme extends ThemeActs {
 /** Why a theme's lists could not be read, with the way to try again; null while they could. */
 export type ListsFailed = { error: unknown; again(): void } | null;
 /** What a theme has and can be given, and what can be done with that: what its desk (Inside.tsx) and a phone (OnPhone.tsx)
- * both draw from. `shared`: what the notes' parts there know together. */
+ * both draw from. `shared`: what the notes' parts there know together. `listed`: its lists are read; until then they are
+ * empty. */
 export function useThemeThings(goal: GoalSummary, { pages, covers, things, conversations, shared }: {
   pages: readonly NotePage[] | undefined; covers: ReadonlySet<string>; things: Things; conversations: readonly Conversation[] | undefined; shared: NotesShared;
-}): { has: ThemeActs & Pick<Theme, "pool" | "making" | "lists">; failed: ListsFailed } {
+}): { has: ThemeActs & Pick<Theme, "pool" | "making" | "lists">; listed: boolean; failed: ListsFailed } {
   const clips = snapshotOf(useWidgetWorld(), "link")?.clips ?? NO_CLIPS;
   const pool = useMemo<Pool>(() => ({
     things, clips, chats: pickChats(conversations ?? []),
@@ -66,7 +67,7 @@ export function useThemeThings(goal: GoalSummary, { pages, covers, things, conve
   const { lists: read, failed: error, again } = useLists(goal), lists = read ?? NO_LISTS;
   const acts = useThemeActs(goal, lists, things.name);
   const has = useMemo(() => ({ ...acts, pool, making, lists }), [acts, pool, making, lists]);
-  return { has, failed: error ? { error, again } : null };
+  return { has, listed: !!read, failed: error ? { error, again } : null };
 }
 
 function useThemeActs(goal: GoalSummary, lists: GoalThings, nameOf: (thing: string) => string): ThemeActs {

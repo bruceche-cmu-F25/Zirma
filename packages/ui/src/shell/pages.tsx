@@ -158,10 +158,10 @@ export function pageView(page: PageDef | undefined, state: StateResponse, item: 
   if (!page) return undefined;
   const snapshot = state.modules[moduleOf(page)];
   const summary = page.summary?.(snapshot, state, item);
-  const open = page.open?.(snapshot, item, state);
+  const open = page.open?.(snapshot, item, state), panes = page.panes?.(state, item);
   const hint = page.hint?.(snapshot, state, item);
   return {
-    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}), ...(page.things ? { things: page.things } : {}) },
+    context: { view: page.key, title: page.title, ...(summary ? { summary } : {}), ...(open ? { open } : {}), ...(page.things ? { things: page.things } : {}), ...(panes ? { panes } : {}) },
     title: page.title,
     icon: page.icon,
     headline: page.headline?.(snapshot, state),

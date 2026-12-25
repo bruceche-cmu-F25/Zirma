@@ -58,17 +58,19 @@ export function recordRef(world: World, input: { conversationId: string; module:
 
 /** The turn acting now, while one of its tools is called: its run, its conversation, whether that conversation is
  * one of the user's or a job's own, archived from the start (module-host.ts `startJob`), and the view it was asked
- * from with the thing open there and the cursor in it (`ViewContext.view`, `open.id`, `open.at`). Null outside a run. A module reads it to say which
+ * from with the thing open there, the cursor in it and the web pages in sight (`ViewContext.view`, `open.id`, `open.at`,
+ * `panes`). Null outside a run. A module reads it to say which
  * conversation wrote something (notes-agent.md §3.10 #4), and which page "this page" is (§3.6 #3). */
-export function actingTurn(world: World): { runId: string; conversationId: string; archived: boolean; view: string | null; open: string | null; at: string | null } | null {
+export function actingTurn(world: World): { runId: string; conversationId: string; archived: boolean; view: string | null; open: string | null; at: string | null; panes: NonNullable<ViewContext["panes"]> } | null {
   const runId = actingRun();
   if (!runId) return null;
   const row = world.db.prepare(`SELECT r.conversation_id, c.archived_at, json_extract(r.context, '$.view') AS view, json_extract(r.context, '$.open.id') AS open,
-      json_extract(r.context, '$.open.at') AS at
+      json_extract(r.context, '$.open.at') AS at, json_extract(r.context, '$.panes') AS panes
     FROM core_runs r JOIN core_conversations c ON c.id = r.conversation_id WHERE r.id = ?`).get(runId);
   return row ? {
     runId, conversationId: row.conversation_id as string, archived: row.archived_at !== null,
     view: (row.view as string | null) ?? null, open: (row.open as string | null) ?? null, at: (row.at as string | null) ?? null,
+    panes: row.panes ? JSON.parse(row.panes as string) as NonNullable<ViewContext["panes"]> : {},
   } : null;
 }
 

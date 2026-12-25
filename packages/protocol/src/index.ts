@@ -216,6 +216,10 @@ export interface ViewContext {
    * question asked there says `note`. Left out, they are the view's own module's. A thing then has one list of
    * conversations wherever it was open, and its module's rules about "this page" hold there too. */
   things?: string;
+  /** The web pages in sight there, by the names of the Mac app's browser panes they are in (docs/design/desk.md §17.5):
+   * `asked`, the one the question is about, which Zirma reads where the user lets it; `beside`, another one out beside
+   * that, or beside a page, of which it is told the title and the address. */
+  panes?: { asked?: string; beside?: string };
   /** Said out loud, not typed (quick talk, docs/design/voice.md §1.2): the words are a transcript, and the reply
    * will be read aloud. `view` is then the page the user was on, or `core.voice` when there was none. */
   spoken?: true;

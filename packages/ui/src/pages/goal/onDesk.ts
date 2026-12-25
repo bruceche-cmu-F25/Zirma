@@ -1,8 +1,7 @@
 /** What is in the middle of an open theme (docs/design/desk.md §17.4): nothing, which is its overview; one thing, which
  * fills it; or two side by side, one of them in use. A thing is a page of the notes, by its id; a web page, by the
  * address it was opened at (where it has been browsed to since is kept in `web`, so the address stays the same while one
- * browses); or a conversation, `talk:` and its id, of which the theme's main thread is `talk:main`. Any pairing but two
- * web pages, as the Mac app has one browser pane (§17.10, until its step 4).
+ * browses); or a conversation, `talk:` and its id, of which the theme's main thread is `talk:main`. Any two go together.
  *
  * One rule says where a thing goes: pressed, it fills the middle, and what was there gives way (`filled`); let go at a
  * side, or put beside, it makes two (`placed`), or takes the place of one of two (`replaced`). And:
@@ -62,8 +61,6 @@ let keys = 0;
 const sheet = (page: string): Sheet => ({ key: ++keys, page });
 /** A page of the notes: neither a web page nor a conversation. */
 export const isPage = (thing: string): boolean => !isWeb(thing) && !isTalk(thing);
-/** Two that cannot be out together: two web pages. */
-const clash = (a: string, b: string): boolean => isWeb(a) && isWeb(b);
 const otherHalf = (half: Half): Half => (half === "left" ? "right" : "left");
 const both = (desk: OnDesk) => !!desk.left && !!desk.right;
 
@@ -91,14 +88,14 @@ export function pairOf(desk: OnDesk): readonly [string, string] | null {
   return left && right ? [left, right] : null;
 }
 
-/** The desk as its rules have it after any change: one alone is the left one; two that cannot be out together are not;
- * the one in use is one that is there. Another conversation of the theme's being out, the one asked for is forgotten.
+/** The desk as its rules have it after any change: one alone is the left one; nothing is there twice; the one in
+ * use is one that is there. Another conversation of the theme's being out, the one asked for is forgotten.
  * And what is out is 「上次」 from now on, unless it is one alone after two; the main thread alone is none, as its row is
  * always in the side. */
 function settled(desk: OnDesk): OnDesk {
   let { left, right, use, last } = desk;
   if (!left && right) [left, right, use] = [right, null, "left"];
-  if (left && right && (left.page === right.page || clash(left.page, right.page))) right = null;
+  if (left && left.page === right?.page) right = null;
   if (!right) use = "left";
   const { talk: asked, ...rest } = desk;
   const talks = [left, right].flatMap((one) => (one && one.page !== MAIN_TALK && talkOf(one.page)) || []);
@@ -134,17 +131,15 @@ export const filled = (desk: OnDesk, thing: string): OnDesk => (desk.left?.page 
 export const cleared = (desk: OnDesk): OnDesk => (desk.left ? settled({ ...desk, left: null, right: null }) : desk);
 
 /** Whether a thing can take the place of one of two. */
-export function canReplace(desk: OnDesk, half: Half, thing: string): boolean {
-  return both(desk) && !halfOf(desk, thing) && !clash(desk[otherHalf(half)]!.page, thing);
-}
+export const canReplace = (desk: OnDesk, thing: string): boolean => both(desk) && !halfOf(desk, thing);
 /** A thing in the place of one of the two, in use there; the other stays as it is. */
 export const replaced = (desk: OnDesk, half: Half, thing: string): OnDesk =>
-  (canReplace(desk, half, thing) ? settled({ ...desk, [half]: { key: desk[half]!.key, page: thing }, use: half }) : desk);
+  (canReplace(desk, thing) ? settled({ ...desk, [half]: { key: desk[half]!.key, page: thing }, use: half }) : desk);
 
-/** Whether a thing can go beside the only one out: not where the two cannot be out together. */
-export const hasRoom = (desk: OnDesk, thing: string): boolean => !!desk.left && !desk.right && desk.left.page !== thing && !clash(desk.left.page, thing);
-/** A thing let go at one side of the only one out, or put beside it (「放在旁边」: at its right), in use there. Where the
- * two cannot be out together it fills the middle. */
+/** Whether a thing can go beside the only one out. */
+export const hasRoom = (desk: OnDesk, thing: string): boolean => !!desk.left && !desk.right && desk.left.page !== thing;
+/** A thing let go at one side of the only one out, or put beside it (「放在旁边」: at its right), in use there. Where there
+ * is no room beside, it fills the middle. */
 export function placed(desk: OnDesk, thing: string, side: Half = "right"): OnDesk {
   if (!hasRoom(desk, thing)) return filled(desk, thing);
   const there = desk.left!.page;
@@ -171,7 +166,7 @@ export function closed(desk: OnDesk, key: number): OnDesk {
   const half = halfAt(desk, key);
   if (!half || !both(desk)) return desk;
   const gave = isAnswer(desk, desk[half]!.page) ? desk.talk!.gave : undefined;
-  return gave && canReplace(desk, half, gave) ? using(replaced(desk, half, gave), otherHalf(half)) : setAside(desk, key);
+  return gave && canReplace(desk, gave) ? using(replaced(desk, half, gave), otherHalf(half)) : setAside(desk, key);
 }
 
 /** The one of the two that is in use. */
@@ -231,7 +226,7 @@ export function arrived(desk: OnDesk, thing: string | null): OnDesk {
 export function laid(desk: OnDesk, pair: readonly (string | null)[], has: (page: string) => boolean): OnDesk {
   const [first, second] = pair.filter((one): one is string => !!one && (!isPage(one) || has(one)));
   if (!first) return desk;
-  return second && !clash(first, second) ? put(desk, first, second, "left") : filled(desk, first);
+  return second ? put(desk, first, second, "left") : filled(desk, first);
 }
 
 /** The view before this one (‹), and the one gone back from (›). Kept up as pages are renamed or deleted (`movedTo`,

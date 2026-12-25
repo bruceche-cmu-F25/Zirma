@@ -63,6 +63,9 @@ export function viewContext(input: unknown): ViewContext | null {
   if (open !== undefined && (typeof open !== "object" || open === null || typeof open.id !== "string" || !open.id || open.id.length > 1000
     || (open.at !== undefined && (typeof open.at !== "string" || !open.at || open.at.length > 64)))) throw new Error("Invalid view context");
   if (value.things !== undefined && (typeof value.things !== "string" || !THINGS.test(value.things))) throw new Error("Invalid view context");
+  const panes = value.panes as Record<string, unknown> | undefined;
+  if (panes !== undefined && (typeof panes !== "object" || panes === null
+    || [panes.asked, panes.beside].some((pane) => pane !== undefined && (typeof pane !== "string" || !pane || pane.length > 300)))) throw new Error("Invalid view context");
   if (value.spoken !== undefined && value.spoken !== true) throw new Error("Invalid view context");
   const scope = value.scope as Record<string, unknown> | undefined;
   if (scope !== undefined && (typeof scope !== "object" || scope === null || typeof scope.title !== "string" || !scope.title.trim() || scope.title.length > 200
@@ -87,6 +90,7 @@ export function viewContext(input: unknown): ViewContext | null {
     } } : {}),
     ...(open ? { open: { id: open.id as string, ...(open.title !== undefined ? { title: text(open.title, 200) } : {}), ...(open.at !== undefined ? { at: open.at as string } : {}) } } : {}),
     ...(value.things !== undefined ? { things: value.things as string } : {}),
+    ...(panes?.asked || panes?.beside ? { panes: { ...(panes.asked ? { asked: panes.asked as string } : {}), ...(panes.beside ? { beside: panes.beside as string } : {}) } } : {}),
     ...(value.spoken ? { spoken: true as const } : {}),
     ...(scope ? { scope: { title: (scope.title as string).trim(), pages: [...scope.pages as string[]] } } : {}),
     ...(links ? { links: links.map((link) => ({ url: link.url as string, ...(link.title !== undefined ? { title: text(link.title, 200) } : {}) })) } : {}),

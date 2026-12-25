@@ -2463,9 +2463,9 @@ export const en: Record<keyof typeof zh, string> = {
   "desks.unsaved": "This window can only keep the layout until it closes.",
   "desks.missing": "That workbench is gone; this is the overview",
   "desk.web.out": "Open in your browser",
-  "desk.web.eye.shut": "Press to let Zirma read {site} (in this folder only)",
+  "desk.web.eye.shut": "Press to let Zirma read {site}, also what only you see signed in (in this folder only)",
   "desk.web.eye.open": "Zirma can read {site} in this folder; press again to stop",
-  "desk.web.eye.tip": "Press the eye to let Zirma read this site",
+  "desk.web.eye.tip": "Press the eye to let Zirma read this site, also what only you see signed in",
   // Asking from a sheet on the desk, and on the overview (§16.17 5–7)
   "ask.hint.page": "Ask about this page…",
   "ask.hint.web": "Ask about this web page…",

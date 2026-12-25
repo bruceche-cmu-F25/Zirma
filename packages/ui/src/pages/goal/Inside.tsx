@@ -3,10 +3,9 @@
  * is called, its workbenches, its main thread, and where a question in the ask bar goes. Another theme is another one of
  * these; within one, nothing is drawn anew that stays open. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MAIN_CHAT, siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
+import { MAIN_CHAT, sameUrl, siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { Conversation } from "@zirma/protocol";
-import { desktop } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import type { ThingPlace } from "../../modules.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -33,13 +32,14 @@ import type { DeskTalk, KeepTalk } from "./TalkSheet.tsx";
 import { ThemeBar } from "./ThemeBar.tsx";
 import { resultsSeen, seeResults } from "./seen.ts";
 import { ThemeSide } from "./ThemeSide.tsx";
-import { thingActs, useThemeThings, type Theme } from "./theme.ts";
+import { isTheirs, thingActs, useThemeThings, type Theme } from "./theme.ts";
 import { ThreadContext, type Thread } from "./thread.ts";
 import { useThreadDrafts, type ThreadPageKind } from "./ThreadDrafts.tsx";
 import { Results, resultsBetween, ThreadTurn, useResults } from "./ThreadTurn.tsx";
 import { useBenches } from "./useBenches.ts";
 import { useMiddle } from "./useMiddle.ts";
 import { WebEye } from "./WebEye.tsx";
+import { hasPanes, paneOf, usePanesClosed } from "./webPanes.ts";
 
 const NONE_SETTLED: GoalDetail["settled"] = [];
 const NONE_REVISED: GoalDetail["revised"] = [];
@@ -112,7 +112,8 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
   useEffect(() => { if (some) visited(goal.id, openId); }, [goal.id, openId, some]);
 
   /* ── What it has ── */
-  const { has, failed } = useThemeThings(goal, { pages, covers, things, conversations, shared }), { pool, lists } = has;
+  const { has, listed: hasLists, failed } = useThemeThings(goal, { pages, covers, things, conversations, shared }), { pool, lists } = has;
+  usePanesClosed(goal.id, desk, useMemo(() => (hasLists ? (thing: string) => isTheirs({ goal, lists }, thing) : null), [hasLists, goal, lists]));
   const benchActs = useBenchActs(goal);
 
   /* ── Opening ── */
@@ -123,10 +124,10 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
     const timer = setTimeout(() => setFlash(null), FLASH_MS);
     return () => clearTimeout(timer);
   }, [flash]);
-  /** Pressed: it fills the middle. A web page only where the app has the browser pane, or where its card is out already;
+  /** Pressed: it fills the middle. A web page only where the app has a pane for it, or where its card is out already;
    * elsewhere it opens in the user's browser. */
   const open = useCallback((thing: string) => {
-    if (isWeb(thing) && !desktop?.browser && halfOf(now(), thing) === null) window.open(thing, "_blank", "noopener");
+    if (isWeb(thing) && !hasPanes && halfOf(now(), thing) === null) window.open(thing, "_blank", "noopener");
     else apply((was) => filled(was, thing));
   }, [apply, now]);
   const beside = useCallback((thing: string) => apply((was) => (hasRoom(was, thing) ? placed(was, thing) : filled(was, thing))), [apply]);
@@ -141,14 +142,15 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
     setFlash(words ? { page, words } : null);
     apply((was) => filled(was, page));
   }, [goal, rows, openBench, covers, home, go, apply]);
-  /** A link pressed in a page, where the app's browser pane is: it opens where the link leads, not where that page was
-   * browsed to before. Elsewhere the link goes to the user's browser. */
+  /** A link pressed in a page, where the app has panes: it opens where the link leads, not where that page was browsed to
+   * before. Elsewhere the link goes to the user's browser. */
   const openWeb = useCallback((url: string, name?: string) => {
-    if (!desktop?.browser || !isWeb(url)) return false;
+    if (!hasPanes || !isWeb(url)) return false;
     const thing = webThing(url);
+    if (!sameUrl(webAt(now(), thing), url)) paneOf(goal.id, thing)?.go(url);
     apply((was) => filled(browsed(forgot(was, thing), thing, url, name ?? ""), thing));
     return true;
-  }, [apply]);
+  }, [apply, now, goal.id]);
   useEffect(() => {
     actions.current = { show: (thing) => (isPage(thing) ? follow(thing) : open(thing)), leave };
     return () => { actions.current = null; };
@@ -246,20 +248,20 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
   const [askSlot, setAskSlot] = useState<HTMLDivElement | null>(null);
   const toMain = used === null || used === MAIN_TALK;
   const hint = t(used === null || (used === MAIN_TALK && !thread) ? "ask.hint.thing" : isTalk(used) ? "ask.hint.more" : isWeb(used) ? "ask.hint.web" : "ask.hint.page");
-  const site = used !== null && isWeb(used) && desktop?.browser ? siteOf(webAt(desk, used)) : null;
+  const site = used !== null && isWeb(used) && hasPanes ? siteOf(webAt(desk, used)) : null;
   const sees = !!site && !!reads?.includes(site);
   // The eye goes to the ask bar, and the bar taking something new draws the app, this theme with it, again: so the eye is
   // new only when the site or whether Zirma reads it is. Made with `reads` and `setReads`, which come anew as the app is
   // drawn, it kept the theme drawing itself without end, until the Mac app's page ran out of memory.
   const readsNow = useRef({ reads, setReads });
   readsNow.current = { reads, setReads };
-  const known = reads !== null;
-  const eye = useMemo(() => (site && known
+  const readsKnown = reads !== null;
+  const eye = useMemo(() => (site && readsKnown
     ? <WebEye site={site} open={sees} set={(see) => {
       const { reads: kept, setReads: keep } = readsNow.current;
       if (kept) keep(see ? [...kept.filter((one) => one !== site), site] : kept.filter((one) => one !== site));
     }} />
-    : undefined), [site, sees, known]);
+    : undefined), [site, sees, readsKnown]);
   const placeAsk = line?.placeAsk, holdTalks = line?.holdTalks;
   useEffect(() => placeAsk?.({ slot: used === null ? null : askSlot, hint, extra: eye }), [placeAsk, used, askSlot, hint, eye]);
   // Asked on the overview: the bar is drawn anew at the foot of the main thread, which comes in its place. The cursor goes

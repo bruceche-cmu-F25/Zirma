@@ -3,7 +3,7 @@
  * shell collects them into one table (pages.tsx). */
 import type { Told } from "../workspace/useNotices.ts";
 import type { ReactNode } from "react";
-import type { Area, CoreEvent, StateResponse } from "@zirma/protocol";
+import type { Area, CoreEvent, StateResponse, ViewContext } from "@zirma/protocol";
 import type { ArchiveConversation } from "./useArchive.tsx";
 import type { Key } from "../i18n/index.ts";
 import type { ModuleId, ModuleSnapshots } from "../modules.ts";
@@ -142,6 +142,8 @@ export interface PageDef<S = unknown> {
    * notes). A question asked here says so (ViewContext.things): the thing keeps one list of conversations wherever it
    * is open, and its module's tools take "this page" as theirs. */
   things?: ModuleId;
+  /** The web pages in sight on it, by the names of their browser panes (ViewContext.panes). */
+  panes?(state: StateResponse, item: string | null): ViewContext["panes"];
   /** What the line under the page says while it is empty: the page's job, drawn in Zirma's colour, then the rest
    * (「**加一件待办**，或说一句…」, docs/design/one-line.md 7.4). None: the line's own 「问 Zirma」.
    * `item`: what the address names on the page (Notes: the page being read). */

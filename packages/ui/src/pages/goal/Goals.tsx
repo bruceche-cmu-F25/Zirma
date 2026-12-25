@@ -11,7 +11,6 @@ import { useAct, useTell } from "../../shell/Tell.tsx";
 import { ApiError } from "../../api.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
 import { ARCHIVED, deskItem, snapshotOf, thingPlace, type ThingPages, type ThingPlace } from "../../modules.ts";
-import { desktop } from "../../desktop.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Notes } from "../note/Notes.tsx";
@@ -38,6 +37,7 @@ import { isWeb, MAIN_TALK } from "./onDesk.ts";
 import { OnPhone } from "./OnPhone.tsx";
 import { Shelf } from "./Shelf.tsx";
 import { orderOf, rowsOf } from "./shelfRows.ts";
+import { hasPanes } from "./webPanes.ts";
 import { localDate } from "../../time.ts";
 
 const PAGE = "goal.home";
@@ -129,7 +129,7 @@ export function Goals({ snapshot, refresh, notes, things, modules, areas, item, 
     }),
     // As pressed in the theme: a web page where the app has no pane for it opens in the user's browser.
     thing: (goal, thing) => {
-      if (isWeb(thing) && !desktop?.browser) { setFinding(false); window.open(thing, "_blank", "noopener"); }
+      if (isWeb(thing) && !hasPanes) { setFinding(false); window.open(thing, "_blank", "noopener"); }
       else if (where.goal === goal.id && actions.current) { setFinding(false); actions.current.show(thing); }
       // A phone has the notes' own page for each of them, in its theme or not (usePages.ts).
       else if (phone) { setFinding(false); go("note.list", thing); }
