@@ -12,7 +12,7 @@ import "./talks-menu.css";
 
 export interface TalkList { list: readonly PageTalk[]; current: string | null; open(id: string): void }
 
-export function TalksMenu({ talks, what, className, onFresh, children }: {
+export function TalksMenu({ talks, what, className, onFresh, fresh, children }: {
   talks: TalkList;
   /** What the list is, said to a screen reader and under the pointer. */
   what: string;
@@ -20,6 +20,8 @@ export function TalksMenu({ talks, what, className, onFresh, children }: {
   className: string;
   /** Starts a new conversation here: 「新对话」 at the list's foot. */
   onFresh?(): void;
+  /** What that is called there, when it is something else (a theme's main thread: 「重新开始」). */
+  fresh?: string;
   children: ReactNode;
 }) {
   const { open, at, toggle, shut } = useMenu();
@@ -35,7 +37,7 @@ export function TalksMenu({ talks, what, className, onFresh, children }: {
           ))}
           {onFresh && (
             <button type="button" role="menuitem" className="talks-menu-fresh" aria-current={talks.current === null || undefined} onClick={() => { shut(); onFresh(); }}>
-              <Icon name="plus" /><span>{t("conv.new")}</span>
+              <Icon name="plus" /><span>{fresh ?? t("conv.new")}</span>
             </button>
           )}
         </div>

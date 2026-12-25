@@ -1,14 +1,15 @@
 /** A web page in the middle of a goal's desk (docs/design/workbench.md §16.4 网页; dev-terminal-browser.md §5; D4).
  * In the Mac app it is the app's browser pane, laid over the place this keeps for it, with a bar over it: back, the
- * address, reload and 「在浏览器里打开」; the desk's own 「专注」 gives it the whole middle (Desk.tsx). Without the pane
- * (another device, an older app) it is a card: the page's name,
- * its address and 「在浏览器里打开」. In use, the ask bar is at its foot (§16.17 5).
+ * address, reload, 「在浏览器里打开」, and, for a page come to from a link, 「收进这个主题」. Without the pane (another
+ * device, an older app) it is a card: the page's name, its address and 「在浏览器里打开」. In use, the ask bar is at its
+ * foot (§16.17 5).
  *
  * The pane is the window's one, which the development session uses too, so this puts its own address in it when it
  * is shown, and the desk keeps where the page was browsed to (onDesk.ts `browsed`). Zirma reads the page only for a
  * site the user let it read on this desk: the eye in the bar at its foot says so (WebEye.tsx), and the goal's file
  * keeps it (`reads:`). */
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { sameUrl } from "@zirma/module-goals/types";
 import { desktop, type BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { useBrowserPlace } from "../../shell/browserPlace.ts";
@@ -16,18 +17,18 @@ import { Icon } from "../../shell/icons.tsx";
 import { hostOf } from "../note/widgets/where.ts";
 import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
 
-/** The same address however it was written (a slash at the end of a site, the case of its host). */
-const sameUrl = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return a === b; } };
 
-export function WebSheet({ url, title, sheet, foot, onBrowsed, start, end }: {
+export function WebSheet({ url, title, sheet, foot, onKeep, onBrowsed, start, end }: {
   /** Where the page is now: where it was browsed to, else where it was taken out. */
   url: string;
   /** Its title as last seen, or the name it was taken out with. */
   title: string;
-  /** Where it stands on the Desk. Out of sight (「专注」 on the other one), the browser pane steps aside. */
+  /** Where it stands in the middle. */
   sheet: SheetPlace;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
+  /** Makes it the theme's; absent when it is. */
+  onKeep?(): void;
   onBrowsed(url: string, title: string): void;
   /** The desk's own buttons in this bar (Desk.tsx): before the rest where it stands at the left, after the rest where
    * it stands at the right. */
@@ -101,6 +102,7 @@ export function WebSheet({ url, title, sheet, foot, onBrowsed, start, end }: {
             <button type="button" className="nt-ib" disabled={!state?.url} onClick={() => bridge.reload()} aria-label={t("browser.reload")} title={t("browser.reload")}><Icon name="again" /></button>
           </>
           : <span className="dk-web-name"><Icon name="globe" /><b>{shownTitle}</b></span>}
+        {onKeep && <button type="button" className="nt-ib" onClick={onKeep} aria-label={t("theme.keep")} title={t("theme.keep")}><Icon name="plus" /></button>}
         <a className="nt-ib" href={open} target="_blank" rel="noopener noreferrer" aria-label={t("desk.web.out")} title={t("desk.web.out")}><Icon name="out" /></a>
         {end}
       </div>

@@ -171,7 +171,8 @@ test("with nothing in the user's hands the note may only ask", () => {
   const folder = detail(ml).pages.folder;
   write(`${folder}/Plan`, "## Basics\n### Chapter 1\n### Chapter 2\n");
   const job = due(Date.now() + 6 * MINUTE)!;
-  assert.match(job.goal, /Nothing is in the user's hands\. The route's next step is “Chapter 1”: in `next`, ask whether to start on it\. Do not decide for them\./);
+  assert.match(job.goal, /Nothing is in the user's hands\. In `next`, ask whether to start on what comes next in their plan\. Do not decide for them\./);
+  assert.match(job.goal, /Their plan \[page:.*\/Plan\], as its page says it[^\n]*:\n<plan>\n## Basics\n### Chapter 1\n### Chapter 2\n<\/plan>/);
   const run = start(job);
   assert.match(call(run, "goal_note", { next: { text: "Start with chapter 1.", sources: [] } }), /may only ask them/);
   assert.match(call(run, "goal_note", { next: { text: "The route begins with chapter 1: start there?", sources: [`page:${folder}/Plan`] } }), /^Written: /);
@@ -273,6 +274,19 @@ test("a goal whose own file says `tidy: off` is tidied only when asked", () => {
   assert.ok(due(Date.now() + 6 * MINUTE), "their asking still does it");
 });
 
+test("a goal put away is tidied only when asked, and what happened meanwhile is news once it is back", () => {
+  const { op, goal, detail, due, write } = setup();
+  const ml = goal("Train a small model on my own");
+  op("goal.archive", { id: ml });
+  write(`${detail(ml).pages.folder}/Ideas`, "one more\n");
+  assert.equal(due(Date.now() + 6 * MINUTE), null);
+  op("goal.unarchive", { id: ml });
+  assert.ok(due(Date.now() + 6 * MINUTE));
+  op("goal.archive", { id: ml });
+  op("goal.tidy", { id: ml });
+  assert.ok(due(Date.now() + 6 * MINUTE), "their asking still does it");
+});
+
 test("a look with nothing recorded opens none of the goal's files", () => {
   const { goal, due, start, states, reads } = setup();
   goal("Train a small model on my own");
@@ -310,27 +324,23 @@ test("a fault while one goal is looked at is thrown to the home node, and that g
 });
 
 test("a folder made when the plan was called the route is read the same, and shown by the title it has", () => {
-  const { root, world, notes, op, goal, detail, write, due, start, call, file } = setup();
+  const { world, notes, goal, detail, write, due, start, call, file } = setup();
   const ml = goal("Train a small model on my own");
   const folder = detail(ml).pages.folder;
-  rmSync(join(root, `${folder}/Plan.md`));
   write(`${folder}/Route`, "## Basics\n### Chapter 1\n### Chapter 2\n");
   indexGoals(world, notes);
   assert.equal(detail(ml).pages.route, `${folder}/Route`);
-  op("goal.step", { id: ml, step: "#1", done: true });
 
   const job = due(Date.now() + 6 * MINUTE)!;
-  assert.match(job.goal, /The route \[page:.*\/Route\], stage by stage:\n1\. Basics \(1 of 2 steps done\)/);
-  const tag = /\[(n\d+)\] .* a step of the route is done: “Chapter 1”/.exec(job.goal)![1];
+  assert.match(job.goal, /Their plan \[page:.*\/Route\], as its page says it/);
   const run = start(job);
-  assert.match(call(run, "goal_note", { since: { text: "Chapter 1 is done.", sources: [tag] }, next: { text: "Chapter 2 is next on your plan: start it?", sources: [] } }), /^Written: /);
-  assert.match(file(`${folder}/Now`), /\nSince then: Chapter 1 is done\. \(\[\[Route\]\]\)\n/, "not [[Plan]], which this folder does not have");
+  assert.match(call(run, "goal_note", { next: { text: "Chapter 1 is first on your plan: start it?", sources: [`page:${folder}/Route`] } }), /^Written: /);
+  assert.match(file(`${folder}/Now`), /\nNext: Chapter 1 is first on your plan: start it\? \(\[\[Route\]\]\)\n/, "not [[Plan]], which this folder does not have");
 
   // The same in Chinese: 路线 beside 计划.
   const zh = setup("zh");
   const id = zh.goal("自己训练一个小模型");
   const dir = zh.detail(id).pages.folder;
-  rmSync(join(zh.root, `${dir}/计划.md`));
   zh.write(`${dir}/路线`, "## 基础\n### 第 1 章\n");
   indexGoals(zh.world, zh.notes);
   assert.equal(zh.detail(id).pages.route, `${dir}/路线`);

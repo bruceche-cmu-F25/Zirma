@@ -92,14 +92,14 @@ for (const locale of ["en", "zh"]) {
     await letGo("note.page");
     await page.setViewportSize({ width: 1180, height: 790 });
 
-    // A goal that could not be read: said on its Home, right under its name (desk.md v0.5 §3); Retry reads it again.
+    // A goal that could not be read: said on its overview, right under its name (desk.md §17.2); Retry reads it again.
     await failing("goal.detail", 500);
     await page.goto(base + "/#p=goal.home");
     await page.getByText("Learn to sail").first().click();
-    const goal = page.locator(".hm .read-failed");
+    const goal = page.locator(".ov .read-failed");
     await goal.waitFor();
     assert.match(await goal.locator("span").innerText(), SAID.read);
-    assert.equal(await page.locator(".hm-head + .read-failed").count(), 1, "under the name");
+    assert.equal(await page.locator(".ov-head + .read-failed").count(), 1, "under the name");
     assert.equal(await page.locator(".nt-side .read-failed").count(), 0);
     // (Once the folder has finished opening: the picture is of the Home, not of the way into it.)
     await page.waitForFunction(() => !document.documentElement.dataset.folder);

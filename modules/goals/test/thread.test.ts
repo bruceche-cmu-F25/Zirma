@@ -35,16 +35,16 @@ function setup(locale: "zh" | "en" = "en") {
   };
   const accept = (id: string) => acceptProposal(world, id, (step) => { const answer = applyStep(world, [notes, module], step) as { error?: string }; if (answer?.error) throw new Error(answer.error); });
   const said = (conversationId: string) => moduleTalkGuidance(world, [notes, module], conversationId);
-  return { world, library, libraryId, op, goal, detail, ask, onThread, tool, accept, said };
+  return { world, module, library, libraryId, op, goal, detail, ask, onThread, tool, accept, said };
 }
 
 test("a thing's main thread is the conversation about it last going on from its Home; before the first, none", async () => {
   const { goal, detail, ask, onThread } = setup();
   const id = goal("Understand transformers well enough to explain them", "Transformers");
   const other = goal("Ship a small podcast tool", "Podcast tool");
-  // A new folder: no thread yet, and neither page written.
+  // A new folder: no thread yet, and neither page.
   assert.equal(detail(id).thread, null);
-  assert.deepEqual(detail(id).written, { picture: false, route: false });
+  assert.deepEqual([detail(id).pages.picture, detail(id).pages.route], [null, null]);
   // A question elsewhere, even on the thing's pages, starts no thread.
   ask("what is this?", { view: "goal.home", open: { id: `${detail(id).folder}/Big picture` }, things: "note" });
   assert.equal(detail(id).thread, null);
@@ -64,6 +64,20 @@ test("a thing's main thread is the conversation about it last going on from its 
   await later();
   ask("back to this", undefined, first.conversationId);
   assert.equal(detail(id).thread, first.conversationId);
+});
+
+test("a goal's conversations are the ones begun on its overview or a page of its folder, the latest first", async () => {
+  const { world, module, op, goal, ask, onThread } = setup();
+  const id = goal("Understand transformers well enough to explain them", "Transformers"), other = goal("", "Podcast tool");
+  const talks = () => (runQuery([module], world, "goal.talks", { id }) as { id: string }[]).map((one) => one.id);
+  assert.deepEqual(talks(), []);
+  const about = { view: "goal.home", things: "note" };
+  const main = ask("where do I begin", onThread(id));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const page = ask("what is this?", { ...about, open: { id: (op("goal.page", { id, which: "picture" }) as { page: string }).page } });
+  ask("elsewhere", { ...about, open: { id: "A page of my own" } });
+  ask("the other's", onThread(other));
+  assert.deepEqual(talks(), [page.conversationId, main.conversationId]);
 });
 
 test("Zirma is told what the thread is for there, and only there, with the thing as its files say it now", () => {
@@ -106,12 +120,12 @@ test("a draft waits quietly in the thread; only the newest of a page stands; agr
   assert.notEqual(open[0]!.id, draft.id);
   assert.equal(getProposal(world, draft.id).state, "expired");
   // Nothing is written before the user agrees.
-  assert.deepEqual(detail(id).written, { picture: false, route: false });
+  assert.equal(detail(id).pages.picture, null);
   accept(open[0]!.id);
   const page = detail(id).pages.picture!;
   const text = library.read(page)!.text;
   assert.match(text, /^---\n[\s\S]*?\n---\nWhy large models work\.\n\nGood: explain attention, and build a small one\.\n$/);
-  assert.deepEqual(detail(id).written, { picture: true, route: false });
+  assert.equal(detail(id).pages.route, null, "the other page was not asked for");
   // The yes is the user's change, kept under the draft's mark: the page offers to take it back.
   const mark = (open[0]!.steps[0]!.input as { mark: string }).mark;
   const applied = world.db.prepare("SELECT actor, summary FROM note_history WHERE json_extract(extra, '$.proposal') = ?").get(mark) as { actor: string; summary: string } | undefined;
@@ -125,13 +139,13 @@ test("a draft waits quietly in the thread; only the newest of a page stands; agr
 });
 
 test("an agreed draft is not written over what the user changed in the page since it was drafted", async () => {
-  const { world, library, libraryId, goal, detail, ask, onThread, tool, accept } = setup("zh");
+  const { world, library, libraryId, op, goal, ask, onThread, tool, accept } = setup("zh");
   const id = goal("三月前能把注意力讲清楚", "读懂 Transformer");
+  const { page } = op("goal.page", { id, which: "route" }) as { page: string };
   const run = ask("就这样", onThread(id));
   await tool(run, "goal_draft", { page: "route", text: "## 打底\n- 线代过一遍" });
   const [draft] = listOpenProposals(world);
   assert.ok(draft);
-  const page = detail(id).pages.route!;
   const read = library.read(page)!;
   assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text: `${read.text}我自己写的一句。\n` }).ok);
   // The page was the subject of the draft: the core finds it changed, and accepting runs nothing.
@@ -141,10 +155,8 @@ test("an agreed draft is not written over what the user changed in the page sinc
 });
 
 test("a draft made before its page was there is not written over a page the user wrote meanwhile", async () => {
-  const { world, library, libraryId, goal, detail, ask, onThread, tool, op, accept } = setup("zh");
+  const { world, library, libraryId, goal, ask, onThread, tool, op, accept } = setup("zh");
   const id = goal("三月前能把注意力讲清楚", "读懂 Transformer");
-  // A folder without the page (deleted, or made by hand).
-  op("note.delete", { id: detail(id).pages.picture });
   const run = ask("帮我写个世界观", onThread(id));
   await tool(run, "goal_draft", { page: "picture", text: "想弄明白大模型为什么能工作。" });
   const [draft] = listOpenProposals(world);

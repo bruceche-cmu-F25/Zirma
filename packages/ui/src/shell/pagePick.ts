@@ -97,9 +97,6 @@ export const usePagePick = (): PagePick | null => useContext(PagePickContext);
 
 /** What a page dragged from the notes tree carries: its id. The tree reorders by it, and an input takes it as a chip. */
 export const DRAG_PAGE = "application/x-zirma-note";
-/** Carried besides DRAG_PAGE by a page that can be laid on a long-term thing's Desk (not a folder only, nor its cover):
- * the Desk offers its places only for one (a drag's words cannot be read before it is let go). */
-export const DRAG_SHEET = "application/x-zirma-sheet";
 
 /** An input's drop handlers with pages taken too (notes-agent.md §3.5): a page dragged from the tree onto it becomes one
  * of the picked pages; anything else (files) goes to `files`. */

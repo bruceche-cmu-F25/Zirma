@@ -1,0 +1,99 @@
+/* A theme's overview (docs/design/desk.md §17.2, §17.6; Overview.tsx; the sketch: prototype/goal-flow-sketch.html): its icon
+   and the user's sentence, then 接着做 as pictures, 接下来 as a list, 手边 as tiles. No frame and no line: space tells the
+   parts apart. Laid out by its own width, never the window's. Colours are tokens.css only; the theme's own is on icons alone. */
+.ov { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); container: overview / inline-size; }
+/* On a phone it is the notes' own page (OnPhone.tsx), without their dotted paper. */
+.nt-main:has(> .nt-scroll > .ov) { background-image: none; }
+.ov > [role="status"] { flex: none; margin: 10px 16px 0; }
+/* The way to its side, while that is folded away; on a phone, whose folder it is. */
+.ov-strip { flex: none; height: 48px; display: flex; align-items: center; padding: 0 14px; }
+.ov-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.ov-in { width: min(100%, 880px); margin: 0 auto; padding: 40px 36px 32px; }
+.ov-strip ~ .ov-scroll .ov-in { padding-top: 12px; }
+.ov-in > .read-failed { margin-bottom: 24px; }
+
+.ov-head { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 30px; }
+.ov-face { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 14px; border-radius: 12px; background: var(--k-fill); color: var(--k-solid); }
+.ov-face :is(svg, .nt-glyph) { width: 23px; height: 23px; color: inherit; }
+.ov-face:disabled { cursor: default; }
+.ov-head h1 { max-width: 100%; margin: 0; font-size: 1.5rem; font-weight: 650; }
+.ov-for { max-width: calc(100% + 16px); margin: 0 -8px; padding: 3px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: 1.5rem; font-weight: 650; line-height: 1.4; letter-spacing: -.01em; text-align: left; overflow-wrap: anywhere; }
+.ov-for[data-none] { color: var(--muted); font-weight: 500; }
+textarea.ov-for { width: calc(100% + 16px); max-width: none; field-sizing: content; resize: none; background: var(--field); box-shadow: 0 0 0 1.5px var(--alf); outline: none; }
+textarea.ov-for::placeholder { color: var(--muted); font-weight: 500; }
+
+.ov-h { display: flex; align-items: center; gap: 6px; min-height: 28px; margin: 0 0 8px; color: var(--muted); font-size: .8125rem; font-weight: 550; }
+.ov-h .nt-ib { width: 26px; height: 26px; }
+.ov-h .nt-ib svg { width: 16px; height: 16px; }
+/* The rest of a list, folded: a line of words that unfolds it in place. */
+.ov-more-line { min-height: 32px; margin-left: -8px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: .8125rem; text-align: left; }
+
+/* 接着做: a small window with its two in it, each its icon and its name as in 手边, and the workbench's name under it. */
+.ov-on { margin-bottom: 34px; }
+.ov-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
+.ov-more-line + .ov-cards { margin-top: 10px; }
+.ov-cards + .ov-more-line { margin-top: 10px; }
+.ov-card { position: relative; min-width: 0; }
+.ov-card-main { width: 100%; display: block; border-radius: 12px; text-align: left; }
+.ov-thumb { height: 112px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; border-radius: 12px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px oklch(0 0 0 / .05); transition: transform 160ms var(--ease); }
+/* In the middle of its half, and level with the other: the two share their rows, so a name on two lines moves both. */
+.ov-thumb > i { grid-row: 1 / -1; min-width: 0; display: grid; grid-template-rows: subgrid; justify-items: center; padding: 0 12px; color: var(--copy); font-size: .75rem; font-style: normal; line-height: 1.4; text-align: center; }
+.ov-thumb > i + i { border-left: 1px solid var(--line-soft); }
+.ov-thumb > i :is(.gl-mark, svg, .nt-glyph, .gl-fav) { width: 22px; height: 22px; }
+.ov-thumb > i > .gl-mark, .ov-thumb > i > .gl-fav { grid-row: 2; }
+.ov-thumb > i > span:last-child { grid-row: 3; margin-top: 9px; max-width: 100%; display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.ov-card-main > b { display: block; margin-top: 8px; padding: 0 30px 0 2px; overflow: hidden; color: var(--ink); font-size: .9375rem; font-weight: 600; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.ov-card > .gl-naming { display: block; margin-top: 6px; }
+.ov-card-more { position: absolute; right: 0; bottom: -1px; width: 26px; height: 26px; }
+.ov-card-more svg { width: 16px; height: 16px; }
+.ov-card[data-drop]::before { content: ""; position: absolute; top: 0; bottom: 30px; width: 2px; border-radius: 1px; background: var(--alf); pointer-events: none; }
+.ov-card[data-drop="before"]::before { left: -10px; }
+.ov-card[data-drop="after"]::before { right: -10px; }
+
+.ov-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 44px; }
+
+/* 接下来: a row is the check and what it is; pressed anywhere, it is ticked. */
+.ov-todo { width: calc(100% + 16px); min-height: 36px; display: flex; align-items: center; gap: 11px; margin-left: -8px; padding: 5px 8px; border-radius: 8px; color: var(--ink); font-size: .9375rem; line-height: 1.45; text-align: left; }
+.ov-todo .check { width: 17px; height: 17px; box-shadow: inset 0 0 0 1.5px var(--line); }
+.ov-todo .check[aria-checked="true"] { box-shadow: inset 0 0 0 12px var(--k-solid); }
+.ov-todo .check svg { width: 12px; height: 12px; stroke-width: 2.4; }
+.ov-todo-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ov-todo[aria-checked="true"] { color: var(--muted); }
+.ov-todo > small { flex: none; color: var(--muted); font-size: .75rem; }
+.ov-todo-add { color: var(--muted); }
+.ov-todo-add > svg { flex: none; width: 17px; height: 17px; }
+.ov-todo-add input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
+.ov-todo-add input::placeholder { color: var(--muted); }
+.ov-todo-add:focus-within { background: var(--field); box-shadow: 0 0 0 1px var(--line); }
+
+/* 手边: a raised tile with the thing's icon, and its name under it. */
+.ov-hands { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 8px; margin: 0 -8px; padding: 4px 0; }
+.ov-hand { position: relative; min-width: 0; }
+.ov-hand-main { width: 100%; display: grid; justify-items: center; align-content: start; gap: 7px; padding: 4px; border-radius: 12px; text-align: center; }
+.ov-hand-main > i { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 13px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), 0 1px 2px oklch(0 0 0 / .05); transition: transform 160ms var(--ease); }
+.ov-hand-main > i :is(.gl-mark, svg, .nt-glyph, .gl-fav) { width: 21px; height: 21px; }
+.ov-hand-main > span { max-width: 100%; display: -webkit-box; overflow: hidden; color: var(--copy); font-size: .75rem; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.ov-hand-more { position: absolute; top: 0; right: 4px; width: 22px; height: 22px; background: var(--bg); }
+.ov-hand-more svg { width: 14px; height: 14px; }
+.ov-hand[data-gone] .ov-hand-main { cursor: default; }
+.ov-hand[data-gone] .ov-hand-main > span { color: var(--muted); text-decoration: line-through; }
+.ov-hand[data-drop]::before { content: ""; position: absolute; top: 4px; height: 46px; width: 2px; border-radius: 1px; background: var(--alf); pointer-events: none; }
+.ov-hand[data-drop="before"]::before { left: -5px; }
+.ov-hand[data-drop="after"]::before { right: -5px; }
+
+@media (hover: hover) {
+  .ov-face:not(:disabled):hover { background: var(--k-line); }
+  .ov-for:not(textarea):hover, button.ov-todo:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); }
+  .ov-more-line:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); color: var(--ink); }
+  .ov-card-main:hover .ov-thumb { transform: translateY(-2px); }
+  .ov-hand-main:hover > i { transform: translateY(-2px); }
+  /* Its menu waits for the pointer or the cursor. */
+  :is(.ov-card, .ov-hand):not(:hover, :focus-within) > :is(.ov-card-more, .ov-hand-more):not([aria-expanded="true"]) { opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ov-thumb, .ov-hand-main > i { transition: none; } }
+@container overview (max-width: 700px) {
+  .ov-in { padding: 28px 24px; }
+  .ov-two { grid-template-columns: minmax(0, 1fr); }
+  .ov-head h1, .ov-for { font-size: 1.3125rem; }
+}
+@container overview (max-width: 460px) { .ov-in { padding-inline: 18px; } .ov-cards { grid-template-columns: minmax(0, 1fr); } }

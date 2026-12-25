@@ -1,0 +1,112 @@
+/* What is drawn alike all over the goals (docs/design/desk.md §17.6; the sketch: prototype/goal-flow-sketch.html):
+   their sides (Side.tsx; the shelf's search: Find.tsx), the small cards beside a button (Float.tsx), a thing's icon in the colour its place in the app has
+   (names.tsx). The side's rows are the notes' own (shell/side-tree.css, note/notes.css), as the notes' tree stands among
+   them. Colours are tokens.css only; `data-k` gives a thing's; a theme's is on icons alone. */
+
+/* ── A thing's icon ── */
+.gl-mark { flex: none; width: 16px; height: 16px; display: grid; place-items: center; color: var(--k-solid, var(--muted)); }
+.gl-mark:not([data-k]) { color: var(--muted); }
+.gl-mark :is(svg, .nt-glyph) { width: 16px; height: 16px; color: inherit; }
+.gl-fav { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; }
+
+/* ── The side ── */
+/* The way back is every page's own (`.side-back`), and the first rows are the other modes' pages (`.nav-item`,
+   styles.css): as high, their icons as large and in the same two places, so going from one mode to another nothing
+   changes size or steps aside. What is under one starts under its name: a tree, its rows the notes' own. */
+.gl-nav { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.gl-up { flex: none; display: flex; align-items: center; gap: 4px; margin: 10px 8px 2px; padding-right: 2px; }
+.gl-up .side-back { flex: 1; min-width: 0; margin: 0; }
+.gl-up .side-back svg { width: 16px; height: 16px; }
+.gl-nav-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 2px 8px 16px; }
+.gl-group { margin-top: 8px; }
+.gl-group-h { display: flex; align-items: center; gap: 2px; padding-right: 2px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+:is(.gl-row[data-first], .gl-group-h) { height: 32px; margin-bottom: 1px; }
+.gl-group-fold, .gl-row[data-first] .nt-node-main { height: 100%; display: flex; align-items: center; gap: 9px; padding: 0 4px 0 9px; text-align: left; }
+.gl-group-fold { flex: 1; min-width: 0; border-radius: 8px; color: inherit; }
+.gl-group-fold > svg { flex: none; width: 12px; height: 12px; margin-left: -3px; color: var(--muted); transition: transform 160ms var(--ease); }
+.gl-group-fold[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.gl-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-group-h[data-lit] { background: color-mix(in oklch, var(--wash) 50%, transparent); color: var(--ink); }
+.gl-row[data-first][data-current] { font-weight: 500; }
+:is(.gl-row[data-first], .gl-group-h) .gl-mark, :is(.gl-row[data-first], .gl-group-h) .gl-mark :is(svg, .nt-glyph) { width: 18px; height: 18px; }
+/* One with rows under it: the triangle is after its name, and the rest of the row is still the way to it. */
+.gl-row[data-first]:has(> .nt-tw) .nt-node-main { flex: 0 1 auto; }
+.gl-row[data-first] .nt-node-main:has(+ .nt-tw)::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.gl-row[data-first] > .nt-tw { position: relative; }
+.gl-kids { --in: 12px; padding-bottom: 4px; }
+.gl-kids .nt-node { padding-left: calc(var(--in) + var(--d, 0) * 14px); }
+.gl-kids .nt-node:is([data-drop="before"], [data-drop="after"])::before { left: calc(var(--in) + var(--d, 0) * 14px + 22px); }
+.gl-nav .nt-ib { width: 24px; height: 24px; }
+.gl-nav .nt-ib svg { width: 15px; height: 15px; }
+/* The order the notes are in: its icon is enough beside their name; it says the rest under the pointer. */
+.gl-group-h .nt-order { flex: none; width: 24px; height: 24px; margin: 0; padding: 0; justify-content: center; }
+.gl-group-h .nt-order :is(.choice-value, .caret) { display: none; }
+.gl-nav svg[data-icon="more"], :is(.ov-card-more, .ov-hand-more) svg[data-icon="more"] { stroke-width: 2.6; }
+.gl-row .nt-node-main .gl-mark svg { color: inherit; }
+.gl-row .nt-node-main .gl-mark[data-k] { color: var(--k-solid); }
+/* The notes' own tree, its icons in the notes' colour as everywhere else in a theme. */
+.gl-tree .nt-node-main > :is(svg, .nt-glyph), .gl-tree .nt-node-main > .nt-glyph svg { color: var(--k-solid); }
+/* A group in the shelf's tree is a name over folders, not a folder: it has no icon, and is as quiet as a heading. */
+.gl-kids .gl-row[data-plain] .nt-name { color: var(--muted); }
+.gl-row[data-gone] :is(.nt-name, .gl-mark) { color: var(--muted); }
+.gl-row[data-gone] .nt-name { text-decoration: line-through; }
+.gl-row[data-gone] .nt-node-main { cursor: default; }
+/* A row with a second line: which theme it is in. */
+.gl-row.gl-row[data-two] { height: auto; }
+.gl-row[data-two] .nt-node-main { min-height: 44px; }
+.gl-row[data-two] .nt-name { line-height: 1.35; }
+.gl-row .nt-name small { display: block; overflow: hidden; color: var(--muted); font-size: .75rem; font-weight: 400; text-overflow: ellipsis; }
+/* The search, over what it finds. */
+.gl-find { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.gl-find .nt-find-field { flex: none; gap: 10px; height: 32px; margin: 10px 8px 4px; padding: 0 10px; }
+.gl-find .nt-find-field svg { width: 16px; height: 16px; }
+.gl-find .nt-find-field input { font-size: .875rem; }
+/* Something new was said in the main thread. */
+.gl-new { flex: none; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--alf); }
+@media (hover: hover) {
+  .gl-group-h:hover { background: var(--wash); }
+  /* What a group's name does besides naming takes no room for the eye until it is wanted; ＋ always shows. */
+  .gl-group:not(:hover, :focus-within) .gl-group-h .nt-order:not([aria-expanded="true"]) { opacity: 0; }
+}
+/* As a row of the notes' tree says it (note/notes.css). */
+.gl-group-h[data-drop="inside"] { background: var(--alf-soft); box-shadow: inset 0 0 0 1.5px var(--alf); }
+
+/* ── A small card beside a button ── */
+.gl-float { position: fixed; z-index: 60; width: 260px; max-width: calc(100vw - 16px); max-height: min(420px, calc(100dvh - 16px)); display: flex; flex-direction: column; padding: 6px; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 0 0 1px var(--line-soft); color: var(--copy); font-size: .875rem; }
+.gl-menu { overflow-y: auto; scrollbar-width: thin; }
+.gl-menu button { width: 100%; min-height: 34px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: 9px; color: var(--ink); text-align: left; }
+.gl-menu button > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.gl-menu button > span:not(.gl-mark) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-menu button > small { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: .75rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.gl-menu p { margin: 8px 10px 4px; color: var(--muted); font-size: .75rem; }
+.gl-icons { width: 252px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; overflow-y: auto; scrollbar-width: thin; }
+.gl-icons button { aspect-ratio: 1; display: grid; place-items: center; border-radius: 9px; }
+.gl-icons .nt-glyph { color: var(--ink); }
+.gl-icons [aria-checked="true"] { background: var(--wash); }
+.gl-icons .gl-icons-off { grid-column: 1 / -1; aspect-ratio: auto; min-height: 34px; color: var(--muted); font-size: .8125rem; }
+/* The main thread's automations: what each is and when it next runs, and the way to stop it. */
+.gl-autos { width: 300px; }
+.gl-auto { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 10px; }
+.gl-auto > span { flex: 1; min-width: 0; display: grid; }
+.gl-auto :is(b, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-auto b { color: var(--ink); font-weight: 500; }
+.gl-auto small { color: var(--muted); font-size: .75rem; }
+.gl-auto .nt-btn { width: auto; min-height: 28px; flex: none; }
+/* A group's ＋, 「放在旁边」: a field over what it finds. */
+.gl-pick { width: 340px; padding: 0; overflow: hidden; }
+.gl-pick-find { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--line-soft); color: var(--muted); }
+.gl-pick-find svg { flex: none; width: 16px; height: 16px; }
+.gl-pick-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
+.gl-pick-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 6px; }
+.gl-pick-list > p { margin: 8px 10px 4px; color: var(--muted); font-size: .75rem; }
+.gl-pick-row { width: 100%; min-height: 34px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: 9px; color: var(--ink); text-align: left; }
+.gl-pick-row > span:not(.gl-mark, .gl-pick-there) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-pick-row > small { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.gl-pick-row:disabled { cursor: default; }
+.gl-pick-there { flex: none; margin-left: auto; display: grid; color: var(--muted); }
+.gl-pick-there svg { width: 14px; height: 14px; }
+@media (hover: hover) { :is(.gl-menu, .gl-icons) button:hover, .gl-pick-row:not(:disabled):hover { background: var(--wash); } }
+:is(.gl-menu, .gl-icons) button:focus-visible, .gl-pick-row:focus-visible { background: var(--wash); outline: none; }
+
+/* On a touch screen the buttons are as large as a finger needs. */
+@media (hover: none) { .gl-menu button, .gl-pick-row { min-height: 40px; } }

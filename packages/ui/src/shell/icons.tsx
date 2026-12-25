@@ -4,7 +4,8 @@ const PATHS = {
   // (https://github.com/tabler/tabler-icons). Its four paths unchanged, one after another; drawn on its own 24 × 24
   // grid (BOX below). See THIRD-PARTY-NOTICES.md.
   scope: "M6 21l6 -5l6 5M12 13v8M3.294 13.678l.166 .281c.52 .88 1.624 1.265 2.605 .91l14.242 -5.165a1.023 1.023 0 0 0 .565 -1.456l-2.62 -4.705a1.087 1.087 0 0 0 -1.447 -.42l-.056 .032l-12.694 7.618c-1.02 .613 -1.357 1.897 -.76 2.905zM14 5l3 5.5",
-  desk: "M4 3.5h12a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 16 13H4a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 4 3.5ZM7 16.5h6",
+  // A goal's workbench: a small window with its two things in it, each with its name at the top (desk.md §17.2).
+  desk: "M4 4h12a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 4zM10 4v12M5 7.2h2.4M12.6 7.2H15",
   // A bench's components (docs/design/workbench.md §5): a door to go out through, the way out of the page, and
   // waiting on someone (an hourglass).
   door: "M5.5 16.5v-13h9v13M3.5 16.5h13M11.7 10.2h.4",
@@ -60,7 +61,7 @@ const PATHS = {
   panel: "M3.5 4.5h13v11h-13zM12 4.5v11",
   // A sheet on a desk (docs/design/workbench.md §16.5): to the other side, and up out of the middle to the row.
   swap: "M4.5 7.5h11M12.5 4.5l3 3-3 3M15.5 12.5h-11M7.5 9.5l-3 3 3 3",
-  aside: "M4.5 4.5h11M10 16V8M6.5 11.5 10 8l3.5 3.5",
+  aside: "M3.5 4.5H10v11H3.5zM12.6 10h4.4M14.8 7.8v4.4",
   down: "M5 8l5 5 5-5",
   up: "M5 12l5-5 5 5",
   archive: "M4 6h12M5 6v9h10V6M8 9h4",

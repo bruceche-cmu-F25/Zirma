@@ -3,6 +3,8 @@
 :is(.nt-node, .lt-node, .st-node) { display: flex; align-items: center; height: 30px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
 @media (hover: hover) { :is(.nt-node, .lt-node, .st-node):hover { background: var(--wash); color: var(--ink); } }
 :is(.nt-node[data-current], .lt-node[aria-selected="true"], .st-node[aria-current="true"]) { background: var(--wash); color: var(--ink); font-weight: 600; }
+/* Out beside the one in use (a theme's side): lit too, more quietly. */
+.nt-node[data-lit]:not([data-current]) { background: color-mix(in oklch, var(--wash) 50%, transparent); color: var(--ink); }
 :is(.nt-tw, .nt-tw-space, .lt-twist, .st-space) { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; color: var(--muted); }
 :is(.nt-node, .lt-node) :is(.nt-tw, .lt-twist) svg { width: 12px; height: 12px; transition: transform 160ms var(--ease); }
 :is(.nt-node, .lt-node) :is(.nt-tw, .lt-twist)[data-open] svg { transform: rotate(90deg); }

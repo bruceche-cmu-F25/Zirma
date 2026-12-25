@@ -11,13 +11,16 @@ import { TalksMenu, type TalkList } from "../shell/TalksMenu.tsx";
 /** Where a conversation was opened: the page's icon and its name, the thing's first (「笔记 · 学习计划」). */
 export interface TalkPlace { icon: IconName; text: string }
 
+export type TalkChoice = TalkList & { fresh?(): void; freshName?: string };
+
 export function TalkHead({ title, place, used, talks, lead, children }: {
   title: string;
   place?: TalkPlace | null;
   /** The pages of the notes it is used in (shell/UsedIn.tsx), under where it was opened. */
   used?: ReactNode;
-  /** The place's conversations, when there is more than one to change to; `fresh` adds 「新对话」 at the foot. */
-  talks?: (TalkList & { fresh?(): void }) | null;
+  /** The place's conversations, when there is more than one to change to; `fresh` adds 「新对话」 at the foot, or what
+   * `freshName` calls it. */
+  talks?: TalkChoice | null;
   /** Before the name: Zirma's figure in the panel, the way back to the list on a narrow Chats page. */
   lead?: ReactNode;
   /** Across from the name: the place's own buttons. */
@@ -29,7 +32,7 @@ export function TalkHead({ title, place, used, talks, lead, children }: {
       {lead}
       <div className="talk-head-name">
         {talks
-          ? <TalksMenu talks={talks} what={t("talk.switch")} className="talk-head-pick" onFresh={talks.fresh}>{name}</TalksMenu>
+          ? <TalksMenu talks={talks} what={t("talk.switch")} className="talk-head-pick" onFresh={talks.fresh} fresh={talks.freshName}>{name}</TalksMenu>
           : <span className="talk-head-pick">{name}</span>}
         {place && <small className="talk-head-place"><Icon name={place.icon} /><span>{place.text}</span></small>}
         {used}

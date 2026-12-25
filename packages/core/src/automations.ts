@@ -217,6 +217,9 @@ export function updateAutomation(world: World, id: string, patch: AutomationPatc
   });
 }
 
+/** Turned off, or on again from its next slot: all a module may change of an automation (a goal put away stops its own). */
+export const switchAutomation = (world: World, id: string, on: boolean): Automation => updateAutomation(world, id, { enabled: on });
+
 /** Its runs and conversation stay; they no longer have an automation behind them. */
 export function deleteAutomation(world: World, id: string, now: number = world.now()): void {
   world.tx((db) => {
