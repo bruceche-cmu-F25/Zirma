@@ -120,25 +120,6 @@
 | 6 在 `feat/goals` 上记下 R | 做完：#348，`feat/goals` 在 `f45ead9`（快进到 R 的前一个提交，再 `-s ours` 记下 R）；试合了一次主线后来的 #345、#346，没有冲突，目标代码都在 |
 | 7 发版 | 没做，你定 |
 
-**下次同步要多做的（主线的 #352 把浏览器测试挪到了 `packages/ui/e2e`）：**
-
-- 只有目标模式的浏览器测试，合并时不会跟着挪：7 个 `workbench-*.e2e.mjs`，还有 #325 带来的 `goal-thread.e2e.mjs`（#325 已经合进来的话）。它们还留在 `packages/desktop/test`，要 `git mv` 到 `packages/ui/e2e/`。`./browser.mjs` 那行 import 不用改。不挪的话，`packages/ui/test/e2e-place.test.ts` 会让 `npm test` 失败。
-- `packages/ui/package.json` 和 `package-lock.json` 会冲突：主线拆分时删了 `@zirma/module-goals` 这个依赖，`feat/goals` 上它还在。解决时保留它，同时收下主线的改动，再跑一次 `npm install`，重新生成 lock。
-- 主线的拒绝统一了（[refusals.md](refusals.md) R1–R5，#427 起）。目标模式要跟着改，同步的 PR 里另起一个提交做：
-  - `modules/goals/src/index.ts` 的 `refused()` 不再回 `{ error, code }`，改成抛 `Refused`，code 换成 `REFUSAL_CODES` 里的词。不改的话，编译不过（`defineOp`、`defineQuery`），运行时也会被 `answered` 拦成 500。
-  - 目标页面不再用 `useOpAnswer`、`opResult`、`refusal()`（主线已删），直接读 op 的 `result`，被拒绝的用 `catch` 接，要说自己的话就用 `refusedCode`。
-  - `calendarRefusal.ts` 主线也删了（R2），目标页面里用到它的地方照日历页的改法改。
-- 主线的后台差事都记在差事单上了（[job-runs.md](job-runs.md) J1–J5，#437 起）。目标模式要跟着改，同步的 PR 里另起一个提交做：
-  - `JobClock` 没有 `runState` 了，`JobRun` 没有 `failed` 了。不改的话编译不过。
-  - `modules/goals/src/tidy.ts` 的桌面整理改成记在差事单上：新的迁移把 `goal_tidy` 的 `run` 去掉，用 `TICKET_KEY` 引用单子，旧的一行用 `carryTicket` 接过来；跑完没有、成没成，读单子（`getTicket`、`latestTicket`）；没成以后什么时候再试，用 `retryAt`；工具写之前问 `ticketOf`。
-  - 改完删掉 `packages/server/test/module-types.test.ts` 里 `NOT_A_JOB` 的 `goal_tidy.run`。
-- 主线把一轮里说给模型的话挪到了服务端（[turn-prompt.md](turn-prompt.md) P1、P2）。`packages/core/src/executor.ts` 拼 `request` 的地方会冲突：
-  - 目标模式改的是 `instructions:` 那一行，加上了 `profile.talk`。
-  - 主线把 `goal`、`context`、`today` 这些放进了 `turn`，多了 `opening`、`recap`，还在 `instructions` 后面接上项目那几行（`where`）。
-  - 两边都收下，顺序是：指令、会话模式、`profile.talk`、`where`。项目那几行以前是 worker 接在最后的，所以放在最后。
-  - 目标模式往开场里加话的话，加在 `packages/server/src/turn-prompt.ts`，不要加回 `engine-pi`。
-- 同步做完，就删掉这一段。
-
 ## 7. 没有选的做法
 
 - **只关掉，不删：** 在 `zirma` 上让目标模式不出现，比如只在开发版里出现，或者藏在一个设置后面，代码和测试都留在主线上。改动最小，合回时也不用处理迁移和同步。可是 slop 还在主线上，每个 PR 也还要照顾它的测试。你要的是主线干净，所以不选。拆分做不下去时（比如同步冲突太多），可以退回这个做法。

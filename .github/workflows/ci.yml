@@ -117,7 +117,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.browser == 'true'
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -135,7 +135,8 @@ jobs:
       - run: npm run build:ui
       # The runner context is not there at the job's level: the folder is named in the step, from the shell.
       - run: ZIRMA_SECRETS=file ZIRMA_E2E_FAILURES="$RUNNER_TEMP/e2e-failures" node scripts/e2e-part.ts ${{ matrix.shard }}/4
-        timeout-minutes: 15
+        # A part takes about 10 minutes, on feat/goals up to 15, and a slow runner takes half as long again.
+        timeout-minutes: 25
       - name: Keep what failing pages looked like
         if: always()
         uses: actions/upload-artifact@v4
