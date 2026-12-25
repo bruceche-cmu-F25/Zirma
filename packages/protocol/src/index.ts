@@ -127,6 +127,12 @@ export function runIs(state: string | null | undefined, ...where: readonly (RunP
   return where.some((one) => one === phase || (Object.hasOwn(RUN_GROUPS, one) && (RUN_GROUPS[one as RunGroup] as readonly RunPhase[]).includes(phase)));
 }
 
+/** Whether this event says its run stopped, however it did: finished, failed, stopped by the user or interrupted. Such
+ * an event is named after the state the run came to (`run.completed`). */
+export function runStopped(event: Pick<CoreEvent, "kind">): boolean {
+  return event.kind.startsWith("run.") && runIs(event.kind.slice("run.".length), "stopped");
+}
+
 export interface RunOutcome {
   status: "completed" | "failed" | "cancelled";
   /** The engine's own account; an interpretation, not proof. */

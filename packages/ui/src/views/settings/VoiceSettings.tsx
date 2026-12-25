@@ -173,7 +173,7 @@ export function VoiceSettings({ local, assistantName }: { local: boolean; assist
 function ServiceRow({ service, local, onChange, onError }: {
   service: SpeechServiceStatus; local: boolean;
   /** Something changed: the voices are read again, and it settles once they are. */
-  onChange(): Promise<void>; onError(message: string | null): void;
+  onChange(): Promise<unknown>; onError(message: string | null): void;
 }) {
   const api = useClient();
   const [key, setKey] = useState("");

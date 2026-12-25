@@ -76,6 +76,9 @@ export interface EditorHandle {
   flush(): Promise<boolean>;
   /** Takes the file's version and shows it (after "changed elsewhere": use theirs). */
   load(text: string, fp: string | null): void;
+  /** Nothing here waits to be saved and the file changed elsewhere: what changed is put in where it stands, the cursor
+   * and ⌘Z staying with the words they are in. */
+  follow(text: string, fp: string): void;
   /** The page as Markdown, for "save as a new page" when this one cannot be saved. */
   markdown(): string;
   /** The user kept these words as a separate page. Only later edits need recovery. */
@@ -309,16 +312,18 @@ export function NoteEditor(props: NoteEditorProps) {
     void putFiles(editor, chosen, at, detail.id, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.input?.onFiled?.(kept); });
   };
 
+  const load = (text: string, fp: string | null) => {
+    placed.current = false;
+    saving.standOn(text, fp);
+    const editor = view.current;
+    if (editor) { editor.updateState(stateFor(saving.page.current.parsed)); tellBlank(editor.state.doc); }
+    redraw();
+  };
   useImperativeHandle(handle, () => ({
     id: detail.id,
     flush: saving.flush,
-    load(text, fp) {
-      placed.current = false;
-      saving.standOn(text, fp);
-      const editor = view.current;
-      if (editor) { editor.updateState(stateFor(saving.page.current.parsed)); tellBlank(editor.state.doc); }
-      redraw();
-    },
+    load,
+    follow(text, fp) { if (!saving.follow({ text, fp })) load(text, fp); },
     markdown() {
       return view.current ? writeBlocks(docToBlocks(view.current.state.doc)) : saving.page.current.text;
     },

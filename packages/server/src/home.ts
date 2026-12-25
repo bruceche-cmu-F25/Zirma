@@ -19,6 +19,7 @@ import { keepSnapshots, type Snapshot } from "./snapshots.ts";
 import { FileStore, type FileStoreOptions } from "./files.ts";
 import { createTitler } from "./titles.ts";
 import { gateWords } from "./gate-words.ts";
+import { turnPrompt } from "./turn-prompt.ts";
 import { Terminals } from "./terminals.ts";
 import { SessionArchives } from "./archives.ts";
 import { Processes } from "./processes.ts";
@@ -190,6 +191,8 @@ export function openHome(options: HomeOptions): Home {
     // Zirma's own data directories always ask (the core knows them: stage.ts zirmaDataDirs); this world too, wherever it was opened.
     protectedDirs: [options.dataDir],
     gateWords,
+    // What each turn puts around the user's words for the model (turn-prompt.md).
+    prompt: turnPrompt,
   });
   let current: Promise<void> = Promise.resolve();
   const kick = () => {

@@ -186,6 +186,11 @@ test("just finished: replies not yet read, a development session marked as one",
   ] });
   const model = todayModel(day, at(8, 10));
   assert.deepEqual(model.done.map((item) => [item.title, item.sub, item.session, item.conversationId]), [["Add search", "", true, "c2"], ["Broadband compared", "Compare three plans", false, "c1"]]);
+
+  // However many there are: the page counts the ones it does not name, so none is left out here.
+  const many = todayModel(state({ conversations: Array.from({ length: 12 }, (_, n) => conversation(`m${n}`, { title: `Done ${n}`, unreadReplyId: "x", updatedAt: iso(7, n) })) }), at(8, 10));
+  assert.equal(many.done.length, 12);
+  assert.equal(many.done[0].title, "Done 11", "the newest first");
 });
 
 test("the line: what is over folds away, what waits sits at now, then the day in order, then what has no hour, then tomorrow", () => {

@@ -54,8 +54,8 @@ process.on("message", async (message: ToWorker) => {
     return;
   }
   if (message.type === "title") {
-    if (message.goal === "fail") send({ type: "title_result", id: message.id, error: "no key" });
-    else send({ type: "title_result", id: message.id, title: `「${message.goal}」 with ${message.model ?? "default"}` });
+    if (message.ask.user === "fail") send({ type: "title_result", id: message.id, error: "no key" });
+    else send({ type: "title_result", id: message.id, title: `「${message.ask.user}」 with ${message.model ?? "default"}` });
     return;
   }
   if (message.type === "shutdown") {
@@ -64,7 +64,7 @@ process.on("message", async (message: ToWorker) => {
   }
   const { run, job } = message;
   warm.add(job.thread);
-  const goal = job.prompt.goal;
+  const goal = job.goal;
   send({ type: "text", run, text: "thinking" });
   send({ type: "usage", run, usage: { model: job.model ?? "fake/default", thinking: job.thinking ?? "off", tokens: 1200, contextWindow: 100000, percent: 1.2 } });
   if (goal.startsWith("tool ")) {
@@ -97,7 +97,7 @@ process.on("message", async (message: ToWorker) => {
   } else if (goal === "stubborn") {
     process.argv.push("--stubborn-seen");
   } else if (goal === "who") {
-    send({ type: "done", run, reply: `${job.thread} history=${job.history ? "yes" : "no"} model=${job.model ?? "-"} pid=${process.pid}` });
+    send({ type: "done", run, reply: `${job.thread} history=${job.recap ? "yes" : "no"} model=${job.model ?? "-"} pid=${process.pid}` });
   } else {
     send({ type: "done", run, reply: `echo: ${goal}` });
   }

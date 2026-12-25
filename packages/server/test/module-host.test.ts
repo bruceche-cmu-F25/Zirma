@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, finishRun, openWorld, submitRun, claimNextRun, getConversation, getRun, getTicket, listConversations, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
+import { CORE_MIGRATIONS, finishRun, openWorld, submitRun, claimNextRun, getConversation, getRun, getTicket, latestTicket, listConversations, recordDomainEvent, withCoreContext, type EnginePort } from "@zirma/core";
 import { assistantTools, moduleMigrations, defineBridge, defineModule, type JobClock, type ZirmaModule } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, taskChanges } from "@zirma/module-notes";
 import { addFromNote, calendarTodoBridge, completeTodo, listTodos, noteTodoBridge, todoModule, updateTodo, type CalendarView } from "@zirma/module-todo";
@@ -63,7 +63,7 @@ test("a bridge is put up only when every module it joins is here; one that canno
   }
 });
 
-test("a job that is due runs under its own profile, out of the user's chats; one that fails is told, and the others are still asked", async () => {
+test("a job that is due runs under its own profile, out of the user's chats; one that cannot start leaves nothing, and the others are still asked", async () => {
   const clocks: JobClock[] = [];
   const noted: string[] = [];
   let due = true;
@@ -71,7 +71,7 @@ test("a job that is due runs under its own profile, out of the user's chats; one
     id: "demo", title: "Demo", migrations: [], ops: [], tools: [],
     jobs: {
       // Asked first: it cannot be started.
-      broken: { instructions: "x", tools: [], due: () => ({ requestId: "demo-broken:1", goal: "Tidy", title: "Broken", started: () => { throw new Error("cannot note it"); }, failed: () => noted.push("broken failed") }) },
+      broken: { instructions: "x", tools: [], due: () => ({ requestId: "demo-broken:1", goal: "Tidy", title: "Broken", started: () => { throw new Error("cannot note it"); } }) },
       tidy: {
         instructions: "You tidy.", tools: [],
         due: (_world, clock) => {
@@ -90,14 +90,13 @@ test("a job that is due runs under its own profile, out of the user's chats; one
     const started = tickModuleJobs(home, 1_000).filter((one) => one.job === "demo-tidy");
     assert.equal(started.length, 1);
     const runId = started[0].runId;
-    assert.deepEqual(noted, ["broken failed", runId]);
+    assert.deepEqual(noted, [runId]);
     assert.ok(lines.some((line) => /demo-broken: cannot note it/.test(line)));
-    assert.equal(clocks[0].runState(runId), "unfinished");
-    assert.equal(clocks[0].runState("no-such-run"), "gone");
+    assert.equal(latestTicket(home.world, { module: "demo", job: "broken" }), null, "the start that failed left no ticket");
+    assert.deepEqual(clocks[0], { now: 1_000 });
     for (let i = 0; i < 50 && getRun(home.world, runId).run.state !== "completed"; i++) { await new Promise((resolve) => setTimeout(resolve, 20)); await home.idle(); }
     const { run } = getRun(home.world, runId);
     assert.equal(run.profile, "demo-tidy");
-    assert.equal(clocks[0].runState(runId), "completed");
     const conversation = getConversation(home.world, run.conversationId);
     assert.equal(conversation.title, "Tidying");
     assert.ok(conversation.archivedAt, "kept in the archive");
@@ -109,16 +108,14 @@ test("a job that is due runs under its own profile, out of the user's chats; one
 });
 
 test("failed registration leaves no claimable job, even across ticks, and recovery wakes the worker once", () => {
-  const failures: boolean[] = [];
   let registered = false;
   const demo = defineModule({
     id: "demo", title: "Demo", migrations: [], ops: [], tools: [],
     jobs: { tidy: {
       instructions: "Tidy.", tools: [],
-      due: (world, clock) => ({
+      due: (_world, clock) => ({
         requestId: `demo-tidy:${clock.now}`, goal: "Tidy", title: "Tidying",
         started: () => { if (!registered) throw new Error("cannot register"); },
-        failed: () => failures.push(world.inTx()),
       }),
     } },
   });
@@ -129,7 +126,6 @@ test("failed registration leaves no claimable job, even across ticks, and recove
   try {
     assert.deepEqual(tick(1_000), []);
     assert.deepEqual(tick(31_000), []);
-    assert.deepEqual(failures, [false, false]);
     assert.deepEqual(wakes, []);
     assert.equal(claimNextRun(world, "worker"), null);
     registered = true;
@@ -149,7 +145,7 @@ test("a wake-up error cannot undo registration of a committed job", () => {
   try {
     assert.throws(() => startJob({ ...home, kick: () => { throw new Error("wake failed"); } }, "demo", "tidy", {
       requestId: "demo-tidy:1", goal: "Tidy", title: "Tidying",
-      started: (id) => noted.push(id), failed: () => noted.push("failed"),
+      started: (id) => noted.push(id),
     }), /wake failed/);
     assert.deepEqual(noted, [claimNextRun(home.world, "worker")?.id]);
   } finally {

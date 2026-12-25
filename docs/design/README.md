@@ -82,6 +82,7 @@
 | [unattended-rules.md](unattended-rules.md) | 没人在时的规矩写在工具身上：要你在的工具自己标出来，executor 一处拿掉；Zirma 的数据文件夹由核心自己知道 |
 | [job-runs.md](job-runs.md) | 后台差事只记一种账：核心的差事单，运行结束单子跟着结，许可只问一处，失败再试的规则写一遍 |
 | [reads.md](reads.md) | 快照以外的读只写一遍：界面一个 `reads.ts` 记着所有读，跟着模块快照的版本号再读，晚到的回答丢掉，读不到照 errors.md 说 |
+| [turn-prompt.md](turn-prompt.md) | 一次提问怎么说给模型：开场、前情、起标题的话都在服务端写好，适配器按顺序转交，不再每个引擎抄一份 |
 
 ## 设置、账号、开发
 

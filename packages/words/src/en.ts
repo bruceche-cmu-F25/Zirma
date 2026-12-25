@@ -110,7 +110,7 @@ export const en: Record<keyof typeof zh, string> = {
 
   // Command palette
   "pal.label": "Search",
-  "pal.placeholder": "Search pages, todos, events, mail, sites…",
+  "pal.placeholder": "Search pages, todos, events, mail, links…",
   "pal.go": "Go to {title}",
   "pal.conversation": "Conversation",
   "pal.top": "Top hit",

@@ -5,8 +5,8 @@
  * own). A link with no category and no one who filed it is one nobody has decided about; one with no category that
  * the user filed is one they want left there. Only the first kind is ever filed on its own.
  */
-import { localDate, recordDomainEvent, type Migration, type World } from "@zirma/module-kit";
-import type { AutoFileState } from "./types.ts";
+import { carryTicket, localDate, recordDomainEvent, TICKET_KEY, type Migration, type World } from "@zirma/module-kit";
+import { LINK_MODULE, type AutoFileState } from "./types.ts";
 
 export type FiledBy = "user" | "zirma";
 
@@ -130,4 +130,54 @@ ALTER TABLE link_autofile ADD COLUMN sweep TEXT;
 export const FILE_FAIL_MIGRATION: Migration = {
   id: "link:11",
   sql: "ALTER TABLE link_file_passes ADD COLUMN failed INTEGER NOT NULL DEFAULT 0 CHECK (failed IN (0, 1));",
+};
+
+/** Zirma's filing passes, as job tickets know them (docs/design/job-runs.md): one job, about all the links at once. */
+export const FILE_JOB = { module: LINK_MODULE, job: "file" } as const;
+
+/** Each pass is kept on its run's job ticket (job-runs.md J5): whether its run is going on, came off or not, is the
+ * ticket's to say, and the pass goes with the ticket once that is long settled. Its run's id and the one slot for the
+ * pass going on (`link_autofile.run`) go; that at most one pass is not finished yet is kept by an index instead. A
+ * pass carried over is settled as it was; the one going on, as its run stands now; one left unfinished by a crash,
+ * as one whose run failed. */
+export const FILE_TICKET_MIGRATION: Migration = {
+  id: "link:12",
+  sql: `
+CREATE TABLE link_file_passes_new (
+  id TEXT PRIMARY KEY NOT NULL CHECK (length(id) BETWEEN 1 AND 64),
+  ticket TEXT NOT NULL UNIQUE ${TICKET_KEY},
+  kind TEXT NOT NULL CHECK (kind IN ('auto', 'sweep')),
+  sweep TEXT,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  item_ids TEXT NOT NULL DEFAULT '[]',
+  filed TEXT NOT NULL DEFAULT '[]',
+  made TEXT NOT NULL DEFAULT '[]',
+  deferred TEXT NOT NULL DEFAULT '[]',
+  undone INTEGER NOT NULL DEFAULT 0 CHECK (undone IN (0, 1)),
+  seen INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0, 1)),
+  failed INTEGER NOT NULL DEFAULT 0 CHECK (failed IN (0, 1))
+) STRICT;
+`,
+  apply(db) {
+    const current = db.prepare("SELECT run FROM link_autofile WHERE one = 1").get()?.run as string | null | undefined;
+    const put = db.prepare(`INSERT INTO link_file_passes_new (id, ticket, kind, sweep, started_at, ended_at, item_ids, filed, made, deferred, undone, seen, failed)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of db.prepare("SELECT * FROM link_file_passes ORDER BY started_at, rowid").all()) {
+      const going = !row.ended_at && row.id === current;
+      const endedAt = (row.ended_at as string | null) ?? (going ? null : row.started_at as string);
+      const failed = going ? 0 : row.ended_at ? row.failed as number : 1;
+      const ticket = carryTicket(db, {
+        ...FILE_JOB, subject: null, run: (row.run_id as string | null) ?? null, was: going ? "open" : failed ? "failed" : "done",
+        at: endedAt ?? row.started_at as string, completes: true,
+      });
+      put.run(row.id as string, ticket, row.kind as string, row.sweep as string | null, row.started_at as string, endedAt, row.item_ids as string,
+        row.filed as string, row.made as string, row.deferred as string, row.undone as number, row.seen as number, failed);
+    }
+    db.exec(`DROP TABLE link_file_passes;
+ALTER TABLE link_file_passes_new RENAME TO link_file_passes;
+CREATE INDEX link_file_passes_ended ON link_file_passes(ended_at);
+CREATE UNIQUE INDEX link_file_passes_going ON link_file_passes(ended_at IS NULL) WHERE ended_at IS NULL;
+ALTER TABLE link_autofile DROP COLUMN run;`);
+  },
 };

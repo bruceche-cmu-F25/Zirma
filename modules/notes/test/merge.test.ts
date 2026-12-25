@@ -7,10 +7,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimNextRun, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, openTicket, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, missingOwn, readMaterialNow, startTidy, tidyStates, type ReadPdf } from "../src/index.ts";
 import { applyHeld, askTidy, TIDY_PROFILE, tidyStarted, undoTidy } from "../src/tidy.ts";
+import { NOTE_MODULE } from "../src/follow.ts";
 import { lineWords, ownLines } from "../src/merge.ts";
 
 const MINE = "- 找一条线把两类分开，要离两边最远\n- margin = 2/||w||  ??为什么是这个\n- RBF 核的 γ 越大越平滑\n- 作业 6 下周三交\n\n![[第20讲 课件.pdf]]\n";
@@ -97,7 +98,7 @@ test("merging with a file: the run is told the file and may read it, and only it
   assert.match(asked.goal, /\[\[path\/to\/file\.pdf#page=N\|p\.N\]\]/);
   assert.match(asked.goal, /对不上：/);
   const run = newRun();
-  tidyStarted(world, asked.id, run);
+  tidyStarted(world, asked, openTicket(world, { module: NOTE_MODULE, job: "tidy", subject: asked.permit.page, run }).id);
 
   const read = as(run, "note_material_read", { pages: "2-3" });
   assert.match(read, /\[p\.2\]\n超平面/);
@@ -123,7 +124,7 @@ test("a merge that changed a line of the user's is not written: it waits, saying
   const asked = askTidy(world, library, { page, fp: library.read(page)!.fp, material }, "zh");
   assert.ok(asked.ok);
   const run = newRun();
-  tidyStarted(world, asked.id, run);
+  tidyStarted(world, asked, openTicket(world, { module: NOTE_MODULE, job: "tidy", subject: asked.permit.page, run }).id);
   const said = as(run, "note_tidy", { text: MERGED.replace("RBF 核的 γ 越大越平滑", "RBF 核的 γ 越大，边界越弯") });
   assert.match(said, /^Not written: 1 of the user's lines/);
   assert.equal(file(), MINE);
@@ -145,7 +146,7 @@ test("words pasted into a page with notes are merged the same way: the pasted li
   assert.doesNotMatch(asked.goal, /<pasted>/);
   assert.match(asked.goal, /note_material_read/);
   const run = newRun(asked.goal);
-  tidyStarted(world, asked.id, run);
+  tidyStarted(world, asked, openTicket(world, { module: NOTE_MODULE, job: "tidy", subject: asked.permit.page, run }).id);
   assert.match(as(run, "note_material_read", {}), /<pasted>\n老师补充：软间隔/);
   assert.match(as(run, "note_material_read", {}), /Read more with offset: 20000/);
   assert.match(as(run, "note_material_read", { offset: 20_000 }), /最后一行\n<\/pasted>$/);

@@ -8,10 +8,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimNextRun, CORE_MIGRATIONS, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { claimNextRun, CORE_MIGRATIONS, openTicket, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
 import { jobProfiles } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, missingOwn, readMaterialNow, tidyStates, unsourcedLines } from "../src/index.ts";
 import { askTidy, TIDY_PROFILE, tidyStarted } from "../src/tidy.ts";
+import { NOTE_MODULE } from "../src/follow.ts";
 import { explainedLines, ownLines } from "../src/merge.ts";
 import { findMaterial, keepWebPage, readMaterial } from "../src/material.ts";
 import { parseCsv, profile as csvProfile, rowsText, sampleRows } from "../src/csv.ts";
@@ -103,7 +104,7 @@ test("a page holding only a file is explained: told the rules and the user's wor
   assert.match(asked.goal, /> \[!explain\] 讲解/);
   assert.match(asked.goal, /<explain_rules>\n先一句话说这是什么/);
   const run = newRun();
-  tidyStarted(world, asked.id, run);
+  tidyStarted(world, asked, openTicket(world, { module: NOTE_MODULE, job: "tidy", subject: asked.permit.page, run }).id);
   // A line of its own outside the block: sent back, twice at most.
   const loose = EXPLAINED(file.path).replace("## 重点", "## 重点\n\n- 这篇很重要");
   assert.match(as(run, "note_tidy", { text: loose }), /^Not written yet: 1 line outside the explained block does not end with a source[\s\S]*"- 这篇很重要"/);
@@ -121,7 +122,7 @@ test("a page that keeps a line without a source after being told twice is held, 
   const asked = askTidy(world, library, { page: "读论文/Attention", fp: library.read("读论文/Attention")!.fp, material: file }, "zh");
   assert.ok(asked.ok);
   const run = newRun();
-  tidyStarted(world, asked.id, run);
+  tidyStarted(world, asked, openTicket(world, { module: NOTE_MODULE, job: "tidy", subject: asked.permit.page, run }).id);
   const loose = EXPLAINED(file.path) + "- 没有出处的一行\n";
   as(run, "note_tidy", { text: loose });
   as(run, "note_tidy", { text: loose });

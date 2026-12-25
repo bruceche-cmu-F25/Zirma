@@ -109,7 +109,7 @@ export const zh = {
 
   // Command palette
   "pal.label": "搜索",
-  "pal.placeholder": "搜索页面、待办、日程、邮件、网站…",
+  "pal.placeholder": "搜索页面、待办、日程、邮件、链接…",
   "pal.go": "去「{title}」",
   "pal.conversation": "对话",
   "pal.top": "最佳匹配",

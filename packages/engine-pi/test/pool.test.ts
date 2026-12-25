@@ -31,7 +31,7 @@ const until = async (done: () => boolean, what: string, ms = 10_000) => {
 
 const noExternal: EngineRequest["external"] = { before: async () => ({ step: "", go: false, tell: "no" }), after: () => {} };
 function request(goal: string, tools: EngineTool[] = [], extra: Partial<EngineRequest> = {}): EngineRequest {
-  return { thread: "t1", goal, instructions: "", history: [], tools, today: "2026-11-18", timezone: "UTC", external: noExternal, ...extra };
+  return { thread: "t1", goal, opening: "", instructions: "", history: [], recap: null, tools, today: "2026-11-18", timezone: "UTC", external: noExternal, ...extra };
 }
 
 test("a tool call travels to the home node and its result goes back to the model; text streams", async () => {
@@ -82,7 +82,7 @@ test("aborting stops the worker's run; a worker that ignores it is killed", asyn
 test("warm workers are reused, parallel runs get their own, idle ones stop", async () => {
   const pool = engine({ idleMs: 200 });
   const first = (await pool.submit(request("who"), new AbortController().signal)).reply;
-  const second = (await pool.submit(request("who", [], { thread: "t2", history: [{ role: "user", text: "earlier" }] }), new AbortController().signal)).reply;
+  const second = (await pool.submit(request("who", [], { thread: "t2", history: [{ role: "user", text: "earlier" }], recap: "User: earlier" }), new AbortController().signal)).reply;
   assert.equal(first.split("pid=")[1], second.split("pid=")[1], "the same warm worker");
   assert.match(first, /^t1 history=no/);
   assert.match(second, /^t2 history=yes/);
@@ -260,9 +260,11 @@ test("through the core: the model's tool writes under the run's lease; a crash k
   w.close();
 });
 
-test("a title is one request to a worker, with the conversation's model; a failure is an error", async () => {
+test("a title is one request to a worker, with the words Zirma wrote and the conversation's model; a failure is an error", async () => {
   const pool = engine();
-  assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: "openai/gpt-5.4" }), "「trip」 with openai/gpt-5.4");
-  assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: null }), "「trip」 with default");
-  await assert.rejects(() => pool.title!({ goal: "fail", reply: "ok", model: null }), /no key/);
+  const ask = (user: string) => ({ system: "Name it.", user });
+  // The fake model names the conversation after what it was asked: the words reach the worker as they are.
+  assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: "openai/gpt-5.4", ask: ask("User: trip") }), "「User: trip」 with openai/gpt-5.4");
+  assert.equal(await pool.title!({ goal: "trip", reply: "ok", model: null, ask: ask("User: trip") }), "「User: trip」 with default");
+  await assert.rejects(() => pool.title!({ goal: "trip", reply: "ok", model: null, ask: ask("fail") }), /no key/);
 });

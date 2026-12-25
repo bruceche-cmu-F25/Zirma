@@ -1,7 +1,8 @@
 import type { Node as PmNode } from "prosemirror-model";
-import type { Decoration, EditorView, NodeView } from "prosemirror-view";
+import type { Decoration, EditorView, NodeView, ViewMutationRecord } from "prosemirror-view";
 import { t } from "../../i18n/index.ts";
 import { taskOf, type TaskMark } from "./embeds.ts";
+import { ownDrawing } from "./ownDrawing.ts";
 
 /** A list item: its marker (a to-do's box), its words, and, on a to-do of a page being written, "to todos" or "on your
  * todos" (`tasksPlugin`) at the row's end, beside the words: they wrap before it, so it never drops onto a line of its
@@ -80,7 +81,5 @@ export class ItemView implements NodeView {
   stopEvent(event: Event) {
     return !!this.taskEl && this.taskEl.contains(event.target as Node);
   }
-  ignoreMutation(mutation: MutationRecord | { type: "selection"; target: Node }) {
-    return mutation.type !== "selection" && !this.contentDOM.contains(mutation.target as Node);
-  }
+  ignoreMutation(mutation: ViewMutationRecord) { return ownDrawing(this, mutation); }
 }

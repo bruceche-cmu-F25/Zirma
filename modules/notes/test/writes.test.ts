@@ -70,6 +70,17 @@ test("save: written over the version read; refused when the page changed since, 
   tidy();
 });
 
+test("save: one that cannot be written leaves the page as it was and nothing beside it, however often it is tried", () => {
+  const { write, text, library, inTx, tidy } = setup();
+  write("页", "v0\n");
+  const base = library.read("页")!.fp;
+  const full = () => { throw new Error("ENOSPC: no space left on device"); };
+  for (let tries = 0; tries < 3; tries++) assert.throws(() => atSwap(full, () => inTx((writes) => writes.save("页", base, "mine\n"))), /ENOSPC/);
+  assert.equal(text("页"), "v0\n");
+  tidy();
+  assert.deepEqual(inTx((writes) => writes.save("页", base, "mine\n")), { written: fingerprint("mine\n") }, "and is written once it can be");
+});
+
 test("save: another app writing in the very instant keeps its version, and the save is not written", () => {
   const { write, text, library, inTx, tidy, path } = setup();
   write("页", "v0\n");
@@ -115,6 +126,26 @@ test("create: refused when the name is taken, or taken in the very instant; roll
   rolledBack((writes) => { writes.create("再", "mine\n"); writeFileSync(path("再"), "typed right after\n"); });
   assert.equal(text("再"), "typed right after\n");
   assert.equal(text("页"), "theirs\n");
+  tidy();
+});
+
+test("move: only the case of the name changes; rolled back, it is as it was; another page with that name is not written over", () => {
+  const { root, write, inTx, rolledBack, library, tidy } = setup();
+  const names = () => readdirSync(root, { recursive: true }).map(String).filter((name) => /^kafka/i.test(name)).sort();
+  write("kafka", "words\n");
+  write("kafka/Topics", "under it\n");
+  const before = names();
+  rolledBack((writes) => writes.move("kafka", "Kafka"));
+  assert.deepEqual(names(), before);
+  inTx((writes) => writes.move("kafka", "Kafka"));
+  assert.deepEqual(names(), ["Kafka", "Kafka.md", "Kafka/Topics.md"]);
+  assert.equal(library.read("Kafka")!.text, "words\n");
+  // Only where the disk tells the two names apart can there be another page by this one.
+  if (!existsSync(join(root, "kafka.md"))) {
+    write("kafka", "another page\n");
+    assert.throws(() => inTx((writes) => writes.move("Kafka", "kafka")), { code: "exists" });
+    assert.equal(library.read("kafka")!.text, "another page\n");
+  }
   tidy();
 });
 

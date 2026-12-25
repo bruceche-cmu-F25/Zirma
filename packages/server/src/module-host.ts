@@ -9,8 +9,7 @@
  *
  * Nothing in this file knows a module by name.
  */
-import { onEvents, openTicket, runState, submitRun, updateConversation } from "@zirma/core";
-import { runIs } from "@zirma/protocol";
+import { onEvents, openTicket, submitRun, updateConversation } from "@zirma/core";
 import type { BridgeHost, JobClock, JobRun, ModuleBridge } from "@zirma/module-kit";
 import type { Home } from "./home.ts";
 
@@ -20,40 +19,24 @@ const JOBS_EVERY_MS = 30_000;
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function clockAt(world: Home["world"], now: number): JobClock {
-  return {
-    now,
-    runState(runId) {
-      const state = runState(world, runId);
-      if (state === null) return "gone";
-      if (runIs(state, "unfinished")) return "unfinished";
-      return state === "completed" ? "completed" : "failed";
-    },
-  };
-}
-
 /** Starts a run of a module's job: under the job's own profile (`<module>-<job>`), in a conversation of its own that
  * is archived from the start (not one of the user's chats, but kept, so what was read and written can be looked at
  * afterwards). The one way such a run is started, whether the clock found it due or the module asked for it now. Its
  * job ticket is opened with it (core job-tickets.ts).
- * If it cannot be started, the job is told (`failed`) and the error thrown on. */
+ * If it cannot be started, nothing of it is left (the module's `started` was in the same transaction) and the error
+ * is thrown on. */
 export function startJob(home: Pick<Home, "world" | "modules" | "kick">, module: string, name: string, due: JobRun, now = Date.now()): string {
-  if (!home.modules.find((one) => one.id === module)?.jobs?.[name]) throw new Error(`Module ${module} has no job ${name}`);
+  const job = home.modules.find((one) => one.id === module)?.jobs?.[name];
+  if (!job) throw new Error(`Module ${module} has no job ${name}`);
   const { world } = home;
-  let runId: string;
-  try {
-    runId = world.tx(() => {
-      const { run } = submitRun(world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
-      updateConversation(world, run.conversationId, { title: due.title, archived: true, now });
-      const ticket = openTicket(world, { module, job: name, subject: due.subject ?? null, run: run.id, now });
-      due.started(run.id, ticket.id);
-      return run.id;
-    });
-  } catch (error) {
-    due.failed?.(error);
-    throw error;
-  }
-  // The run is now claimable. A wake-up error must not tell the module to forget it.
+  const runId = world.tx(() => {
+    const { run } = submitRun(world, { requestId: due.requestId, goal: due.goal, profile: `${module}-${name}`, now });
+    updateConversation(world, run.conversationId, { title: due.title, archived: true, now });
+    const ticket = openTicket(world, { module, job: name, subject: due.subject ?? null, run: run.id, now, completes: job.doneWhenCompleted === true });
+    due.started(run.id, ticket.id);
+    return run.id;
+  });
+  // The run is now claimable.
   home.kick();
   return runId;
 }
@@ -62,7 +45,7 @@ export function startJob(home: Pick<Home, "world" | "modules" | "kick">, module:
  * you like: a job with a run under way answers that nothing is due. One job failing does not keep the others from
  * being asked. */
 export function tickModuleJobs(home: Pick<Home, "world" | "modules" | "kick" | "log">, now = Date.now()): Array<{ job: string; runId: string }> {
-  const clock = clockAt(home.world, now);
+  const clock: JobClock = { now };
   const started: Array<{ job: string; runId: string }> = [];
   for (const module of home.modules) {
     for (const [name, job] of Object.entries(module.jobs ?? {})) {

@@ -9,9 +9,10 @@
  * elsewhere. */
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { acceptingProposal, getProposal, operatorLog, ProposalStateError, type World } from "@zirma/module-kit";
-import { fingerprint, LibraryError, TRASH_DIR, VERSIONS_DIR, type Library } from "./library.ts";
+import { type Move, movedPath } from "./follow.ts";
+import { fingerprint, LibraryError, parentOf, TRASH_DIR, VERSIONS_DIR, type Library } from "./library.ts";
 
 /** A page's text and its fingerprint, as the file holds it now. */
 type Held = { text: string; fp: string };
@@ -56,9 +57,8 @@ export function pageWrites(world: World, library: Library): PageWrites {
   });
   return {
     save(page, base, text) {
-      const proposal = acceptingProposal();
-      const pending = proposal && base !== null && world.path !== ":memory:"
-        ? prepareEdit(world, library, proposal, page, fingerprint(text)) : null;
+      const proposal = recordedProposal(world);
+      const pending = proposal && base !== null ? prepareEdit(world, library, proposal, page, fingerprint(text)) : null;
       const swap = files.swap(page, base, text, pending);
       if ("refused" in swap) return { left: swap.refused };
       if ("displaced" in swap) return { left: swap.displaced };
@@ -86,14 +86,18 @@ export function pageWrites(world: World, library: Library): PageWrites {
       onRollback(page, () => { files.trash(page, {}, place); return true; });
     },
     move(from, to) {
-      const before = library.read(from)?.fp;
-      const folder = files.folderId(from);
+      const moved: Moved = { from, to, file: library.read(from)?.fp ?? null, folder: files.folderId(from) };
+      const proposal = recordedProposal(world);
+      const record = proposal ? prepareMove(world, library, proposal, moved) : null;
       files.move(from, to);
+      carryPending(world, library, from, to);
       onRollback(to, () => {
-        // A page changed since, or a folder another app put in its place, is not moved back over: both are kept.
-        if (library.read(to)?.fp !== before || files.folderId(to) !== folder) return false;
-        files.move(to, from);
-        return true;
+        // Not to be moved back now (a folder that cannot be written): its record stays, for the next start.
+        record?.keep(true);
+        const back = files.moveBack(moved);
+        record?.keep(false);
+        if (back) carryPending(world, library, to, from);
+        return back;
       });
     },
     setAside(page) {
@@ -115,6 +119,17 @@ export function pageWrites(world: World, library: Library): PageWrites {
 
 const titleOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 
+/** Whether two paths lead to one entry on the disk: on a Mac, the same name in another case. Not told by `realpathSync`,
+ * which hands a name back in the case it was asked with. */
+function sameEntry(one: string, other: string): boolean {
+  const [a, b] = [one, other].map((path) => lstatSync(path, { throwIfNoEntry: false, bigint: true }));
+  return !!a && !!b && a.ino === b.ino && a.dev === b.dev;
+}
+
+/** A page moved with its folder of pages, and what each was before, so that only the same ones are moved back: the
+ * file's fingerprint, and the folder's id. Null: there was none. */
+interface Moved { from: string; to: string; file: string | null; folder: string | null }
+
 /** The files themselves, with nothing kept for a rollback: only `pageWrites` uses these. */
 class PageFiles {
   private readonly library: Library;
@@ -134,13 +149,20 @@ class PageFiles {
     if ((base === null && current) || (base !== null && current?.fp !== base)) return { refused: current ? { text: current.text, fp: current.fp } : null };
     mkdirSync(dirname(path), { recursive: true });
     const temporary = pending?.temporary ?? join(dirname(path), `.${randomBytes(6).toString("hex")}.zirma-saving`);
-    writeFileSync(temporary, text, { flush: !!pending });
-    this.library.beforeSwap?.(id);
     let aside: string | null = null;
-    if (existsSync(path)) {
-      aside = pending?.original ?? this.versionPath(id);
-      mkdirSync(dirname(aside), { recursive: true });
-      renameSync(path, aside);
+    try {
+      writeFileSync(temporary, text, { flush: !!pending });
+      this.library.beforeSwap?.(id);
+      if (existsSync(path)) {
+        aside = pending?.original ?? this.versionPath(id);
+        mkdirSync(dirname(aside), { recursive: true });
+        renameSync(path, aside);
+      }
+    } catch (error) {
+      // Not written (the disk is full): the page is as it was, and a save tried again and again leaves no half file
+      // each time. A prepared one is its record's to clear (`prepareEdit`).
+      if (!pending) rmSync(temporary, { force: true });
+      throw error;
     }
     renameSync(temporary, path);
     const written = fingerprint(text);
@@ -177,11 +199,10 @@ class PageFiles {
     const hasFile = existsSync(file), hasFolder = existsSync(folder) && lstatSync(folder).isDirectory();
     if (!hasFile && !hasFolder) throw new LibraryError("not_found", `No page ${from}`);
     const toFile = this.library.file(to), toFolder = this.library.folder(to);
-    // The same name in another case is the same page on macOS: renaming to it is allowed.
+    // The same name in another case is the same page on macOS: renaming to it is allowed. On a volume that tells the
+    // two apart it may be another page, which is not written over.
     const sameIgnoringCase = from.toLowerCase() === to.toLowerCase();
-    // Even case-only changes must not overwrite a different entry on a case-sensitive volume.
-    const taken = (source: string, target: string) => existsSync(target) &&
-      (!sameIgnoringCase || !existsSync(source) || realpathSync(source) !== realpathSync(target));
+    const taken = (source: string, target: string) => existsSync(target) && !(sameIgnoringCase && sameEntry(source, target));
     if (taken(file, toFile) || taken(folder, toFolder)) throw new LibraryError("exists", `A page is already called ${titleOf(to)}`);
     mkdirSync(dirname(toFile), { recursive: true });
     if (hasFile) renameSync(file, toFile);
@@ -193,10 +214,35 @@ class PageFiles {
     }
   }
 
-  /** What tells a page's folder apart from another under the same name (one another app put in its place). */
+  /** Takes a move back, or as much of it as was made: its file and its folder go one after the other, and the process
+   * may have stopped in between. All of it or nothing: a page changed since, or a folder another app put in its
+   * place, is not moved, nor is anything moved over a page that took the old name since. Answers whether the page is
+   * where it was. */
+  moveBack({ from, to, file, folder }: Moved): boolean {
+    const parts = [
+      { had: file, id: (page: string) => this.library.read(page)?.fp ?? null, path: (page: string) => this.library.file(page) },
+      { had: folder, id: (page: string) => this.folderId(page), path: (page: string) => this.library.folder(page) },
+    ].map(({ had, id, path }) => ({
+      had, path, there: id(to),
+      // Only the case differs and both names find it: which of them it has is not told, and it is moved back either way.
+      here: sameEntry(path(from), path(to)) ? null : id(from),
+    }));
+    const away = parts.filter((part) => part.had !== null && part.here === null && part.there === part.had);
+    const home = parts.filter((part) => part.had !== null && part.here === part.had);
+    if (!away.length) return home.length === parts.filter((part) => part.had !== null).length;
+    // What there was none of must still be missing, at both names.
+    const none = parts.filter((part) => part.had === null && part.here === null && part.there === null);
+    if (away.length + home.length + none.length < parts.length) return false;
+    mkdirSync(dirname(this.library.file(from)), { recursive: true });
+    for (const part of away) renameSync(part.path(to), part.path(from));
+    return true;
+  }
+
+  /** What tells a page's folder apart from another under the same name (one another app put in its place). It stays
+   * the same through a restart of the Mac, so not by the disk's number, which may not. */
   folderId(id: string): string | null {
     const stat = lstatSync(this.library.folder(id), { throwIfNoEntry: false, bigint: true });
-    return stat ? `${stat.dev}:${stat.ino}` : null;
+    return stat ? String(stat.ino) : null;
   }
 
   /** Moves a page and its sub-pages into `.trash/<when>/` (or `place`, to put back what was taken out of it). */
@@ -248,41 +294,85 @@ class PageFiles {
   }
 }
 
-/** A proposed edit can be one of several writes under one SQLite decision. Keep the actual file displaced by
- * each swap until the outer transaction ends. The record beside the database names it, without copying the
- * page's words. Publish that record before moving either file. Recovery runs in reverse write order, as a
- * proposal can bring lines to a page and edit the same page again. */
+/* ── What a proposal changed, if the process goes away halfway ── */
+
+/** A proposed change can be one of several writes under one SQLite decision, so each leaves a record beside the
+ * database before it touches a page file, and the record goes when the outer transaction ends. Recovery reads them in
+ * reverse write order, as a proposal can bring lines to a page and edit the same page again, or rename it in between.
+ *
+ * An edit: the actual file displaced by the swap is kept until then. The record names it, without copying the page's
+ * words. */
 interface EditRecord { root: string; proposal: string; page: string; written: string }
+/** A page renamed or moved. */
+interface MoveRecord { root: string; proposal: string; move: Moved }
+type PendingRecord = EditRecord | MoveRecord;
+/** An edit's files. The first two are beside the page and go along when its folder is moved. */
 interface PendingFiles { original: string; temporary: string; record: string }
 let sequence = 0;
 const recordsDir = (world: World) => world.path + ".note-writes";
 
-function pendingFiles(world: World, library: Library, page: string, key: string): PendingFiles {
-  const prefix = join(dirname(library.file(page)), "." + key);
-  return { original: prefix + ".zirma-original", temporary: prefix + ".zirma-saving", record: join(recordsDir(world), key + ".json") };
+/** The proposal being accepted, when its writes are recorded: not in a world that is gone with the process. */
+const recordedProposal = (world: World): string | undefined => (world.path === ":memory:" ? undefined : acceptingProposal());
+
+/** The record for `write`, on the disk before it is made. Its key also names the write's own files. */
+function putRecord(world: World, library: Library, write: Omit<EditRecord, "root"> | Omit<MoveRecord, "root">): string {
+  const key = String(++sequence).padStart(12, "0") + "-" + randomBytes(12).toString("hex");
+  const record = join(recordsDir(world), key + ".json");
+  mkdirSync(recordsDir(world), { recursive: true, mode: 0o700 });
+  writeFileSync(record + ".tmp", JSON.stringify({ root: realpathSync(library.root), ...write }), { flag: "wx", mode: 0o600, flush: true });
+  renameSync(record + ".tmp", record);
+  return key;
 }
 
-function prepareEdit(world: World, library: Library, proposal: string, page: string, written: string): PendingFiles {
-  const key = String(++sequence).padStart(12, "0") + "-" + randomBytes(12).toString("hex");
-  const files = pendingFiles(world, library, page, key);
-  const entry: EditRecord = { root: realpathSync(library.root), proposal, page, written };
-  mkdirSync(recordsDir(world), { recursive: true, mode: 0o700 });
-  const draft = files.record + ".tmp";
-  writeFileSync(draft, JSON.stringify(entry), { flag: "wx", mode: 0o600, flush: true });
-  renameSync(draft, files.record);
-
-  // A released savepoint can still roll back with its parent. Only an outer commit lets us discard the original.
+/** `settle` once it is known whether the write stays. A released savepoint can still roll back with its parent, so only
+ * an outer commit says yes. A failure leaves the record for recovery. */
+function whenDecided(world: World, settle: (committed: boolean) => void): void {
   const finish = (committed: boolean) => {
     off();
-    try { finishEdit(library, entry, files, committed); }
-    catch (error) { operatorLog("notes: leaving a pending edit for recovery: " + String(error)); }
+    try { settle(committed); }
+    catch (error) { operatorLog("notes: leaving a pending change for recovery: " + String(error)); }
   };
   const off = world.onCommit(() => finish(true));
   world.onRollback(() => finish(false));
+}
+
+/** An edit's files, beside a page under `parent`. */
+function pendingFiles(world: World, library: Library, parent: string | null, key: string): PendingFiles {
+  const prefix = join(parent === null ? library.root : library.folder(parent), "." + key);
+  return { original: prefix + ".zirma-original", temporary: prefix + ".zirma-saving", record: join(recordsDir(world), key + ".json") };
+}
+
+/** The files of the edits not decided yet in each world. */
+const undecided = new WeakMap<World, Set<PendingFiles>>();
+
+function prepareEdit(world: World, library: Library, proposal: string, page: string, written: string): PendingFiles {
+  const files = pendingFiles(world, library, parentOf(page), putRecord(world, library, { proposal, page, written }));
+  const all = undecided.get(world) ?? new Set();
+  undecided.set(world, all.add(files));
+  whenDecided(world, (committed) => {
+    all.delete(files);
+    finishEdit(library, { page, written }, files, committed);
+  });
   return files;
 }
 
-function finishEdit(library: Library, entry: EditRecord, files: PendingFiles, committed: boolean): void {
+/** A page's folder went from `from` to `to`, and the files of the edits under it with it. */
+function carryPending(world: World, library: Library, from: string, to: string): void {
+  const [was, is] = [library.folder(from) + sep, library.folder(to) + sep];
+  for (const files of undecided.get(world) ?? []) {
+    for (const one of ["original", "temporary"] as const) if (files[one].startsWith(was)) files[one] = is + files[one].slice(was.length);
+  }
+}
+
+/** `keep(true)`: the record is not to go when the transaction ends. */
+function prepareMove(world: World, library: Library, proposal: string, move: Moved): { keep(kept: boolean): void } {
+  const record = join(recordsDir(world), putRecord(world, library, { proposal, move }) + ".json");
+  let kept = false;
+  whenDecided(world, () => { if (!kept) rmSync(record, { force: true }); });
+  return { keep(next) { kept = next; } };
+}
+
+function finishEdit(library: Library, entry: Pick<EditRecord, "page" | "written">, files: PendingFiles, committed: boolean): void {
   const { original, temporary, record } = files;
   if (committed) rmSync(original, { force: true });
   else if (existsSync(original)) {
@@ -302,21 +392,24 @@ function finishEdit(library: Library, entry: EditRecord, files: PendingFiles, co
 }
 
 /** The record in a file, or null if it is not one (the disk lost part of it). */
-function readRecord(path: string): EditRecord | null {
-  let entry: Partial<EditRecord> | null;
+function readRecord(path: string): PendingRecord | null {
+  let entry: Partial<EditRecord & MoveRecord> | null;
   try { entry = JSON.parse(readFileSync(path, "utf8")); }
   catch (error) { if (error instanceof SyntaxError) return null; throw error; }
-  const whole = [entry?.root, entry?.proposal, entry?.page, entry?.written].every((one) => typeof one === "string");
-  return whole ? entry as EditRecord : null;
+  const what = entry?.move ? [entry.move.from, entry.move.to] : [entry?.page, entry?.written];
+  return [entry?.root, entry?.proposal, ...what].every((one) => typeof one === "string") ? entry as PendingRecord : null;
 }
 
-/** Whether the database kept a write: null if it does not have the proposal (it was put back from an older copy).
- * A write whose swap never finished, or that left nothing to put back, needs no answer from it. */
-function committedEdit(world: World, entry: EditRecord, files: PendingFiles): boolean | null {
-  if (existsSync(files.temporary) || !existsSync(files.original)) return false;
-  try { return getProposal(world, entry.proposal).state === "executed"; }
+/** Whether the database kept what the proposal did: null if it does not have the proposal (it was put back from an
+ * older copy). */
+function committed(world: World, proposal: string): boolean | null {
+  try { return getProposal(world, proposal).state === "executed"; }
   catch (error) { if (error instanceof ProposalStateError) return null; throw error; }
 }
+
+/** The same for one edit. One whose swap never finished, or that left nothing to put back, needs no answer. */
+const committedEdit = (world: World, entry: EditRecord, files: PendingFiles): boolean | null =>
+  (existsSync(files.temporary) || !existsSync(files.original) ? false : committed(world, entry.proposal));
 
 /** Called before the library is used after a restart. SQLite either kept the decision and all its history,
  * or rolled them back. Return the paths to reindex, including any files changed elsewhere in the meantime.
@@ -324,38 +417,58 @@ function committedEdit(world: World, entry: EditRecord, files: PendingFiles): bo
  * No record keeps the notes from opening. One that nothing can settle is set aside under another name, with the
  * page and its earlier version left as they are: numbers start over with each process, so a record left in line
  * could come before a newer one for the same page. One that failed (a folder that cannot be written now) stays in
- * line for the next start, and so do the earlier writes to its page, which can only be undone after it. */
+ * line for the next start, and so do the earlier writes to its page, which can only be undone after it; a move waits
+ * for every later write, and all that came before a move waits for the move. */
 export function recoverEdits(world: World, library: Library): string[] {
   const dir = recordsDir(world);
   if (world.path === ":memory:" || !existsSync(dir)) return [];
   const root = realpathSync(library.root);
+  const pageFiles = new PageFiles(library);
   const pages = new Set<string>();
   const failed = new Set<string>();
+  let moveWaits = false;
+  /** The moves that stay made, the first one first: an earlier write's page, and its files, are where they led. */
+  const stay: Move[] = [];
+  const now = (id: string) => stay.reduce((at, move) => movedPath(at, move) ?? at, id);
+  const setAside = (path: string, why: string) => {
+    renameSync(path, path + ".kept");
+    operatorLog(`notes: ${why}`);
+  };
   for (const name of readdirSync(dir).sort().reverse()) {
     const match = /^(\d{12}-[a-f0-9]{24})\.json(\.tmp)?$/.exec(name);
     if (!match) continue;
     const path = join(dir, name);
-    let page: string | null = null;
+    let entry: PendingRecord | null = null;
     try {
       if (match[2]) { unlinkSync(path); continue; }
-      const entry = readRecord(path);
+      entry = readRecord(path);
       if (!entry) {
-        renameSync(path, path + ".kept");
-        operatorLog(`notes: a pending edit's record cannot be read, its page is left as it is: ${path}.kept`);
+        setAside(path, `a pending change's record cannot be read, its page is left as it is: ${path}.kept`);
         continue;
       }
-      if (entry.root !== root || failed.has(entry.page)) continue;
-      page = entry.page;
-      const files = pendingFiles(world, library, page, match[1]);
-      const committed = committedEdit(world, entry, files);
-      if (committed === null) {
-        renameSync(path, path + ".kept");
-        operatorLog(`notes: a pending edit's proposal is not in the database, its page is left as it is, earlier version kept at ${files.original}`);
-      } else finishEdit(library, entry, files, committed);
+      if (entry.root !== root || moveWaits) continue;
+      if ("move" in entry) {
+        if (failed.size) { moveWaits = true; continue; }
+        const { from, to } = entry.move;
+        const kept = committed(world, entry.proposal);
+        if (kept === false && pageFiles.moveBack(entry.move)) { unlinkSync(path); continue; }
+        stay.unshift({ from, to, under: true });
+        if (kept === null) setAside(path, `a pending move's proposal is not in the database, [[${to}]] is left there, not at [[${from}]]`);
+        else unlinkSync(path);
+        if (kept === false) operatorLog(`notes: [[${to}]] changed since its move, or [[${from}]] is another page now; both are left as they are`);
+        continue;
+      }
+      if (failed.has(entry.page)) continue;
+      const parent = parentOf(entry.page), page = now(entry.page);
+      const files = pendingFiles(world, library, parent === null ? null : now(parent), match[1]);
+      const kept = committedEdit(world, entry, files);
+      if (kept === null) setAside(path, `a pending edit's proposal is not in the database, its page is left as it is, earlier version kept at ${files.original}`);
+      else finishEdit(library, { page, written: entry.written }, files, kept);
       pages.add(page);
     } catch (error) {
-      if (page !== null) failed.add(page);
-      operatorLog("notes: leaving a pending edit for the next start: " + String(error));
+      if (entry && "move" in entry) moveWaits = true;
+      else if (entry) failed.add(entry.page);
+      operatorLog("notes: leaving a pending change for the next start: " + String(error));
     }
   }
   return [...pages];

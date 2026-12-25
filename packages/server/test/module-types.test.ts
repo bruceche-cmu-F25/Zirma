@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { CORE_MIGRATIONS, openWorld } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
 import { CALENDAR_OPS } from "@zirma/module-calendar/types";
 import { linksModule } from "@zirma/module-links";
@@ -45,7 +46,7 @@ test("modules import nothing from @zirma/core directly", () => {
  * (docs/design/module-host.md §9). */
 const SHIPPED_MIGRATIONS: Record<string, string> = { "calendar/src/index.ts": "calendar:6" };
 
-/** The core's tables are the core's: a module asks module-kit (`runState`, `savedLocale`, `listOutbound`…) instead of
+/** The core's tables are the core's: a module asks module-kit (`getTicket`, `savedLocale`, `listOutbound`…) instead of
  * querying them, so the core can change its tables without a module silently reading them wrong (module-host §9). */
 test("modules never query the core's tables", () => {
   const modules = fileURLToPath(new URL("../../../modules/", import.meta.url));
@@ -67,6 +68,33 @@ test("modules never query the core's tables", () => {
     }
   }
   assert.deepEqual(offenders, []);
+});
+
+/** Columns of a module's tables that name a run and are not about how a job stands: which run wrote a line, shown with
+ * its conversation as where the line came from. And goal mode's tidying, which moves onto a job ticket on feat/goals
+ * before goal mode is merged back (docs/design/goals-branch.md). */
+const NOT_A_JOB = new Set(["note_history.run_id", "note_marks.run_id", "goal_tidy.run"]);
+
+/** How a module's background job stands is its job ticket's to say (docs/design/job-runs.md): a module never asks how
+ * a run stands, nor keeps a run's id to ask it later. */
+test("modules leave how their jobs' runs stand to the job tickets", () => {
+  const modules = fileURLToPath(new URL("../../../modules/", import.meta.url));
+  const asking: string[] = [];
+  for (const module of readdirSync(modules)) {
+    const src = join(modules, module, "src");
+    for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+      if (/\.tsx?$/.test(file) && /\b(runState|isRunUnfinished)\(/.test(readFileSync(join(src, file), "utf8"))) asking.push(`${module}/src/${file}`);
+    }
+  }
+  assert.deepEqual(asking, []);
+  const notes = createNotesModule({ defaultRoot: "/nonexistent" });
+  const all = [calendarModule, createGoalsModule({ notes }), linksModule, mailModule, notes, todoModule];
+  const world = openWorld(":memory:", [...CORE_MIGRATIONS, ...all.flatMap((module) => module.migrations)]);
+  const tables = world.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'core%' AND name NOT LIKE 'sqlite%'").all();
+  const kept = tables.flatMap((table) => world.db.prepare(`PRAGMA table_info(${String(table.name)})`).all().map((column) => `${String(table.name)}.${String(column.name)}`))
+    .filter((column) => /\.run(_id)?$/.test(column) && !NOT_A_JOB.has(column));
+  assert.ok(tables.length > 20, "the modules' tables are there to look at");
+  assert.deepEqual(kept, []);
 });
 
 /** Which module may build on which (ARCHITECTURE §5.8): goals are folders of notes pages. Every other link between

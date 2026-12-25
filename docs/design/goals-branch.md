@@ -128,6 +128,15 @@
   - `modules/goals/src/index.ts` 的 `refused()` 不再回 `{ error, code }`，改成抛 `Refused`，code 换成 `REFUSAL_CODES` 里的词。不改的话，编译不过（`defineOp`、`defineQuery`），运行时也会被 `answered` 拦成 500。
   - 目标页面不再用 `useOpAnswer`、`opResult`、`refusal()`（主线已删），直接读 op 的 `result`，被拒绝的用 `catch` 接，要说自己的话就用 `refusedCode`。
   - `calendarRefusal.ts` 主线也删了（R2），目标页面里用到它的地方照日历页的改法改。
+- 主线的后台差事都记在差事单上了（[job-runs.md](job-runs.md) J1–J5，#437 起）。目标模式要跟着改，同步的 PR 里另起一个提交做：
+  - `JobClock` 没有 `runState` 了，`JobRun` 没有 `failed` 了。不改的话编译不过。
+  - `modules/goals/src/tidy.ts` 的桌面整理改成记在差事单上：新的迁移把 `goal_tidy` 的 `run` 去掉，用 `TICKET_KEY` 引用单子，旧的一行用 `carryTicket` 接过来；跑完没有、成没成，读单子（`getTicket`、`latestTicket`）；没成以后什么时候再试，用 `retryAt`；工具写之前问 `ticketOf`。
+  - 改完删掉 `packages/server/test/module-types.test.ts` 里 `NOT_A_JOB` 的 `goal_tidy.run`。
+- 主线把一轮里说给模型的话挪到了服务端（[turn-prompt.md](turn-prompt.md) P1、P2）。`packages/core/src/executor.ts` 拼 `request` 的地方会冲突：
+  - 目标模式改的是 `instructions:` 那一行，加上了 `profile.talk`。
+  - 主线把 `goal`、`context`、`today` 这些放进了 `turn`，多了 `opening`、`recap`，还在 `instructions` 后面接上项目那几行（`where`）。
+  - 两边都收下，顺序是：指令、会话模式、`profile.talk`、`where`。项目那几行以前是 worker 接在最后的，所以放在最后。
+  - 目标模式往开场里加话的话，加在 `packages/server/src/turn-prompt.ts`，不要加回 `engine-pi`。
 - 同步做完，就删掉这一段。
 
 ## 7. 没有选的做法

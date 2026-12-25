@@ -12,9 +12,11 @@ import type { IconName } from "./icons.tsx";
 export interface FindCommand { id: string; label: string; icon: IconName; hint?: string; run(): void }
 export interface FindItem extends FindCommand {
   unread?: boolean;
-  kind: "page" | "command" | "conversation" | "place" | "folder" | "todo" | "event" | "mail" | "note";
+  kind: "page" | "command" | "conversation" | "place" | "folder" | "category" | "link" | "todo" | "event" | "mail" | "note";
   /** A second, quieter part of the row: a todo's day, an event's time, a letter's sender. */
   detail?: string;
+  /** The words are somewhere in it, not in its name: not the best match while something else is. */
+  loose?: boolean;
 }
 export interface FindSources {
   pages: ReadonlyArray<{ key: string; title: string; icon: IconName }>;
@@ -113,6 +115,8 @@ export interface ContentSources {
   covers?: ReadonlySet<string>;
   calendar?: Pick<CalendarSnapshot, "events">;
   mail?: Pick<MailSnapshot, "messages">;
+  /** The saved links and their categories (pages/link/find.ts), less what is listed already. */
+  links?(query: string, listed: readonly FindItem[]): FindItem[];
   /** Opens a conversation found by what was said in it, at that turn (they are searched on the home node). */
   onFound(found: FoundConversation): void;
   /** Opens a page, and one thing on it where the page can show one (a letter: `<account>|<id>`). */

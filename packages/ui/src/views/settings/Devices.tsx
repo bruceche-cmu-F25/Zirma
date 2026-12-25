@@ -99,7 +99,7 @@ function CopyAddress({ url, label, primary = false }: { url: string; label: stri
 }
 
 /** On the Mac. */
-function Manage({ remote, onChange, onError }: { remote: Local; onChange(): Promise<void>; onError(problem: unknown): void }) {
+function Manage({ remote, onChange, onError }: { remote: Local; onChange(): Promise<unknown>; onError(problem: unknown): void }) {
   const api = useClient();
   const [busy, setBusy] = useState(false);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
@@ -252,7 +252,7 @@ function Notifications({ device }: { device: DeviceInfo }) {
   );
 }
 
-function Self({ device, onChange }: { device: DeviceInfo; onChange(): Promise<void> }) {
+function Self({ device, onChange }: { device: DeviceInfo; onChange(): Promise<unknown> }) {
   const api = useClient();
   const [confirming, setConfirming] = useState(false);
   const forget = () => quietly(disablePush(api), "best-effort").then(() => api.forgetDevice()).finally(() => location.reload());
@@ -288,7 +288,7 @@ function Self({ device, onChange }: { device: DeviceInfo; onChange(): Promise<vo
 }
 
 /** `onChange`: something changed here, or may have: the devices are read again, and it settles once they are. */
-export function Devices({ remote, onChange }: { remote: RemoteResponse | null; onChange(): Promise<void> }) {
+export function Devices({ remote, onChange }: { remote: RemoteResponse | null; onChange(): Promise<unknown> }) {
   const [error, setError] = useState<string | null>(null);
   if (!remote) return null;
   return (

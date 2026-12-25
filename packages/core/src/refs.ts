@@ -74,14 +74,15 @@ export function actingTurn(world: World): { runId: string; conversationId: strin
 
 /** A module's thing was renamed or moved: its refs follow, and with `under`, those of the things below it (ids
  * `<from>/…`). A conversation about both the old and the new name keeps one of each. Running it twice changes
- * nothing. */
+ * nothing. SQLite counts the prefix it compares: JavaScript's `length` counts an emoji as two characters, `substr` as
+ * one. */
 export function followRefs(world: World, module: string, move: { from: string; to: string; under: boolean }): void {
   const from = refOf(module, move.from), to = refOf(module, move.to);
   if (from === to) return;
   const prefix = `${from}/`;
   world.tx((db) => {
     const rows = db.prepare(`SELECT conversation_id, ref, how, at FROM core_conversation_refs
-      WHERE ref = ? OR (? AND substr(ref, 1, ?) = ?)`).all(from, move.under ? 1 : 0, prefix.length, prefix);
+      WHERE ref = ? OR (? AND substr(ref, 1, length(?)) = ?)`).all(from, move.under ? 1 : 0, prefix, prefix);
     const remove = db.prepare("DELETE FROM core_conversation_refs WHERE conversation_id = ? AND ref = ? AND how = ?");
     const keep = db.prepare(`INSERT INTO core_conversation_refs (conversation_id, ref, how, at) VALUES (?, ?, ?, ?)
       ON CONFLICT (conversation_id, ref, how) DO UPDATE SET at = max(at, excluded.at)`);

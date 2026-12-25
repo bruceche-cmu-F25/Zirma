@@ -77,7 +77,24 @@ for (const locale of ["en", "zh"]) {
       await page.unroute("**/api/notes/save");
       await banner.getByRole("button").click();
       await banner.waitFor({ state: "detached" });
-      assert.ok(readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8").includes(typed), "Retry saved the words");
+      const file = () => readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8");
+      assert.ok(file().includes(typed), "Retry saved the words");
+      // A no that is not about the page (its disk is full): said as broken too, never as words that would not read
+      // back, and the page goes on saving: what is typed next is tried again, without Retry.
+      await page.route("**/api/notes/save", (route) => route.fulfill({ status: 400, json: { error: "ENOSPC: no space left on device, write" } }));
+      await page.locator(".nt-doc").click();
+      await page.keyboard.press("Meta+ArrowDown");
+      await page.keyboard.type(" full");
+      await banner.locator("span").filter({ hasText: SAID.saveBroke }).waitFor();
+      // It may go on saying no (a file that may not be written), so the words can go to a new page too.
+      const parts = await banner.locator("span, button").evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return { text: one.textContent, left: box.left, right: box.right, top: box.top, bottom: box.bottom }; }));
+      assert.match(parts.slice(1).map((one) => one.text).join("|"), /^(Retry\|Save as a new page|重试\|另存一页)$/);
+      assert.ok(parts.every((one, i) => one.right <= width && parts.slice(i + 1).every((two) => one.right <= two.left || two.right <= one.left || one.bottom <= two.top || two.bottom <= one.top)), `nothing on the banner overlaps (${width}px)`);
+      if (shots) await page.screenshot({ path: join(shots, `notes-save-refused-${locale}-${width}.png`) });
+      await page.unroute("**/api/notes/save");
+      await page.keyboard.type(" again");
+      await banner.waitFor({ state: "detached" });
+      assert.ok(file().includes(`${typed} full again`), "the next change saved both");
       assert.deepEqual(broke, []);
       await page.close();
     }
@@ -143,6 +160,50 @@ test("Notes recovers unsaved words after history navigation and saves them on th
   assert.equal((await retry).status(), 200);
   assert.match(readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8"), /Apple original edit/);
   assert.doesNotMatch(readFileSync(join(dataDir, "Notes", "Berry.md"), "utf8"), /edit/);
+});
+
+test("Notes saves words typed as this browser locked, on a page left by then, once it is unlocked", async (t) => {
+  const browser = await chrome(t);
+  const { dataDir, serve } = throwawayWorld(t, "notes-locked");
+  const { home, base, op } = await serve({ modules: [createNotesModule({ defaultRoot: join(dataDir, "Notes") })] });
+  for (const title of ["Apple", "Berry"]) await op("note.create", { title, body: title + " original\n" });
+  updateSettings(home.world, { locale: "en", firstRunAt: new Date().toISOString() });
+  const page = await browser.newPage({ viewport: { width: 1180, height: 790 } });
+  page.setDefaultTimeout(7000);
+  // The home node's web password: once locked, every save is refused until this browser is unlocked.
+  let locked = false, refused = 0;
+  const lock = () => ({ json: { enabled: locked, locked, expiresAt: null } });
+  await page.route("**/api/device/web-lock", (route) => route.fulfill(lock()));
+  await page.route("**/api/device/unlock", (route) => { locked = false; return route.fulfill(lock()); });
+  await page.route("**/api/notes/save", (route) => {
+    if (!locked) return route.fallback();
+    refused++;
+    return route.fulfill({ status: 423, json: { error: "Unlock this browser to use Zirma.", code: "web_locked" } });
+  });
+  await page.goto(base + "/#p=note.list&item=Berry");
+  const doc = page.locator(".nt-doc");
+  await doc.getByText("Berry original").waitFor();
+  await page.evaluate(() => { location.hash = "p=note.list&item=Apple"; });
+  await doc.getByText("Apple original").waitFor();
+  await doc.click();
+  await page.keyboard.press("Meta+ArrowDown");
+  locked = true;
+  await page.keyboard.type(" edit");
+  await page.goBack();
+  const password = page.locator(".web-password-form input");
+  await password.waitFor();
+  // Still locked when the words are tried again from here (a few seconds on): refused, and not given up on.
+  for (let tries = 0; refused < 2; tries++) {
+    assert.ok(tries < 80, "tried again while locked");
+    await page.waitForTimeout(100);
+  }
+  await password.fill("test");
+  await password.press("Enter");
+  await doc.getByText("Berry original").waitFor();
+  // Saved from here: Apple is not opened again.
+  await page.locator(".tell").filter({ hasText: "Saved: Apple" }).waitFor({ timeout: 20000 });
+  assert.match(readFileSync(join(dataDir, "Notes", "Apple.md"), "utf8"), /Apple original edit/);
+  assert.equal(await page.locator(".nt-title").inputValue(), "Berry");
 });
 
 for (const [locale, width] of [["en", 390], ["zh", 390]]) {

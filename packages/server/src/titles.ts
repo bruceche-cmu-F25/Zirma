@@ -3,6 +3,7 @@
  * unless the user renamed the conversation meanwhile or said more. Tried once per conversation while the node runs;
  * a model that cannot answer leaves the first title. */
 import { cleanTitle, untitledExchange, updateConversation, type EnginePort, type Run, type World } from "@zirma/core";
+import { titleAsk } from "./turn-prompt.ts";
 
 export function createTitler(world: World, engine: EnginePort, log?: (message: string) => void): (run: Run) => void {
   const tried = new Set<string>();
@@ -11,7 +12,7 @@ export function createTitler(world: World, engine: EnginePort, log?: (message: s
     const exchange = untitledExchange(world, run.conversationId);
     if (!exchange) return;
     tried.add(run.conversationId);
-    engine.title(exchange).then((text) => {
+    engine.title({ ...exchange, ask: titleAsk(exchange.goal, exchange.reply) }).then((text) => {
       const title = cleanTitle(text);
       // Still the same: one exchange and the first title. A rename or a second message wins.
       if (!title || !world.db.isOpen || !untitledExchange(world, run.conversationId)) return;

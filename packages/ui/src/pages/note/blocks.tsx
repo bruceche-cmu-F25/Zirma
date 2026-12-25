@@ -5,7 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { setBlockType, toggleMark } from "prosemirror-commands";
 import type { Node as PmNode, NodeType } from "prosemirror-model";
 import { NodeSelection, TextSelection, type Command, type EditorState } from "prosemirror-state";
-import type { EditorView, NodeView } from "prosemirror-view";
+import type { EditorView, NodeView, ViewMutationRecord } from "prosemirror-view";
 import { COLOR_HUE, schema } from "./schema.ts";
 import { t, type Key } from "../../i18n/index.ts";
 import { MOD } from "../../shell/platform.ts";
@@ -14,6 +14,7 @@ import type { AskKind } from "./ask.ts";
 import { linkChoices, linkQuery, linkTarget, type LinkPage } from "./linkMenu.ts";
 import { PageGlyph } from "./pageIcons.tsx";
 import { addressAs } from "./materials.ts";
+import { ownDrawing } from "./ownDrawing.ts";
 import { videoOf } from "@zirma/module-notes/media";
 import { TEXT_COLORS, type TextColor } from "@zirma/module-notes/markdown";
 import { usePressAway } from "../../shell/useMenu.ts";
@@ -191,9 +192,7 @@ export class CalloutView implements NodeView {
     return true;
   }
   stopEvent(event: Event) { return (event.target as Node) === this.title || (event.target as Node) === this.kind; }
-  ignoreMutation(mutation: MutationRecord | { type: "selection"; target: Node }) {
-    return mutation.type === "selection" ? false : !this.contentDOM.contains(mutation.target as Node);
-  }
+  ignoreMutation(mutation: ViewMutationRecord) { return ownDrawing(this, mutation); }
 }
 
 /* ── The / menu ── */

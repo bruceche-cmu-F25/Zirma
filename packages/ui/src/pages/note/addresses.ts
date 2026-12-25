@@ -30,14 +30,20 @@ export function changedPage(error: unknown): PageNow | undefined {
 export function notesReason(error: unknown): string | undefined {
   return error instanceof ApiError && typeof error.detail?.reason === "string" ? error.detail.reason : undefined;
 }
+/** A save the notes said no to, with their reason: the page changed since, the notes moved, it is Zirma's. Only the
+ * user can settle that. Any other failure may pass by itself, and is tried again: the home node not reached or broken,
+ * but also a no that is not about the page (this browser locked, a disk that is full or may not be written). */
+export function saveRefused(error: unknown): error is ApiError {
+  return notesReason(error) !== undefined;
+}
 
 /** What POST /api/notes/connect/save answers when the save is started (modules/notes connect.ts `askConnect`). */
 export type ConnectStart = { ok: true; id: string };
 
 export interface NotesAddresses {
   /** A page's text, made from the version `base`. Refused (an `ApiError`, refusals.md §3.3) when the file changed
-   * since (`changedPage` has it as it is now), the notes moved to another library (`state`), or it is Zirma's; a
-   * request that failed on the way (not reached, or broken) throws too, and `failureKind` tells them apart. */
+   * since (`changedPage` has it as it is now), the notes moved to another library (`state`), or it is Zirma's; any
+   * other failure throws too, and `saveRefused` tells them apart. */
   save(body: { library: string; id: string; base: string | null; text: string }): Promise<SaveAnswer>;
   /** Tidies a page as it was when the user pressed (its `fp`). Refused with why (`notesReason`); a failed request
    * throws as well. */

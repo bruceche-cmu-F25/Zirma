@@ -1,6 +1,7 @@
 /** The pages beside each other on Notes have an order to choose (yours, by name, by date added, last edited first),
  * which the tree and a page's sub-pages follow, and the previous and next page at its foot. Each level has its own:
- * the pages at the top on the tree's heading, the pages under a page beside them.
+ * the pages at the top on the tree's heading, the pages under a page beside them. A page deleted and taken back is in
+ * the place it was dragged to.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, utimesSync } from "node:fs";
@@ -36,11 +37,12 @@ for (const locale of ["en", "zh"]) {
     await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
     let seeded = 0;
+    const op = (name, input) => fetch(`${base}/api/ops/${name}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId: `seed-${seeded++}`, input }),
+    }).then(response => response.json());
     const create = async (title, parent = null) => {
-      const made = await fetch(`${base}/api/ops/note.create`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId: `seed-${seeded++}`, input: { title, parent } }),
-      }).then(response => response.json());
+      const made = await op("note.create", { title, parent });
       assert.ok(made.result?.id, JSON.stringify(made));
       return made.result.id;
     };
@@ -61,8 +63,8 @@ for (const locale of ["en", "zh"]) {
     await page.locator(".nt-side .nt-node-main", { hasText: "Course" }).first().click();
     await page.locator(".nt-kids").waitFor();
     const words = locale === "en"
-      ? { order: "Order", kids: "Sub-page order", name: "By name", added: "By date added", modified: "Last edited first", place: "Your order", next: "Next", previous: "Previous" }
-      : { order: "排序", kids: "子页面排序", name: "按名称", added: "按添加时间", modified: "最近修改的在前", place: "我排的顺序", next: "下一篇", previous: "上一篇" };
+      ? { order: "Order", kids: "Sub-page order", name: "By name", added: "By date added", modified: "Last edited first", place: "Your order", next: "Next", previous: "Previous", more: "More", remove: "Delete", undo: "Undo" }
+      : { order: "排序", kids: "子页面排序", name: "按名称", added: "按添加时间", modified: "最近修改的在前", place: "我排的顺序", next: "下一篇", previous: "上一篇", more: "更多", remove: "删除", undo: "撤销" };
     const kids = (on = page) => on.locator(".nt-kid span").allTextContents();
     // Each device's orders, as the notes keep them (notes-seams.md §3.5): the level, then the order.
     const devices = () => home.world.db.prepare("SELECT DISTINCT device FROM note_orders ORDER BY device").all().map((row) => row.device);
@@ -196,6 +198,23 @@ for (const locale of ["en", "zh"]) {
     await other.locator(".nt-kids").waitFor();
     assert.deepEqual(await kids(other), ["B lecture", "a lecture", "C lecture"]);
     assert.deepEqual(rowsOf(theirs), [["", "added"], [course, "added"]]);
+
+    // A page dragged into a place of its own, deleted, and taken back from the bottom line: it is in that place again.
+    await op("note.order", { parent: course, ids: ["C lecture", "B lecture", "a lecture"].map((title) => `${course}/${title}`) });
+    await other.getByRole("combobox", { name: words.kids }).click();
+    await other.getByRole("option", { name: words.place }).click();
+    await other.waitForFunction(() => document.querySelector(".nt-kid span")?.textContent === "C lecture");
+    assert.deepEqual(await kids(other), ["C lecture", "B lecture", "a lecture"]);
+    await other.locator(".nt-kid", { hasText: "B lecture" }).click();
+    await other.waitForFunction(() => document.querySelector(".nt-title")?.value === "B lecture");
+    await other.getByRole("button", { name: words.more, exact: true }).first().click();
+    await other.getByRole("menuitem", { name: words.remove }).click();
+    await other.locator(".tell button", { hasText: words.undo }).click();
+    await other.waitForFunction(() => document.querySelector(".nt-title")?.value === "B lecture");
+    const under = other.locator(".nt-side [role=group] .nt-node-main");
+    await other.waitForFunction(() => document.querySelectorAll(".nt-side [role=group] .nt-node-main").length === 3);
+    assert.deepEqual((await under.allTextContents()).map((one) => one.trim()), ["C lecture", "B lecture", "a lecture"], "back in its place");
+    if (shots) await other.screenshot({ path: join(shots, `notes-order-back-${locale}.png`) });
   });
 }
 

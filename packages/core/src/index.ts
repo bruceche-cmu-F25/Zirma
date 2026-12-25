@@ -58,8 +58,8 @@ export {
 } from "./presence.ts";
 export { ENGINE_FAILURES, EngineError, isEngineFailure, type EngineFailure } from "./executor.ts";
 export {
-  executeNextRun, createRunDrain, offeredTools,
-  type EnginePort, type EngineRequest, type EngineTool, type ExecuteOptions, type RunDrain, type TurnUsage, type LiveUpdate, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
+  executeNextRun, createRunDrain, offeredTools, bareTurn,
+  type EnginePort, type EngineRequest, type EngineTool, type ExecuteOptions, type TurnFacts, type TurnPlace, type TurnPrompt, type RunDrain, type TurnUsage, type LiveUpdate, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
 } from "./executor.ts";
 export {
   createExternalGate, decideCall, readOnlyByHints, realPath, insideOf, sensitivePath, englishGateWords, GATE_TELL,

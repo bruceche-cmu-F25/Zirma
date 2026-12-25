@@ -248,7 +248,6 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   const tidying = useTidying({ at, tidyAll, close: act((id: string) => op("note.tidy_close", { id })), onRenamed: (from, to) => openMoved(from, to) });
   const { tidy, renamed, starting, setStarting, offers, offer, madeFor, setMadeFor } = tidying;
   const recentPages = useMemo(() => at ? [] : inLists.filter((page) => page.file).sort(byTime), [at, inLists]);
-  const gone = !!(at && detail && detail.fp !== null && snapshot && !pages.some((page) => page.id === at) && !isKnown(at) && !renamed);
   const listed = useMemo(() => new Set((todos ?? []).filter((todo) => todo.source?.kind === "note").map((todo) => todo.source!.ref)), [todos]);
   const exists = (target: string) => {
     const name = target.toLowerCase().replace(/\.md$/, "");
@@ -330,8 +329,11 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
   // The open page as the home node has it (docs/design/reads.md §3.3): read when it opens, and again whenever the notes
   // change, so who mentions it and what is suggested on it follow. Not read, the page says so where its words would
   // be (errors.md §4.4).
-  const opened = useRead<PageDetail & { error?: string }>(at ? query("note.page", { id: at }) : null);
-  const openFailed = useMemo(() => opened.failed ?? (opened.data?.error ? new Error(opened.data.error) : null), [opened.failed, opened.data]);
+  const opened = useRead<PageDetail>(at ? query("note.page", { id: at }) : null);
+  const openFailed = opened.failed;
+  // The open page's file is gone (deleted or renamed elsewhere): no longer in the list, or, with pages under it, still
+  // a page there but one with no file.
+  const gone = !!(at && detail && detail.fp !== null && ((snapshot && !pages.some((page) => page.id === at) && !isKnown(at) && !renamed) || (opened.data?.id === at && opened.data.fp === null)));
   useEffect(() => {
     setDetail(null);
     setSave({ kind: "saved" });
@@ -341,28 +343,32 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
    * words as they were before it. */
   const writes = useRef(0);
   const writing = useRef(false);
+  /** Counts up when every save here has been read past: an answer whose words were held back is taken in then. Not when
+   * that read failed: the answer still here may be from before the save. */
+  const [readPast, setReadPast] = useState(0);
   const onSave = (next: SaveState) => {
     setSave(next);
     if (next.kind === "saving") { writing.current = true; return; }
     if (!writing.current) return;
     writing.current = false;
     writes.current++;
-    void opened.again().finally(() => { writes.current--; });
+    void opened.again().then((read) => { if (--writes.current === 0 && read) setReadPast((n) => n + 1); });
   };
   // What comes back is taken in: what is around the words every time; the words only when they are not the editor's,
-  // nothing here waits to be saved, and no save of this window's landed since the answer was asked.
+  // the page still has a file (`gone` says so when not), nothing here waits to be saved, and no save of this window's
+  // landed since the answer was asked.
   const take = useEffectEvent((found: PageDetail) => {
     const current = editor.current;
     if (!detail || detail.id !== found.id) { setDetail(found); setTitle(found.title); return; }
     if (!current || current.id !== found.id || found.fp === current.fp()) { setDetail(found); return; }
-    if (current.dirty() || writes.current) { setDetail({ ...found, text: detail.text, fp: detail.fp, mtime: detail.mtime }); return; }
-    current.load(found.text, found.fp);
+    if (found.fp === null || current.dirty() || writes.current) { setDetail({ ...found, text: detail.text, fp: detail.fp, mtime: detail.mtime }); return; }
+    current.follow(found.text, found.fp);
     setDetail(found);
   });
   useEffect(() => {
     const found = opened.data;
-    if (at && found && !found.error) take(found);
-  }, [at, opened.data]);
+    if (at && found) take(found);
+  }, [at, opened.data, readPast]);
   const hold = asSheet?.hold;
   // A blur and the action that follows it may share one save. Only act on the same, saved editor.
   const saved = useCallback(async () => {
@@ -1173,7 +1179,7 @@ export function Notes({ snapshot, item: asked, go, side, head, top, todos, hidde
             onMore={() => setRecent({ library: libraryId, count: recentLimit + RECENT_BATCH })} />}
           {/* Only the open page's own words: for the moment between choosing another page and its words being read, the
               page before is not shown under the new page's path. */}
-          {at && detail?.id !== at && openFailed && (
+          {at && detail?.id !== at && openFailed !== null && (
             <div className="nt-doc-wrap"><ReadFailed error={openFailed} retry={() => void opened.again()} /></div>
           )}
           {at && detail?.id === at && (

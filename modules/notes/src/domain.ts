@@ -14,6 +14,7 @@ import type { WrittenFrom } from "./marks.ts";
 import { indexLibrary, indexOne } from "./page-index.ts";
 import { recordEdit, recordStep } from "./history.ts";
 import { namesOf, relink } from "./relink.ts";
+import { toTrash } from "./trash.ts";
 
 export const MIGRATIONS: Migration[] = [{
   id: "note:1",
@@ -196,12 +197,11 @@ export function movePage(world: World, library: Library, input: { id: string; ti
 /** Moves a page and its sub-pages to the library's trash. */
 export function trashPage(world: World, library: Library, id: string, options?: { pageOnly?: boolean }): { place: string } {
   return world.tx(() => {
-    const place = pageWrites(world, library).trash(id, options);
-    indexLibrary(world, library);
+    const trashed = toTrash(world, library, id, options);
     // A page of Zirma's the user deleted: Zirma does not keep that subject again (notes-two-layers.md 4.4).
     if (inZirma(id)) addSkip(world, id.split("/").pop()!, "deleted");
-    recordStep(world, id, "delete", { place, ...(inZirma(id) ? { skip: id.split("/").pop()! } : {}) });
-    return { place };
+    recordStep(world, id, "delete", { ...trashed, ...(inZirma(id) ? { skip: id.split("/").pop()! } : {}) });
+    return { place: trashed.place };
   });
 }
 
@@ -225,11 +225,17 @@ export function discardPage(world: World, library: Library, id: string): { ok: t
   return { ok: true };
 }
 
-/** Sets or removes the page's icon (by name, `icon: cup`): one line at the top of the file changes. */
+/** Sets or removes the page's icon (by name, `icon: cup`): one line at the top of the file changes. Told to the devices
+ * as a save, like a to-do ticked in its page (tasks.ts): soon after another change of the user's it joins that one in
+ * the page's history, and the history then records no event for it. */
 export function setIcon(world: World, library: Library, libraryId: string, input: { id: string; icon: string | null }): SaveAnswer {
   const read = library.read(input.id);
   if (!read) throw new LibraryError("not_found", `No page ${input.id}`);
-  return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text: setProperty(read.text, "icon", input.icon) });
+  return world.tx(() => {
+    const answer = savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text: setProperty(read.text, "icon", input.icon) });
+    if (answer.ok) recordDomainEvent(world, { kind: "note.saved", subject: `note:${input.id}`, actor: "user", payload: { page: input.id } });
+    return answer;
+  });
 }
 
 /* ── Changes of Zirma's said yes to ── */
