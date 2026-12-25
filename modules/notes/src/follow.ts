@@ -36,12 +36,13 @@ type Follow = (world: World, move: Move) => void;
 
 const escaped = (id: string) => id.replace(/[\\%_]/g, "\\$&");
 
-/** Columns that hold a page's path. */
+/** Columns that hold a page's path. SQLite counts where the old path ends: JavaScript's `length` counts an emoji as
+ * two characters and `substr` as one, so its count would cut into what comes after. */
 function columns(table: string, ...names: string[]): Follow {
   return (world, { from, to, under }) => {
     for (const column of names) {
-      world.db.prepare(`UPDATE ${table} SET ${column} = ? || substr(${column}, ?) WHERE ${column} = ?${under ? ` OR ${column} LIKE ? ESCAPE '\\'` : ""}`)
-        .run(to, from.length + 1, from, ...(under ? [`${escaped(from)}/%`] : []));
+      world.db.prepare(`UPDATE ${table} SET ${column} = ? || substr(${column}, length(?) + 1) WHERE ${column} = ?${under ? ` OR ${column} LIKE ? ESCAPE '\\'` : ""}`)
+        .run(to, from, from, ...(under ? [`${escaped(from)}/%`] : []));
     }
   };
 }
