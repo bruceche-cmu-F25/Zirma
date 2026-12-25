@@ -15,7 +15,7 @@ import { useRead } from "../../useRead.ts";
 import { sessionsOf } from "./sessions.ts";
 import { Conversation } from "../../conversation/Conversation.tsx";
 import { TuningOptions, TuningToggle } from "../../conversation/SessionBar.tsx";
-import { desktop } from "../../desktop.ts";
+import { browserPane, desktop } from "../../desktop.ts";
 import { Diff } from "../../conversation/Diff.tsx";
 import { t, type Key } from "../../i18n/index.ts";
 import { AsciiField } from "../../shell/AsciiField.tsx";
@@ -39,7 +39,7 @@ import { RequestDevAccess } from "./RequestDevAccess.tsx";
 import { useTell } from "../../shell/Tell.tsx";
 import { ReadFailed } from "../../shell/ReadFailed.tsx";
 import { useProblem } from "../../shell/Problem.tsx";
-import type { SessionProcess } from "@zirma/protocol";
+import { DEV_PANE, type SessionProcess } from "@zirma/protocol";
 import { stored, store } from "../../stored.ts";
 
 const CODING_FIGURE_SIZE = 48;
@@ -116,7 +116,8 @@ function Session({ id, conversation, state, onSession, highlighted, onEvent, pag
   };
   // A dev server's address: in the browser pane where there is one, else a tab of its own.
   const openUrl = (address: string) => {
-    if (desktop?.browser) { setBrowser(true); desktop.browser.go(address); } else window.open(address, "_blank", "noopener");
+    const pane = browserPane(DEV_PANE);
+    if (pane) { setBrowser(true); pane.go(address); } else window.open(address, "_blank", "noopener");
   };
 
   const files = changes?.files ?? [];

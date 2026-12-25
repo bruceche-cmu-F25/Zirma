@@ -1,7 +1,7 @@
-/** The Mac app's window: the main window with its browser pane; showing and hiding it, and answering the home node's requests only this app can answer (what is in the browser pane). */
+/** The Mac app's window: the main window with its browser panes; showing and hiding it, and answering the home node's requests only this app can answer (what is in a browser pane). */
 import { BrowserWindow, dialog, nativeTheme } from "electron";
 import { itemUrl, pageUrl } from "@zirma/words/notice";
-import { BrowserPane } from "./browser.ts";
+import { Browser } from "./browser.ts";
 import { askBeforeLeaving } from "./stay.ts";
 import { installTextMenu } from "./text-menu.ts";
 import { client, logged, openExternal, preload, sameOrigin, say, screenLocked, state } from "./state.ts";
@@ -67,9 +67,10 @@ function createMain(path = "/"): BrowserWindow {
   window.webContents.on("console-message", (event) => {
     if (event.level === "error" && event.message.startsWith("[zirma]")) console.error(`[zirma] window: ${event.message.slice("[zirma]".length).trim().slice(0, 8000)}`);
   });
-  state.pane = new BrowserPane(window, { own: client.base, onState: (pane) => { if (!window.isDestroyed()) window.webContents.send("browser-state", pane); } });
-  // A page that reloads (or leaves the session) no longer holds a place for the pane.
-  window.webContents.on("did-start-navigation", (_event, _url, inPage, mainFrame) => { if (mainFrame && !inPage) state.pane?.hide(); });
+  const tell = (channel: string, what: unknown) => { if (!window.isDestroyed()) window.webContents.send(channel, what); };
+  const browser = state.browser = new Browser(window, { own: client.base, onState: (pane) => tell("browser-state", pane), onPress: (id) => tell("browser-press", id) });
+  // A page that reloads (or leaves the session) no longer holds a place for its panes.
+  window.webContents.on("did-start-navigation", (_event, _url, inPage, mainFrame) => { if (mainFrame && !inPage) browser.panes.hideAll(); });
   void window.loadURL(`${client.base}${path}`);
   return window;
 }
@@ -94,7 +95,7 @@ export function toggleMain(): void {
   else showMain({ composer: true });
 }
 
-/** The home node asks for what only this app can do (today: what is in the browser pane). The app comes for those
+/** The home node asks for what only this app can do (today: what is in a browser pane). The app comes for those
  * requests, one at a time, for as long as it runs. It stops once the app is quitting; started again after a quit was
  * called off, it carries on, and while it still runs a second start is the same one. */
 let serving: Promise<void> | null = null;
@@ -109,12 +110,15 @@ async function comeForRequests(): Promise<void> {
     try {
       const response = await fetch(`${client.base}/api/desktop/requests`, { signal: AbortSignal.timeout(40_000) });
       if (!response.ok) throw new Error(`requests: ${response.status}`);
-      const { request } = await response.json() as { request: { id: string; type: string } | null };
+      const { request } = await response.json() as { request: { id: string; type: string; params?: { pane?: unknown } } | null };
       if (!request) continue;
       let outcome: { ok: true; result: unknown } | { ok: false; error: string };
       try {
-        if (request.type === "browser.where") outcome = { ok: true, result: state.pane?.where() ?? { open: false } };
-        else if (request.type === "browser.read") outcome = { ok: true, result: await state.pane?.read() ?? { open: false } };
+        // Which pane is meant; an older home node names none.
+        const pane = typeof request.params?.pane === "string" ? request.params.pane : undefined;
+        const panes = state.browser?.panes;
+        if (request.type === "browser.where") outcome = { ok: true, result: panes?.where(pane) ?? { open: false } };
+        else if (request.type === "browser.read") outcome = { ok: true, result: await panes?.read(pane) ?? { open: false } };
         else outcome = { ok: false, error: `This app cannot do ${request.type}` };
       } catch (error) {
         outcome = { ok: false, error: error instanceof Error ? error.message : String(error) };
