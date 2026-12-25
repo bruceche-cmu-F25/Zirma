@@ -130,7 +130,8 @@ function writeIndexed(world: World, file: PageFile, text: string | null): boolea
 
 function dropIndexed(world: World, id: string): void {
   const row = world.db.prepare("DELETE FROM note_pages WHERE id = ? RETURNING text_rowid").get(id);
-  // Its place among the pages beside it goes too: a new page by the same name later starts after them, by name.
+  // Its place among the pages beside it goes too: a new page by the same name later starts after them, by name. One
+  // that went to the trash gets these back when it is put back (trash.ts `Places`).
   world.db.prepare("DELETE FROM note_order WHERE id = ?").run(id);
   world.db.prepare("DELETE FROM note_added WHERE id = ?").run(id);
   // The order chosen for the pages under it, on every device (level-orders.ts).

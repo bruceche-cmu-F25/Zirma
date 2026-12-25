@@ -14,6 +14,7 @@ import { composeKept, localDay, readKept, sameKept, splitSources, type KeptSourc
 import {
   addReject, addSkip, dropKept, isRejected, isSkipped, keptRow, keyOf, noteKept, plainWords, rejectsOf, alike,
 } from "./layer-store.ts";
+import { toTrash } from "./trash.ts";
 import { pageWrites } from "./writes.ts";
 import { Library, LibraryError, safeName, ZIRMA_DIR } from "./library.ts";
 import { PAGE_ICONS, type KeptDetail, type MemoryStates, type Suggestion } from "./types.ts";
@@ -384,10 +385,9 @@ export function mergeAbout(world: World, library: Library, locale: Locale): bool
         if (!writeKept(world, library, into, read, text, { actor: ASSISTANT_ACTOR, why, extra: { merged: from } }, { lines: 0, unsourced: 0, removed: 0 }).ok) return merged;
       }
       world.tx(() => {
-        const place = pageWrites(world, library).trash(from);
+        const trashed = toTrash(world, library, from);
         dropKept(world, from);
-        indexLibrary(world, library);
-        recordStep(world, from, "delete", { place, merged: into }, { before: other.text }, ASSISTANT_ACTOR);
+        recordStep(world, from, "delete", { ...trashed, merged: into }, { before: other.text }, ASSISTANT_ACTOR);
       });
       merged = true;
     }
