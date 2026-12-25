@@ -148,7 +148,11 @@ function dropIndexed(world: World, id: string): void {
  * the one page with that name, and nothing when two pages share it. Case does not matter. */
 export function resolveTarget(target: string, pages: ReadonlyMap<string, string[]>, ids: ReadonlySet<string>, from?: string | null): string | null {
   const name = pageRef(target)?.path;
-  if (!name) return null;
+  return name ? resolvePath(name, pages, ids, from) : null;
+}
+
+/** The same for a name already taken apart: whatever marks are left in it are the page's own (`C# 入门`). */
+function resolvePath(name: string, pages: ReadonlyMap<string, string[]>, ids: ReadonlySet<string>, from?: string | null): string | null {
   const lower = name.toLowerCase();
   if (name.includes("/")) {
     if (ids.has(lower)) return lower;
@@ -175,11 +179,16 @@ export function pageResolver(world: World): PageResolver {
   return resolverOf(indexedPages(world));
 }
 
+/** The same for a path or a name taken as it is (`resolvePath`): one with a link's own marks in it. */
+export function pathResolver(world: World): PageResolver {
+  return resolverOf(indexedPages(world), resolvePath);
+}
+
 function indexedPages(world: World): NamedPage[] {
   return world.db.prepare("SELECT id, title FROM note_pages").all().map((row) => ({ id: row.id as string, title: row.title as string }));
 }
 
-function resolverOf(pages: readonly NamedPage[]): PageResolver {
+function resolverOf(pages: readonly NamedPage[], resolve = resolveTarget): PageResolver {
   const byLower = new Map<string, string>();
   const byName = new Map<string, string[]>();
   for (const page of pages) {
@@ -189,7 +198,7 @@ function resolverOf(pages: readonly NamedPage[]): PageResolver {
   }
   const ids = new Set(byLower.keys());
   return (target, from) => {
-    const found = resolveTarget(target, byName, ids, from);
+    const found = resolve(target, byName, ids, from);
     return found ? byLower.get(found) ?? null : null;
   };
 }

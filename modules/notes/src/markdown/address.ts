@@ -1,7 +1,10 @@
 /** How a page is named in a page or by the model (docs/design/notes-seams.md §3.1): a link `[[path#heading|alias]]`,
  * an embed `![[path]]`, or the path itself, with or without `.md` and a `/` in front. Taken apart here once; which
  * page a name then names is the index's to say (page-index.ts `pageIn`, `resolveTarget`). Web addresses and
- * conversations are not page names (protocol `addressKey`). */
+ * conversations are not page names (protocol `addressKey`).
+ *
+ * A file made in another app may have a link's own marks in its name (`C# 入门`, `a|b`), and no link can say it. A row
+ * of a links component says such a page by its address instead (widget.ts `writeDoor`): `pageAddress`. */
 import { splitWikiLink } from "./wikilink.ts";
 
 export interface PageRef {
@@ -28,4 +31,19 @@ export function pageRef(text: string): PageRef | null {
   const block = /\^([^#^\s]+)$/.exec(tail)?.[1];
   const heading = tail.startsWith("#") ? tail.slice(1).replace(/#?\^[^#^\s]+$/, "").trim() : "";
   return { path, ...(heading ? { heading } : {}), ...(block ? { block } : {}), ...(alias?.trim() ? { alias: alias.trim() } : {}) };
+}
+
+/** Whether a link can say this path, or name: none of a link's own marks in it, no white space at an end. */
+export const linkSays = (path: string): boolean => !/[#^|[\]]|^\s|\s$/.test(path);
+
+const PAGE_ADDRESS = "zirma://page/";
+
+/** A page's path as an address: `zirma://page/课/C%23%20入门`. Only the marks that would end it or be read as something
+ * else are written as `%..`, so it can still be read in the file. */
+export const pageAddress = (path: string): string => `${PAGE_ADDRESS}${path.replace(/[%#?^|[\]<>\s]/g, encodeURIComponent)}`;
+
+/** The path a page's address says, exactly as the page has it; null for anything else. */
+export function pageOfAddress(said: string): string | null {
+  const path = said.startsWith(PAGE_ADDRESS) ? said.slice(PAGE_ADDRESS.length) : "";
+  try { return decodeURIComponent(path) || null; } catch { return null; }
 }
