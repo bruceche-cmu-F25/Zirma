@@ -34,15 +34,22 @@ export function movedPath(path: string, move: Move): string | null {
 
 type Follow = (world: World, move: Move) => void;
 
-const escaped = (id: string) => id.replace(/[\\%_]/g, "\\$&");
+/** The rows whose `column` is this page's path, and with `under` those of the pages under it: a condition and its
+ * values. Paths are compared letter by letter. Not with LIKE, which takes `Trip/…` for `trip/…`: they are the old and
+ * the new place of a page renamed in only the case of its name, or two pages where the disk tells them apart. SQLite
+ * counts the prefix it cuts: JavaScript's `length` counts an emoji as two characters. */
+function about(column: string, page: string, under: boolean): { sql: string; values: string[] } {
+  if (!under) return { sql: `${column} = ?`, values: [page] };
+  return { sql: `(${column} = ? OR substr(${column}, 1, length(?) + 1) = ? || '/')`, values: [page, page, page] };
+}
 
 /** Columns that hold a page's path. SQLite counts where the old path ends: JavaScript's `length` counts an emoji as
  * two characters and `substr` as one, so its count would cut into what comes after. */
 function columns(table: string, ...names: string[]): Follow {
   return (world, { from, to, under }) => {
     for (const column of names) {
-      world.db.prepare(`UPDATE ${table} SET ${column} = ? || substr(${column}, length(?) + 1) WHERE ${column} = ?${under ? ` OR ${column} LIKE ? ESCAPE '\\'` : ""}`)
-        .run(to, from, from, ...(under ? [`${escaped(from)}/%`] : []));
+      const old = about(column, from, under);
+      world.db.prepare(`UPDATE ${table} SET ${column} = ? || substr(${column}, length(?) + 1) WHERE ${old.sql}`).run(to, from, ...old.values);
     }
   };
 }
@@ -62,6 +69,18 @@ function json<T>(table: string, column: string, key: string, pages: (value: T, m
   };
 }
 
+/** Whether the table keeps anything by this page's path, or with `under` by the path of a page under it. */
+function keeps(world: World, table: string, column: string, page: string, under: boolean): boolean {
+  const { sql, values } = about(column, page, under);
+  return !!world.db.prepare(`SELECT 1 FROM ${table} WHERE ${sql} LIMIT 1`).get(...values);
+}
+
+/** Drops what the table keeps by this page's path, and with `under` by the paths of the pages under it. */
+function drop(world: World, table: string, column: string, page: string, under: boolean): void {
+  const { sql, values } = about(column, page, under);
+  world.db.prepare(`DELETE FROM ${table} WHERE ${sql}`).run(...values);
+}
+
 const all = (...follows: Follow[]): Follow => (world, move) => { for (const follow of follows) follow(world, move); };
 
 /** A page keeps its place among the pages beside it only when it stays under the same parent (a rename); moved under
@@ -70,10 +89,9 @@ const all = (...follows: Follow[]): Follow => (world, move) => { for (const foll
  * seen again when the folder is read right after, and must not drop the places it just moved. */
 const order: Follow = (world, move) => {
   const { from, to, under } = move;
-  const placed = world.db.prepare(`SELECT 1 FROM note_order WHERE id = ?${under ? " OR id LIKE ? ESCAPE '\\'" : ""} LIMIT 1`).get(from, ...(under ? [`${escaped(from)}/%`] : []));
-  if (!placed) return;
-  world.db.prepare(`DELETE FROM note_order WHERE id = ?${under ? " OR id LIKE ? ESCAPE '\\'" : ""}`).run(to, ...(under ? [`${escaped(to)}/%`] : []));
-  if (parentOf(from) !== parentOf(to)) world.db.prepare("DELETE FROM note_order WHERE id = ?").run(from);
+  if (!keeps(world, "note_order", "id", from, under)) return;
+  drop(world, "note_order", "id", to, under);
+  if (parentOf(from) !== parentOf(to)) drop(world, "note_order", "id", from, false);
   columns("note_order", "id")(world, move);
 };
 
@@ -81,9 +99,8 @@ const order: Follow = (world, move) => {
  * dropped first. Nothing at the old path, nothing to do, as for the order above. */
 const added: Follow = (world, move) => {
   const { from, to, under } = move;
-  const kept = world.db.prepare(`SELECT 1 FROM note_added WHERE id = ?${under ? " OR id LIKE ? ESCAPE '\\'" : ""} LIMIT 1`).get(from, ...(under ? [`${escaped(from)}/%`] : []));
-  if (!kept) return;
-  world.db.prepare(`DELETE FROM note_added WHERE id = ?${under ? " OR id LIKE ? ESCAPE '\\'" : ""}`).run(to, ...(under ? [`${escaped(to)}/%`] : []));
+  if (!keeps(world, "note_added", "id", from, under)) return;
+  drop(world, "note_added", "id", to, under);
   columns("note_added", "id")(world, move);
 };
 
@@ -92,9 +109,8 @@ const added: Follow = (world, move) => {
  * above. */
 const levelOrders: Follow = (world, move) => {
   const { from, to, under } = move;
-  const kept = world.db.prepare(`SELECT 1 FROM note_orders WHERE level = ?${under ? " OR level LIKE ? ESCAPE '\\'" : ""} LIMIT 1`).get(from, ...(under ? [`${escaped(from)}/%`] : []));
-  if (!kept) return;
-  world.db.prepare(`DELETE FROM note_orders WHERE level = ?${under ? " OR level LIKE ? ESCAPE '\\'" : ""}`).run(to, ...(under ? [`${escaped(to)}/%`] : []));
+  if (!keeps(world, "note_orders", "level", from, under)) return;
+  drop(world, "note_orders", "level", to, under);
   columns("note_orders", "level")(world, move);
 };
 
@@ -102,9 +118,8 @@ const levelOrders: Follow = (world, move) => {
  * left at the new path by a page that was there before are dropped first, as for the order above. */
 const marks: Follow = (world, move) => {
   const { from, to, under } = move;
-  const kept = world.db.prepare(`SELECT 1 FROM note_marks WHERE page = ?${under ? " OR page LIKE ? ESCAPE '\\'" : ""} LIMIT 1`).get(from, ...(under ? [`${escaped(from)}/%`] : []));
-  if (!kept) return;
-  world.db.prepare(`DELETE FROM note_marks WHERE page = ?${under ? " OR page LIKE ? ESCAPE '\\'" : ""}`).run(to, ...(under ? [`${escaped(to)}/%`] : []));
+  if (!keeps(world, "note_marks", "page", from, under)) return;
+  drop(world, "note_marks", "page", to, under);
   columns("note_marks", "page")(world, move);
 };
 
