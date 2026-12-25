@@ -338,6 +338,17 @@ test("the order pages are dragged into is kept, follows a rename, and resets whe
   assert.equal(world.db.prepare("SELECT count(*) AS n FROM note_order WHERE id = '甲' OR id LIKE '甲/%'").get()!.n, 0, "nothing left behind for it or the pages under it");
 });
 
+test("the devices are told when pages are dragged into an order, and not when none were", () => {
+  const { op, world } = setup();
+  for (const title of ["甲", "乙"]) op("note.create", { title });
+  const after = latestEventSeq(world);
+  op("note.order", { parent: null, ids: ["乙", "甲"] });
+  op("note.order", { parent: null, ids: ["没有"] });
+  const told = listEvents(world, { after }).events;
+  // On the library, not on a page: no page changed, so nothing that waits on one is out of date.
+  assert.deepEqual(told.map((event) => [event.kind, event.subject, event.payload]), [["note.ordered", "note:library", { parent: null }]]);
+});
+
 test("a change is taken back while its lines are as it left them, and put back again", () => {
   const { write, index, world, library, libraryId, op } = setup();
   write("页", "第一行\n第二行\n第三行\n");

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptProposal, CORE_MIGRATIONS, listOpenProposals, openWorld, type World } from "@zirma/core";
+import { acceptProposal, CORE_MIGRATIONS, latestEventSeq, listEvents, listOpenProposals, openWorld, type World } from "@zirma/core";
 import { applyStep, assistantTools, invokeOp } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary, type LevelOrder, type NotesSnapshot } from "../src/index.ts";
 
@@ -49,6 +49,18 @@ test("each device keeps its own order for each level; back to the order of every
   assert.deepEqual(orders()!.filter((row) => row.device === "mac-1").map((row) => [row.level, row.order]), [["", "added"], ["*", "name"], ["Archive", "place"], ["zirma_notes", "modified"]]);
   assert.throws(() => sort("mac-1", "Nowhere", "name"), { name: "Refused", code: "missing" }, "a level under no page is refused");
   assert.throws(() => sort("not a device", "Course", "name"), /device/);
+});
+
+test("a level's order chosen in one window is told, so the device's other windows follow; a refused one is not", () => {
+  const { world, sort } = setup();
+  const after = latestEventSeq(world);
+  sort("mac-1", "Course", "name");
+  sort("mac-1", "Course", "place");
+  assert.throws(() => sort("mac-1", "Nowhere", "name"), { name: "Refused", code: "missing" });
+  assert.deepEqual(listEvents(world, { after }).events.map((event) => [event.kind, event.subject, event.payload]), [
+    ["note.sorted", "note:library", { device: "mac-1", level: "Course", order: "name" }],
+    ["note.sorted", "note:library", { device: "mac-1", level: "Course", order: "place" }],
+  ]);
 });
 
 test("a level's order follows its page when Zirma moves it, and when the folder is seen moved", async () => {
