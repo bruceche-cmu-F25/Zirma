@@ -1273,6 +1273,10 @@ export interface WebResponse {
 export interface WebTestResponse { results: Array<{ title: string; url: string; snippet: string; published?: string }>; ms: number; page?: { title: string | null; chars: number } }
 export interface SkillUpdatesResponse { /** Ids of the skills with a newer version. */ updates: string[]; /** Ids that could not be asked about. */ failed: string[] }
 
+/** The development session's browser pane in the Mac app, among the panes there are (docs/design/dev-terminal-browser.md
+ * §5.1): the page that shows it and the home node that asks about it name it by this. */
+export const DEV_PANE = "dev";
+
 /** Addresses (docs/design/notes-seams.md §3.1): when two ways of writing a web address or a conversation's are one. */
 export * from "./address.ts";
 

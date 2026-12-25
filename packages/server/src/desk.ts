@@ -1,6 +1,7 @@
 /** Asking the Mac app for something only it can do (docs/design/dev-terminal-browser.md): today, what is on the page
- * in its browser pane. Zirma's tools run here, in the home node; the pane lives in the app. The app is a client like
- * any other, so it is the app that comes asking: it waits on `next` for a request, does it, and hands the answer back.
+ * in one of its browser panes. Zirma's tools run here, in the home node; the panes live in the app. The app is a client
+ * like any other, so it is the app that comes asking: it waits on `next` for a request, does it, and hands the answer
+ * back.
  *
  * Nothing is kept. A request nobody takes within its time fails, and with no app waiting it fails at once, so a tool
  * never hangs on a Mac app that is not running.
@@ -85,10 +86,14 @@ export class Desk {
   }
 }
 
-/** What the app says is in its browser pane. */
+/** What the app says is in a browser pane, asked with "browser.where" (its address and title) or "browser.read" (its
+ * text too). Both name the pane they mean (`{ pane }`, the id its page gave it): what is in another one on screen
+ * beside it is not told. */
 export interface BrowserPage {
-  /** The pane is open on a page. */
+  /** The pane is on screen, on a page. */
   open: boolean;
+  /** Which pane this is; an older app, with only one, does not say. */
+  pane?: string;
   url?: string;
   title?: string;
   loading?: boolean;

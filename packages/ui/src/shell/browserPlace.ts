@@ -1,20 +1,23 @@
-/** Where the Mac app's browser pane is laid (docs/design/dev-terminal-browser.md §2, §5): over a rectangle a page
- * keeps for it, the development session's browser or a web page on a goal's desk. The pane is a native view, always
+/** Where the Mac app's browser panes are laid (docs/design/dev-terminal-browser.md §2, §5): each over a rectangle a
+ * page keeps for it, the development session's browser or a web page on a goal's desk. A pane is a native view, always
  * over the page, so whatever the page puts over that rectangle would be under it. A card over the blurred page, the
- * palette, or a desk's side opened as a drawer over it sends the pane away while it is open; a thing over one edge of it (Zirma's answer over the bar, a notice, a
- * menu from the top) makes it give up that strip, and away when that leaves too
- * little. While something moves (the side sliding in, the column narrowing) it follows frame by frame. While a thing
- * of the page is dragged, the pane is away: it would take the drop meant for the half of the desk under it; so it is
- * while the seam between two sheets is dragged, and it comes back at the sheet's new width. */
+ * palette, or a desk's side opened as a drawer over it sends the pane away while it is open; a thing over one edge of
+ * it (Zirma's answer over the bar, a notice, a menu from the top) makes it give up that strip, and away when that
+ * leaves too little. While something moves (the side sliding in, the column narrowing) it follows frame by frame.
+ *
+ * While a thing of the page is dragged, or the seam between two sheets is, the pane would swallow the drag: a picture
+ * of it stands in its place, drawn by the page, and the pane comes back when the drag is over, its page as it was. */
 import { useLayoutEffect } from "react";
-import type { DesktopBridge } from "../desktop.ts";
+import type { BrowserPane } from "../desktop.ts";
 
 export interface Box { x: number; y: number; width: number; height: number }
 
 /** Cards over the blurred page, the palette, and a desk's side opened as a drawer over it (a narrow window; its small
- * pieces are in it): the pane steps aside while one is open. So it does while the seam between two sheets is dragged,
- * and while a page from the side is held over the desk (its places are drawn where the pane was). */
-const WHOLE = ".ev-pop, .palette, .notes[data-drawer], .dk-mid[data-sizing], .dk-mid[data-dropping]";
+ * pieces are in it): the pane steps aside while one is open. */
+const WHOLE = ".ev-pop, .palette, .notes[data-drawer]";
+/** The seam between two sheets being dragged, and a page from the side held over the desk (its places are drawn where
+ * the pane was): as while anything is dragged. */
+const HELD = ".dk-mid[data-sizing], .dk-mid[data-dropping]";
 /** Things laid over part of the page (Zirma's answer and the hint over the bar under the page, the first-time tip over
  * a desk's web page's eye, a notice, a menu): the pane gives up the strip one is over. */
 const EDGE = ".ask-over, .says, .says-own, .pick-tip, .dk-eye-tip, .tell, .top-menu-card, .choice-menu";
@@ -24,6 +27,10 @@ const GAP = 6;
 const LEAST = 120;
 /** How long the pane follows its place frame by frame after something on the page started to move. */
 const FOLLOW_MS = 700;
+/** The longest a drag waits for the pane's picture. The first one an app takes needs about 200 ms, later ones 20. */
+const PICTURE_MS = 400;
+/** How long the picture stays under the pane that came back: until the app has surely drawn it. */
+const SETTLE_MS = 250;
 
 const meets = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
@@ -50,24 +57,76 @@ export function roomFor(place: Box, over: readonly Box[]): Box | null {
 const boxOf = (element: Element): Box => { const rect = element.getBoundingClientRect(); return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }; };
 const same = (a: Box | null, b: Box | null) => a === b || (!!a && !!b && Math.round(a.x) === Math.round(b.x) && Math.round(a.y) === Math.round(b.y) && Math.round(a.width) === Math.round(b.width) && Math.round(a.height) === Math.round(b.height));
 
+/** Draws `picture` in the element where the pane lay in it (`at`, from its corner), or takes it off. It is a background,
+ * so whatever the page draws there goes over it, and nothing of the page is moved. */
+function draw(element: HTMLElement, picture: string | null, at?: Box): void {
+  const { style } = element;
+  if (!picture || !at) { for (const name of ["background-image", "background-position", "background-size", "background-repeat"]) style.removeProperty(name); return; }
+  style.backgroundImage = `url("${picture}")`;
+  style.backgroundPosition = `${at.x}px ${at.y}px`;
+  style.backgroundSize = `${at.width}px ${at.height}px`;
+  style.backgroundRepeat = "no-repeat";
+}
+
+/** The pane's picture, ready to be drawn at once; null when there is none in time. */
+async function pictureOf(pane: BrowserPane): Promise<string | null> {
+  const taken = pane.picture().then(async (picture) => {
+    if (!picture) return null;
+    const image = new Image();
+    image.src = picture;
+    await image.decode();
+    return picture;
+  });
+  const late = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), PICTURE_MS));
+  // Without a picture the place is left empty, as it is behind a card: the drag goes on either way.
+  return Promise.race([taken, late]).catch((error: unknown) => { console.warn("[zirma] the web page's picture:", error); return null; });
+}
+
 /** Lays the pane over `place` while it is on the page, and takes it away when the component goes. */
-export function useBrowserPlace(bridge: DesktopBridge["browser"] | undefined, place: { current: HTMLElement | null }): void {
+export function useBrowserPlace(pane: BrowserPane | undefined, place: { current: HTMLElement | null }): void {
   useLayoutEffect(() => {
     const element = place.current;
-    if (!bridge || !element) return;
-    let frame = 0, until = 0, told: Box | null = null, gone = true, dragging = false;
+    if (!pane || !element) return;
+    let frame = 0, until = 0, told: Box | null = null, settling = 0;
+    /** Where the pane lies in its place, from the place's corner: its picture moves with the place, which may have been
+     * dragged on by the time the picture is there. */
+    let lies: Box | null = null;
+    /** The drag there is now. One the page itself called off (`preventDefault`) is none, and has no end to hear of. */
+    let drag: Event | null = null;
+    /** The hold there is now: a picture that comes for an earlier one is late. */
+    let held: object | null = null;
+    const away = () => { if (told) { told = null; pane.hide(); } };
     const measure = () => {
       const box = boxOf(element);
-      const shown = !dragging && box.width > 0 && box.height > 0 && !document.querySelector(WHOLE) && element.checkVisibility?.() !== false;
-      const room = shown ? roomFor(box, [...document.querySelectorAll(EDGE)].map(boxOf).filter((one) => one.width > 0 && one.height > 0)) : null;
-      if (!room) {
-        if (!gone) { gone = true; told = null; bridge.hide(); }
-      } else if (gone || !same(room, told)) {
-        gone = false; told = room;
-        bridge.show(room);
+      const shown = box.width > 0 && box.height > 0 && !document.querySelector(WHOLE) && element.checkVisibility?.() !== false;
+      if (shown && ((drag && !drag.defaultPrevented) || document.querySelector(HELD))) hold();
+      else {
+        const room = shown ? roomFor(box, [...document.querySelectorAll(EDGE)].map(boxOf).filter((one) => one.width > 0 && one.height > 0)) : null;
+        if (!room) away();
+        else {
+          lies = { ...room, x: room.x - box.x, y: room.y - box.y };
+          if (!same(room, told)) { told = room; pane.show(room); }
+        }
+        if (held) {
+          held = null;
+          settling = window.setTimeout(() => draw(element, null), SETTLE_MS);
+        }
       }
       if (performance.now() < until) frame = requestAnimationFrame(measure);
       else frame = 0;
+    };
+    const hold = () => {
+      if (held) return;
+      const mine = held = {};
+      window.clearTimeout(settling);
+      const at = lies;
+      if (!told || !at) return;
+      void pictureOf(pane).then((picture) => {
+        if (held !== mine) return;
+        draw(element, picture, at);
+        // The picture is on the page before the pane leaves it.
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (held === mine) away(); }));
+      });
     };
     const soon = () => { if (!frame) frame = requestAnimationFrame(measure); };
     const follow = () => { until = performance.now() + FOLLOW_MS; soon(); };
@@ -80,8 +139,8 @@ export function useBrowserPlace(bridge: DesktopBridge["browser"] | undefined, pl
     changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-hidden", "data-phase", "data-drawer", "data-sizing", "data-dropping"] });
     const moves = ["transitionrun", "transitionend", "animationstart", "animationend"] as const;
     for (const move of moves) document.addEventListener(move, follow, true);
-    const drags = (start: boolean) => () => { dragging = start; soon(); };
-    const dragStart = drags(true), dragEnd = drags(false);
+    const dragStart = (event: Event) => { drag = event; soon(); };
+    const dragEnd = () => { drag = null; soon(); };
     document.addEventListener("dragstart", dragStart, true);
     document.addEventListener("dragend", dragEnd, true);
     document.addEventListener("drop", dragEnd, true);
@@ -89,6 +148,9 @@ export function useBrowserPlace(bridge: DesktopBridge["browser"] | undefined, pl
     document.addEventListener("scroll", soon, true);
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(settling);
+      held = null;
+      draw(element, null);
       sizes.disconnect();
       changes.disconnect();
       for (const move of moves) document.removeEventListener(move, follow, true);
@@ -97,7 +159,7 @@ export function useBrowserPlace(bridge: DesktopBridge["browser"] | undefined, pl
       document.removeEventListener("drop", dragEnd, true);
       window.removeEventListener("resize", soon);
       document.removeEventListener("scroll", soon, true);
-      bridge.hide();
+      pane.hide();
     };
-  }, [bridge, place]);
+  }, [pane, place]);
 }

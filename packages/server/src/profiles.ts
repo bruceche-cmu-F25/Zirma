@@ -4,6 +4,7 @@
  */
 import { ASSISTANT_ACTOR, assistantNameOf, coreContext, describePreferences, getSettings, userLocale, type Locale, getConversation, getRun, sessionRoot, type RunProfile, type RunTool, type SessionMode, type World } from "@zirma/core";
 import { askUserTool, assistantTools, jobProfiles, moduleGuidance, runTools, sessionGuidance, sessionTools, type ZirmaModule } from "@zirma/module-kit";
+import { DEV_PANE } from "@zirma/protocol";
 import { isLocalPage, type BrowserPage, type Desk } from "./desk.ts";
 import { handoffTool } from "./handoff.ts";
 import type { Processes } from "./processes.ts";
@@ -121,7 +122,7 @@ function browserTool(world: World, desk: Desk, allowed: Set<string>): RunTool {
     parameters: { type: "object", properties: {}, additionalProperties: false },
     async execute(_params, _signal, context) {
       let page: BrowserPage;
-      try { page = await desk.ask<BrowserPage>("browser.where"); } catch { return "The browser pane is not available: it exists only in the Mac app, and the app is not answering."; }
+      try { page = await desk.ask<BrowserPage>("browser.where", { pane: DEV_PANE }); } catch { return "The browser pane is not available: it exists only in the Mac app, and the app is not answering."; }
       if (!page.open || !page.url) return "The browser pane is not open, or shows no page. Ask the user to open it on the page.";
       const run = coreContext()?.run;
       const site = run ? `${getRun(world, run.id).run.conversationId} ${originOf(page.url)}` : null;
@@ -130,7 +131,7 @@ function browserTool(world: World, desk: Desk, allowed: Set<string>): RunTool {
         if (answer !== "allow") return "The user did not allow reading this page. Nothing was read; do not try it another way.";
         if (site) allowed.add(site);
       }
-      try { page = await desk.ask<BrowserPage>("browser.read"); } catch { return "The page could not be read."; }
+      try { page = await desk.ask<BrowserPage>("browser.read", { pane: DEV_PANE }); } catch { return "The page could not be read."; }
       if (!page.open) return "The browser pane was closed.";
       // The pane went to another site since the user was asked: that one has its own question.
       if (page.url && !isLocalPage(page.url) && !(site && allowed.has(site) && site.endsWith(` ${originOf(page.url)}`))) return "The browser pane moved to another site meanwhile. Nothing was read; call this again to read it.";
