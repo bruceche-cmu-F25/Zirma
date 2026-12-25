@@ -3,11 +3,11 @@
  * putting one away): each drawn as a folder in its colour (a blank tab at the left end of its board; on its front its
  * name, and its icon once one is chosen; no paper showing; what it is for is said when the pointer rests on it), and
  * 「新的」 last, which asks a new folder's name. A folder is dragged among the others to where it should stand, and stands
- * there after the page is read again. A folder opens on its overview (docs/design/desk.md §17.2), in one movement that
- * leaves nothing behind. Where there is a desk the side beside it holds the way back, the overview and the main thread,
- * the folder's pages and its links; a page pressed there opens in the notes' editor. On a phone, which has no desk
- * (workbench-phone.e2e.mjs), a page opens on the notes' own page. The notes
- * list nothing of a thing's folder, while ⌘K and a `[[link]]` still lead to its pages, in the thing's place, and a
+ * there after the page is read again. A new one opens on its main thread, any other on its overview (docs/design/desk.md
+ * §17.2, §17.3), in one movement that leaves nothing behind. Where there is a desk the side beside it holds the way back,
+ * the overview and the main thread, the folder's pages and its links; a page pressed there opens in the notes' editor. On a
+ * phone, which has no desk (workbench-phone.e2e.mjs), a page opens on the notes' own page. The notes list nothing of a
+ * thing's folder, while ⌘K and a `[[link]]` still lead to its pages, in the thing's place, and a
  * page of the notes can be put into a thing. Nothing overlaps or leaves the page, in Chinese and English, wide and at
  * 320px. A real home node on a throwaway world; no model is asked.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
@@ -173,8 +173,9 @@ for (const locale of ["zh", "en"]) {
       }
       assert.deepEqual(await untidy(page), TIDY);
 
-      // New folders: named in a card over the page, each opens on its overview, with nothing in it but the goal's own
-      // page and its cover, which no list shows.
+      // New folders: named in a card over the page, each opens on its main thread, which asks what it is for
+      // (goal-start.e2e.mjs), or where there is no desk on its overview; with nothing in it but the goal's own page and
+      // its cover, which no list shows.
       const fresh = (n) => `${w.fresh} ${n}`;
       for (const n of [1, 2, 3]) {
         await page.locator(".gl-folder-new").click();
@@ -183,6 +184,10 @@ for (const locale of ["zh", "en"]) {
         if (n === 1) assert.deepEqual(await untidy(page), TIDY);
         await card.locator("button[type=submit]").click();
         await page.locator(wide ? ".gl-top h1" : ".dk-chip b", { hasText: fresh(n) }).waitFor();
+        if (wide) {
+          await page.locator(".dk-talk-blank").waitFor();
+          await page.locator(".gl-nav button", { hasText: w.top[0] }).click();
+        }
         await page.locator(".ov").waitFor();
         assert.deepEqual(readdirSync(join(root, `${w.root}/${fresh(n)}`)).sort(), [`${w.goal}.md`, `${w.bench}.md`].sort());
         assert.equal(await page.locator(".ov-card, .ov-hand, .ov-todo-name").count(), 0);

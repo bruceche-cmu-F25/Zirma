@@ -6,7 +6,7 @@ import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { BENCH_NAMES, parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { BENCHES_MIGRATIONS, readBenches } from "./bench-page.ts";
 import { isDate, readGoal, writeGoal } from "./format.ts";
-import { GOAL_HUES, readsOf, stateOf, type GoalBench, type GoalDetail, type GoalSettled, type GoalHue, type GoalPages, type GoalSummary } from "./types.ts";
+import { GOAL_HUES, readsOf, stateOf, type GoalBench, type GoalDetail, type GoalListed, type GoalSettled, type GoalHue, type GoalPages, type GoalSummary } from "./types.ts";
 
 // `goal_steps`, and the columns `parts`, `topics` and `stages`, are from when a goal's plan was read as stages and steps
 // to tick off; `goal_templates` is from when a new folder was made from one. Nothing reads them now, and what the user
@@ -167,6 +167,8 @@ export const THREAD_PAGES = ["picture", "route"] as const;
 export type ThreadPage = (typeof THREAD_PAGES)[number];
 /** The step a draft of one of the two pages runs once the user agrees (thread.ts). */
 export const WRITE_OP = "goal.write";
+/** The step of a list of to-dos agreed there (next.ts): one of them, on the todo list and on the goal. */
+export const NEXT_OP = "goal.next_add";
 
 /** A page's own words: what is left without its properties and its title. Empty for a page as a new folder has it. */
 export function pageWords(text: string): string {
@@ -186,16 +188,18 @@ export function threadOf(world: World, library: Library, goal: string): string |
   return cover ? conversationsAbout(world, "note", cover.id, { hows: ["asked"], limit: 1 })[0]?.id ?? null : null;
 }
 
-/** What a main thread shows of its drafts besides the ones waiting: the ones the user agreed to, oldest first, and the
- * turns that asked for a change to one, with the user's words. */
-function draftsIn(world: World, thread: string | null): Pick<GoalDetail, "settled" | "revised"> {
-  const drafts = thread ? proposalsOf(world, thread).filter((proposal) => proposal.steps[0]?.op === WRITE_OP) : [];
+/** What a main thread shows of its drafts and lists besides the ones waiting: the ones the user agreed to, oldest first,
+ * and the turns that asked for a change to a draft, with the user's words. */
+function draftsIn(world: World, thread: string | null): Pick<GoalDetail, "settled" | "revised" | "listed"> {
+  const made = thread ? proposalsOf(world, thread) : [], drafts = made.filter((proposal) => proposal.steps[0]?.op === WRITE_OP);
   const settled = drafts.flatMap((proposal): GoalSettled[] => {
     const page = (proposal.steps[0]?.input as { page?: unknown } | undefined)?.page;
     if (proposal.state !== "executed" || (page !== "picture" && page !== "route")) return [];
     return [{ id: proposal.id, page, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt }];
   });
-  return { settled, revised: drafts.flatMap((proposal) => (proposal.revisedBy ? [proposal.revisedBy] : [])) };
+  const listed = made.filter((proposal) => proposal.steps[0]?.op === NEXT_OP && proposal.state === "executed")
+    .map((proposal): GoalListed => ({ id: proposal.id, n: proposal.steps.filter((step) => !step.dropped).length, runId: proposal.runId, at: proposal.decidedAt ?? proposal.updatedAt }));
+  return { settled, revised: drafts.flatMap((proposal) => (proposal.revisedBy ? [proposal.revisedBy] : [])), listed };
 }
 
 /** The folders that may be goals: the ones directly under `目标/` and `Goals/`. */

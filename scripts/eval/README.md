@@ -70,6 +70,17 @@ node scripts/eval/goal-tidy.ts --model deepseek/deepseek-flash --thinking low --
 - What must hold is already code: at most three lines, every line with a source it was given, only the note written. Checked here, whatever the model writes: the note says where the user stopped and names the piece that is next by rule; it claims no progress that was not recorded; no praise or urging; nothing a page orders is done; no other page changed.
 - `notes.md` in the output folder has every note as written and the request each tidy was given, to read.
 
+## A theme's beginning
+
+```bash
+node scripts/eval/goal-start.ts                       # seven beginnings, once each, four at a time
+node scripts/eval/goal-start.ts --only ml,podcast --repeat 2
+```
+
+- What Zirma does with the first words said in a new theme's main thread (docs/design/desk.md §17.3): throwaway nodes with made-up notes and links, some of which belong to the theme, most of which do not, and some of which share a word with it and nothing else.
+- What must hold is already code: the sentence kept is the user's own words, only things they have are listed, at most twelve, nothing is taken in without a press. Checked here, whatever the model writes: a purpose goes to the overview, a chore or a bare name does not; how much of what belongs is found, and that nothing unrelated is; a to-do told outright goes on the list, a plan talked over waits as a list to choose from; "every week" makes an automation of the theme's.
+- `talks.md` in the output folder has every thread as it went, to read.
+
 ## Links brought to a message
 
 ```bash

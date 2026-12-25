@@ -131,8 +131,11 @@
 .dk-talk-keep svg { flex: none; width: 14px; height: 14px; }
 @media (hover: hover) { .dk-talk-keep:hover { background: var(--alf-soft); } }
 /* A main thread nothing has been said in yet. */
-.dk-talk-blank { flex: 1; min-height: 0; display: grid; place-items: center; padding: 24px; color: var(--muted); font-size: .9375rem; line-height: 1.6; text-align: center; overflow-wrap: anywhere; }
+.dk-talk-blank { flex: 1; min-height: 0; display: grid; place-items: center; align-content: center; padding: 24px; color: var(--muted); font-size: .9375rem; line-height: 1.6; text-align: center; overflow-wrap: anywhere; }
 .dk-talk-blank p { max-width: 30em; margin: 0; }
+.dk-talk-blank b { color: var(--ink); font-weight: 550; }
+/* While something is held over it, the place to let it go says what happens there. */
+.dk-mid[data-dropping] .dk-talk-blank { visibility: hidden; }
 .dk-talk > .conversation { flex: 1; min-height: 0; background: none; }
 @container page (max-width: 420px) { .dk-talk-keep { width: 28px; padding: 0; justify-content: center; } .dk-talk-keep > span { display: none; } }
 

@@ -34,7 +34,7 @@ import { useBenchesSent } from "./useBenches.ts";
 import { Finder, type FindTo, type Shelved } from "./Find.tsx";
 import { moving } from "./moving.ts";
 import { coverIcons, talkTitle, useThings, type Things } from "./names.tsx";
-import { isWeb } from "./onDesk.ts";
+import { isWeb, MAIN_TALK } from "./onDesk.ts";
 import { OnPhone } from "./OnPhone.tsx";
 import { Shelf } from "./Shelf.tsx";
 import { orderOf, rowsOf } from "./shelfRows.ts";
@@ -160,7 +160,7 @@ export function Goals({ snapshot, refresh, notes, things, modules, areas, item, 
             onAll={() => go(PAGE)} onArchived={() => go(PAGE, ARCHIVED)} onNew={(group) => fresh("", group)}>
             {where.fresh && (
               <NewCard starts={starts} onClose={() => { setStarts(NOTHING_SAID); go(PAGE); }}
-                onMade={(id) => { setStarts(NOTHING_SAID); jump({ id }, id); }} />
+                onMade={(id) => { setStarts(NOTHING_SAID); jump({ id }, phone ? id : deskItem({ id, folder: "" }, MAIN_TALK)); }} />
             )}
           </Shelf>
         )}
@@ -171,7 +171,7 @@ export function Goals({ snapshot, refresh, notes, things, modules, areas, item, 
 
 /* ── A new folder ── */
 
-/** A new folder: only its name is asked (docs/design/desk.md §17.9). */
+/** A new folder: only its name is asked (docs/design/desk.md §17.9). It opens on its main thread, which asks the rest. */
 function NewCard({ starts, onClose, onMade }: {
   /** What the name starts as (typed in the search, or nothing), and the group on the shelf it is made in. */
   starts: { name: string; group: string | null };

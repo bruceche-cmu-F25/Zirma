@@ -34,6 +34,9 @@ const quoteText = (text: string) => text.split("\n").map((line) => `> ${line}`).
 /** Where a question was asked: the page, and the thing open on it. */
 const placeOf = (context: ViewContext | null | undefined) => (context ? `${context.view}\n${context.open?.id ?? ""}` : "");
 
+/** A turn as `under` is told of it: what it did, the one after it, and whether it is the conversation's first. */
+export interface TurnShown { run: Run; receipts: readonly CoreEvent[]; next: Run | undefined; first: boolean }
+
 export interface ConversationProps {
   preferredModel?: string | null;
   /** null: a new conversation, started by the first message. */
@@ -68,13 +71,16 @@ export interface ConversationProps {
   /** A head drawn over the turns (the Chats page, talk-views.md §2.1 1), given the name of the page its first question
    * was asked on, once that question is loaded and was asked on one. */
   head?(from: string | null, title: string | undefined): ReactNode;
-  /** Under a turn, what its page draws of it (a goal's main thread: the drafts Zirma wrote in that turn, §4.1 4). */
-  under?(runId: string): ReactNode;
+  /** Under a turn, what its page draws of it (a goal's main thread: the drafts Zirma wrote in that turn, §4.1 4; what it
+   * found and kept, §17.3). `drawn`: whether the page draws a receipt itself there, so that the turn does not list it too;
+   * the same function each time. */
+  under?(turn: TurnShown): ReactNode;
+  drawn?(event: CoreEvent): boolean;
   /** What the user said in a turn, where its message is more than that (a change asked of a draft). */
   said?(runId: string): string | undefined;
 }
 
-export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, pickAction, head, under, said }: ConversationProps) {
+export function Conversation({ id, preferredModel, highlighted, context, suggestions, pageTitle, automationTitle, onEvent, onView, onStarted, slim, tuning, sessionToolbar, outside, pickAction, head, under, drawn, said }: ConversationProps) {
   const api = useClient();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   // Picked for a conversation not started yet; its first message carries it.
@@ -419,10 +425,11 @@ export function Conversation({ id, preferredModel, highlighted, context, suggest
             <Turn key={run.id} run={run} unread={detail?.conversation.unreadReplyId === run.id} receipts={detail?.receipts[run.id] ?? NO_EVENTS} activity={detail?.activity[run.id] ?? NO_EVENTS}
               files={detail?.files?.[run.id]} onGrow={follow} highlighted={highlighted.has(run.id)} askedOn={askedOn(run, runs[index - 1])} startedBy={startedBy(run)} latest={index === runs.length - 1 && !sentNow} held={!!waitingOn && waitingOn.id !== run.id}
               versions={index === runs.length - 1 ? lastVersions : undefined} links={links}
-              pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} said={said?.(run.id)} />
+              pause={pausedBefore(runs[index - 1]?.createdAt, run.createdAt) ? turnTime(run.createdAt) : undefined} said={said?.(run.id)} drawn={drawn} />
           )).flatMap((turn, index) => {
-            const below = under?.(runs[index]!.id);
-            return below ? [turn, <li key={`${runs[index]!.id}:under`} className="turn-under">{below}</li>] : [turn];
+            const run = runs[index]!;
+            const below = under?.({ run, receipts: detail?.receipts[run.id] ?? NO_EVENTS, next: runs[index + 1], first: index === 0 && !detail?.nextCursor });
+            return below ? [turn, <li key={`${run.id}:under`} className="turn-under">{below}</li>] : [turn];
           })}
           {sentNow && <SentTurnView sent={sentNow} />}
         </ol>

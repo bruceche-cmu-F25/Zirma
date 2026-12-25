@@ -30,14 +30,19 @@ export function memoryReceipt(event: CoreEvent): MemoryReceipt | null {
 const WRITE = new Set(["note.edited", "note.created", "note.kept"]);
 
 /** What became of a proposal while the turn ran (an older one withdrawn, one taken over by a new version) is the
- * proposals' bookkeeping: the turn's line is the one about what it proposed. */
-const BOOKKEEPING = (kind: string) => kind.startsWith("proposal.") && kind !== "proposal.opened";
+ * proposals' bookkeeping: the turn's line is the one about what it proposed. Nor is the list of goals read again work. */
+const BOOKKEEPING = (kind: string) => (kind.startsWith("proposal.") && kind !== "proposal.opened") || kind === "goal.indexed";
+
+/** What a goal is for, kept in its own file (modules/goals purpose.ts): one line, not also one for the goal changed and
+ * one for its file. */
+const wordedFor = (events: readonly CoreEvent[]) => new Set(events.flatMap((event) => (event.kind === "goal.worded" ? [`goal.updated ${event.subject}`, `note.edited ${event.payload.page}`] : [])));
 
 /** A run's receipts as they are listed: without the records that a line about a fact already stands for, and without
  * the proposals' bookkeeping. */
 export function listedReceipts(events: readonly CoreEvent[]): CoreEvent[] {
   const pages = new Set(events.map((event) => memoryReceipt(event)?.page).filter(Boolean));
-  return events.filter((event) => !BOOKKEEPING(event.kind) && !(WRITE.has(event.kind) && pages.has(String(event.payload.page))));
+  const worded = wordedFor(events);
+  return events.filter((event) => !BOOKKEEPING(event.kind) && !worded.has(`${event.kind} ${event.kind === "note.edited" ? event.payload.page : event.subject}`) && !(WRITE.has(event.kind) && pages.has(String(event.payload.page))));
 }
 
 /** One line per receipt, from what was recorded, not from the model's words. */
@@ -53,6 +58,9 @@ export function describeReceipt(event: CoreEvent): string {
       const fields = [...new Set(changes.map((field) => FIELD[field]).filter(Boolean))].map((key) => t(key));
       return fields.length ? t("rcpt.updatedFields", { title, fields: fields.join(t("list.sep")) }) : t("rcpt.updated", { title });
     }
+    case "automation.created": return t("rcpt.auto.made", { name: String(event.payload.name ?? "") });
+    case "automation.updated": return t("rcpt.auto.changed");
+    case "automation.toggled": return t(event.payload.enabled ? "rcpt.auto.on" : "rcpt.auto.off");
     case "link.saved": return t("rcpt.link.saved", { title });
     case "link.pinned": return t("rcpt.link.pinned", { title });
     case "link.changed": return t("rcpt.link.changed", { title });
@@ -69,6 +77,12 @@ export function describeReceipt(event: CoreEvent): string {
     // A page of the notes, by its name (the last part of its path).
     case "note.created": return t("rcpt.note.created", { title: String(event.payload.page ?? "").split("/").pop() ?? "" });
     case "note.edited": return t("rcpt.note.edited", { title: String(event.payload.page ?? "").split("/").pop() ?? "" });
+    case "goal.worded": return t("rcpt.goal.worded", { sentence: String(event.payload.sentence ?? "") });
+    case "goal.found": {
+      const n = Array.isArray(event.payload.items) ? event.payload.items.length : 0;
+      return n ? t("rcpt.goal.found", { n }) : t("rcpt.goal.none");
+    }
+    case "part.put": return t("rcpt.goal.put");
     case "file.changed": return t(event.payload.created ? "rcpt.fileNew" : "rcpt.file", { path: String(event.payload.path), added: Number(event.payload.added) || 0, removed: Number(event.payload.removed) || 0 });
     default: return event.kind;
   }

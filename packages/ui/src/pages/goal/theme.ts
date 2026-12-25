@@ -29,8 +29,9 @@ interface ThemeActs {
   keep(things: readonly string[], before?: string): void;
   /** Puts these at hand, which makes them the theme's too. */
   hand(things: readonly string[], before?: string): void;
-  /** Off one of the lists; said, and it can be taken back. Off the theme's, it is not at hand either. */
-  take(thing: string, list: ListOf): void;
+  /** Off one of the lists; said, and it can be taken back, unless it is seen where it was pressed (`quiet`). Off the
+   * theme's, it is not at hand either. */
+  take(thing: string, list: ListOf, quiet?: boolean): void;
   /** A list in the order the user dragged it to. */
   sort(list: ListOf, things: readonly string[]): void;
 }
@@ -93,12 +94,12 @@ function useThemeActs(goal: GoalSummary, lists: GoalThings, nameOf: (thing: stri
         doHere(id, { op: "goal.list_add", list: "hand", items: itemsOf(things.filter((one) => !isTalk(one))), ...at(before) });
         seen(come);
       },
-      take(thing, list) {
+      take(thing, list, quiet = false) {
         const item = itemOf(thing);
         if (!item) return;
         const kept = list === "kept" ? place("kept", thing) : null, hand = place("hand", thing);
         doHere(id, { op: "goal.list_take", list, items: [item] });
-        tell.say({
+        if (!quiet) tell.say({
           text: t(list === "kept" ? "theme.taken" : "atHand.taken", { name: now.current.nameOf(thing) }),
           undo: () => doHere(id, ...[["kept", kept] as const, ["hand", hand] as const].flatMap(([name, was]) => (was ? [{ op: "goal.list_add" as const, list: name, items: [was.item], ...(was.before ? { before: was.before } : {}) }] : []))),
         });

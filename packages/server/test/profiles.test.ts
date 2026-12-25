@@ -27,9 +27,9 @@ function open(t: TestContext) {
 }
 const given = (profile: Parameters<typeof offeredTools>[0]) => offeredTools(profile).map((tool) => tool.name).sort();
 
-/** Asking, the user's automations, areas and preferences, a draft settled with them in a goal's main thread, forgetting
- * about them, and handing work to a development session: only the user decides these. */
-const NEEDS_USER = ["area_add", "ask_user", "automation_add", "automation_update", "goal_draft", "note_forget", "preference_add", "preference_remove", "session_handoff"];
+/** Asking, the user's automations, areas and preferences, what is settled with them in a goal's
+ * main thread, forgetting about them, and handing work to a development session: only the user decides these. */
+const NEEDS_USER = ["area_add", "ask_user", "automation_add", "automation_update", "goal_draft", "goal_look", "goal_next", "goal_offer", "goal_purpose", "note_forget", "preference_add", "preference_remove", "session_handoff"];
 
 test("an automation's run gets exactly these tools", (t) => {
   const all = open(t);

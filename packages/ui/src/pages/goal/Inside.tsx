@@ -31,15 +31,19 @@ import {
 import { Overview } from "./Overview.tsx";
 import type { DeskTalk, KeepTalk } from "./TalkSheet.tsx";
 import { ThemeBar } from "./ThemeBar.tsx";
+import { resultsSeen, seeResults } from "./seen.ts";
 import { ThemeSide } from "./ThemeSide.tsx";
 import { thingActs, useThemeThings, type Theme } from "./theme.ts";
-import { ThreadDraftsContext, useThreadDrafts, type ThreadPageKind } from "./ThreadDrafts.tsx";
+import { ThreadContext, type Thread } from "./thread.ts";
+import { useThreadDrafts, type ThreadPageKind } from "./ThreadDrafts.tsx";
+import { Results, resultsBetween, ThreadTurn, useResults } from "./ThreadTurn.tsx";
 import { useBenches } from "./useBenches.ts";
 import { useMiddle } from "./useMiddle.ts";
 import { WebEye } from "./WebEye.tsx";
 
 const NONE_SETTLED: GoalDetail["settled"] = [];
 const NONE_REVISED: GoalDetail["revised"] = [];
+const NONE_LISTED: GoalDetail["listed"] = [];
 const NO_PAGES: readonly NotePage[] = [];
 /** How long the words a link pointed at stay marked in the page it opened. */
 const FLASH_MS = 4000;
@@ -56,9 +60,9 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
   actions: { current: FolderActions | null };
   refresh(): void;
   thing: GoalSummary;
-  /** Its main thread as the theme was last read (goal.detail): the conversation, the drafts agreed and the changes asked in
-   * it, and its pages; null until the theme is read. */
-  main: Pick<GoalDetail, "thread" | "settled" | "revised" | "pages"> | null;
+  /** Its main thread as the theme was last read (goal.detail): the conversation, the drafts and lists agreed and the
+   * changes asked in it, and its pages; null until the theme is read. */
+  main: Pick<GoalDetail, "thread" | "settled" | "revised" | "listed" | "pages"> | null;
   /** Reads the theme again (its main thread is another, a draft came, went, or was agreed). */
   reread(): void;
   /** That the theme itself could not be read, with the way to try again; null while it could. */
@@ -221,7 +225,19 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
   };
   const pageOf = main?.pages;
   const openKind = useCallback((kind: ThreadPageKind) => { const page = pageOf?.[kind]; if (page) follow(page); }, [pageOf, follow]);
-  const drafts = useThreadDrafts({ thread, settled: main?.settled ?? NONE_SETTLED, revised: main?.revised ?? NONE_REVISED, proposals: forNotes.proposals, line, reread, open: openKind });
+  const { proposals } = forNotes, listed = main?.listed ?? NONE_LISTED;
+  const drafts = useThreadDrafts({ thread, settled: main?.settled ?? NONE_SETTLED, revised: main?.revised ?? NONE_REVISED, proposals, line, reread, open: openKind });
+  const results = useResults(goal.id), latest = results.at(-1)?.at ?? "", mainOut = used === MAIN_TALK || other === MAIN_TALK;
+  useEffect(() => { if (mainOut && latest) seeResults(goal.id, latest); }, [mainOut, latest, goal.id]);
+  const mainThread = useMemo<Thread>(() => ({
+    id: thread, said: drafts.said,
+    // A new theme is asked what it is for; one that has said so, or has started its thread over, only where it is.
+    blank: <>
+      {goal.sentence ? <p>{t("theme.main.ask", { name: goal.name })}</p> : <p><b>{t("theme.main.first", { name: goal.name })}</b><br />{t("theme.main.first.drop")}</p>}
+      <Results results={resultsBetween(results, "", undefined)} open={open} />
+    </>,
+    under: (turn) => <><ThreadTurn turn={turn} theme={theme} proposals={proposals} listed={listed} results={results} reread={reread} />{drafts.under(turn.run.id)}</>,
+  }), [thread, drafts, goal.sentence, goal.name, results, open, theme, proposals, listed, reread]);
 
   /* ── The ask bar ── */
   // It is drawn at the foot of the one in use, and says what a question there is about; on a web page the Mac app shows, it
@@ -248,7 +264,8 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
   useEffect(() => placeAsk?.({ slot: used === null ? null : askSlot, hint, extra: eye }), [placeAsk, used, askSlot, hint, eye]);
   // Asked on the overview: the bar is drawn anew at the foot of the main thread, which comes in its place. The cursor goes
   // there too, for the next words, once the bar is (a frame or two from now).
-  const writesOn = useRef(false), focusBar = line?.focus;
+  // A new theme starts in its main thread, with its line to answer.
+  const writesOn = useRef(where.talk === MAIN_TALK && !goal.sentence), focusBar = line?.focus;
   useEffect(() => {
     if (!askSlot || !writesOn.current) return;
     writesOn.current = false;
@@ -296,10 +313,10 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
   const outer = useWidgetWorld();
   const world = useMemo<WidgetWorld>(() => ({ ...outer, open: (page) => follow(page), openWeb }), [outer, follow, openWeb]);
   const icon = (cover && pages?.find((one) => one.id === cover)?.icon) || null;
-  const fresh = !!thread && used !== MAIN_TALK && other !== MAIN_TALK && !!conversations?.find((one) => one.id === thread)?.unreadReplyId;
+  const fresh = !mainOut && ((!!thread && !!conversations?.find((one) => one.id === thread)?.unreadReplyId) || latest > resultsSeen(goal.id));
   const last = desk.last && !benchOfPair(desk.last, rows.filter((one) => !one.archived)) ? desk.last : null;
   return (
-    <ThreadDraftsContext value={drafts}>
+    <ThreadContext value={mainThread}>
       <WidgetWorldContext value={world}>
         <ThemeBar bar={bar} name={goal.name} icon={icon} hue={goal.hue} bench={out ? out.name || t("thing.desk") : null} called={called} onKeep={(name) => { if (pair) benchActs.keep(name, pair); }} />
         <Notes snapshot={notes} item={null} go={within} side={side} covers={unlisted} part={part} {...forNotes}
@@ -323,6 +340,6 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
             },
           }} />
       </WidgetWorldContext>
-    </ThreadDraftsContext>
+    </ThreadContext>
   );
 }

@@ -38,6 +38,7 @@
 export interface NotesPages {
   library(world: World): { library: Library; id: string };
   pages(world: World): NotePage[];
+  search(world: World, words: string, most?: number): SearchHit[]; // 第三种模式的「找一次」用（desk.md §17.3）
   read(world: World, id: string): { text: string; fp: string } | null;
   create(world: World, input: { parent: string | null; title: string; text?: string; by?: "user" | AssistantActor; why?: string }): { id: string };
   /** 存一页：比对 base，写文件、更新索引、记历史；by 是 Zirma 时页上标出改过的地方。 */

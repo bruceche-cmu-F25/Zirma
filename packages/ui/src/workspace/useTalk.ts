@@ -38,6 +38,8 @@ export interface Talk {
   pick: PagePicking;
   /** The turns whose answers the page in view shows itself (PageLine.show). */
   shown: ReadonlySet<string>;
+  /** The conversation the page shows whole, if any: how one of its turns went is read there. */
+  holding: string | null;
   /** The page that takes answers from the panel now, if any (PageLine.offerPut). */
   putIn: PutIn | null;
   /** Where you talk to Zirma, with the cursor in it: the ask bar when it is there (talking does not need the panel),
@@ -290,5 +292,5 @@ export function useTalk({ state, route, view, pageKey, arrangement, frame, openT
     },
   });
 
-  return { ask, askAnywhere, about, setAbout, door, setDoor, line, talks: pageTalks, pick, shown, putIn, focus, fields, quick, place };
+  return { ask, askAnywhere, about, setAbout, door, setDoor, line, talks: pageTalks, pick, shown, holding, putIn, focus, fields, quick, place };
 }

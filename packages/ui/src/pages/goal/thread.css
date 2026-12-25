@@ -1,10 +1,11 @@
-/* Zirma's drafts in a long-term thing's main thread (ThreadDrafts.tsx; docs/design/desk.md v0.7 §4.1): under the turn
-   that wrote them, in whichever talk sheet the thread is open (TalkSheet.tsx). A draft is drawn as the notes draw a
+/* What a theme's main thread draws under its turns (docs/design/desk.md §4.1, §17.3): Zirma's drafts of its two pages
+   (ThreadDrafts.tsx), and what a turn kept, found and listed, and what the automations came back with (ThreadTurn.tsx). A draft is drawn as the notes draw a
    suggestion (notes.css `.nt-sug-card`): a thin line, Zirma's rule at the left, flat, in the raised colour over the
    grid; a long one shows its start until opened. An agreed one is a single line. Colours are tokens.css only. */
 
 /* What a turn wrote, close under it, in the turns' own column (styles.css `.turn`). */
 .dk-talk .turn-under { max-width: var(--read-w); width: 100%; margin: -16px auto 0; list-style: none; }
+.dk-talk .turn-under:empty { display: none; }
 
 .th-draft { margin: 0 0 10px; padding: 12px 14px 10px 16px; border: 1px solid var(--line-soft); border-left: 3px solid var(--alf); border-radius: 10px; background: var(--raise); }
 .th-draft[data-changing] { border-color: color-mix(in oklab, var(--alf) 45%, var(--line-soft)); border-left-color: var(--alf); }
@@ -24,8 +25,37 @@
 .th-sp { flex: 1; }
 .th-more { color: var(--alf); font-size: .8125rem; }
 .th-draft[data-short] .th-more { display: none; }
-/* An agreed draft: one line. */
+/* An agreed draft, a list agreed, the words kept, a to-do noted: one line. */
 .th-receipt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin: 0 0 6px; color: var(--muted); font-size: .8125rem; }
 .th-receipt svg { flex: none; width: 15px; height: 15px; color: var(--alf); }
 .th-receipt button { color: var(--alf); }
 @media (hover: hover) { .th-receipt button:hover, .th-more:hover { text-decoration: underline; } }
+
+/* What they have that fits, and a list of what to do: rows on the raised colour in a thin line, as many as there are. */
+.th-found, .th-next { margin: 0 0 10px; padding: 4px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--raise); }
+:is(.th-found, .th-next) ul { margin: 0; padding: 0; list-style: none; }
+.th-found-note { margin: 0; padding: 6px 8px 4px; color: var(--muted); font-size: .75rem; }
+.th-found li { display: flex; align-items: center; border-radius: 8px; }
+.th-found-name { flex: 1; min-width: 0; min-height: 34px; display: flex; align-items: center; gap: 9px; padding: 4px 8px; color: var(--ink); font-size: .875rem; text-align: left; }
+.th-found-name > span:nth-of-type(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th-found-name > small { flex: 0 1 auto; min-width: 0; max-width: 40%; margin-left: auto; overflow: hidden; color: var(--muted); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.th-found-take { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--alf); }
+.th-found-take svg { width: 16px; height: 16px; }
+.th-found-take[aria-pressed="true"] { color: var(--muted); }
+.th-next button[role="checkbox"] { width: 100%; min-height: 34px; display: flex; align-items: flex-start; gap: 9px; padding: 7px 8px; border-radius: 8px; color: var(--ink); font-size: .875rem; line-height: 20px; text-align: left; }
+.th-next button[role="checkbox"] > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.th-next button[role="checkbox"] > small { flex: none; color: var(--muted); font-size: .75rem; }
+.th-tick { flex: none; width: 18px; height: 18px; display: grid; place-items: center; margin-top: 1px; border-radius: 50%; background: var(--alf); color: var(--on-alf); }
+.th-tick svg { width: 13px; height: 13px; }
+[aria-checked="false"] > .th-tick { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
+[aria-checked="false"] > .th-tick svg { visibility: hidden; }
+.th-next button[aria-checked="false"] > span { color: var(--muted); }
+.th-next-acts { display: flex; justify-content: flex-end; gap: 6px; padding: 6px 4px 4px; }
+@media (hover: hover) { :is(.th-found-name, .th-found-take, .th-next button[role="checkbox"], .th-result):hover { border-radius: 8px; background: var(--wash); } }
+/* What an automation came back with: one line, which opens it. */
+.th-result { width: calc(100% + 16px); min-height: 34px; display: flex; align-items: center; gap: 7px; margin: 0 -8px 4px; padding: 4px 8px; border-radius: 8px; color: var(--copy); font-size: .8125rem; text-align: left; }
+.th-result svg { flex: none; width: 15px; height: 15px; color: var(--muted); }
+.th-result > b { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; color: var(--ink); font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.th-result > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th-result > time { flex: none; color: var(--muted); font-size: .75rem; }
+.dk-talk-blank .th-result { max-width: 520px; margin: 14px auto 0; }
