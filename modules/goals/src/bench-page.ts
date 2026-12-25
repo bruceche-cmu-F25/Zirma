@@ -22,10 +22,10 @@
  * the truth; `goal_goals.benches` is the index of the benches, read again with the folder (domain.ts `indexGoals`).
  * What the user does to them is benches.ts. */
 import { existsSync, readdirSync } from "node:fs";
-import { localDate, newId, Refused, type Migration, type World } from "@zirma/module-kit";
+import { localDate, newId, type Migration, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { asLinks, benchText, kindNow, newWidget, parsePage, readLink, rowsOf, setProperty, WIDGET_LANG, widgetOf, withRows, writeLink, writeWidget, type DeskLink, type DoorTo } from "@zirma/module-notes/markdown";
-import { canName, rowUrl, sameItem, type BenchItem, type GoalBench, type GoalThings } from "./types.ts";
+import { rowUrl, sameItem, type BenchItem, type GoalBench, type GoalThings } from "./types.ts";
 
 export const BENCHES_MIGRATIONS: Migration[] = [{
   id: "goal:4",
@@ -90,10 +90,7 @@ function listsIn(library: Library, folder: string, text: string): Row[][] {
     return [rowsOf(asLinks(widget)).map((row): Row => { const link = readLink(row); return { text: row, item: link && itemOf(library, folder, link), pin: !!link?.pin }; })];
   });
 }
-function rowFor(item: BenchItem, pin = false): Row {
-  if (item.kind === "page" && !canName(item.page)) throw new Refused("invalid", `No row can lead to ${item.page}`);
-  return { text: writeLink({ name: item.name ?? "", to: doorOf(item), pin }), item, pin };
-}
+const rowFor = (item: BenchItem, pin = false): Row => ({ text: writeLink({ name: item.name ?? "", to: doorOf(item), pin }), item, pin });
 
 /** The page with the rows of its lists as `change` leaves them; every other character stays as it was. A page with no
  * list gets one after everything, once there is a row for it. */

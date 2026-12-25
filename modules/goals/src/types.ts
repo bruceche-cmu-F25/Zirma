@@ -50,9 +50,6 @@ export type BenchItem = ({ kind: "page"; page: string } | { kind: "web"; url: st
 
 /** A web address as a row of a page can say it: a bar or an angle bracket in it would end it there. */
 export const rowUrl = (url: string): string => url.replace(/[|<>]/g, encodeURIComponent);
-/** Whether a row of a page can lead to this page of the notes: a file named in another app may have a mark in its name that
- * a link reads as its own. */
-export const canName = (page: string): boolean => !/[#^|[\]]/.test(page);
 
 /** The conversation a workbench names for the thing's main thread, whichever that is by then (docs/design/desk.md
  * §17.7); no conversation has this id. */

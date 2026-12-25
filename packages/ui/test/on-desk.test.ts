@@ -168,11 +168,11 @@ test("a thing as the notes write it, and back; an address with a blank in it is 
   assert.deepEqual([itemOf(MAIN_TALK), itemOf("https://bad address")], [{ kind: "chat", id: "main" }, null]);
 });
 
-test("a web page is one however its address was written; a file no link can name is no item", () => {
+test("a web page is one however its address was written; a page is one whatever marks are in its name", () => {
   const typed = "https://example.org/a|b", thing = webThing(typed);
   assert.deepEqual([thing, webThing(thing)], ["https://example.org/a%7Cb", thing]);
   assert.deepEqual([isThing(itemOf(thing)!, typed), isThing({ kind: "web", url: "https://EXAMPLE.org" }, "https://example.org/"), isThing(itemOf("甲")!, "乙")], [true, true, false]);
-  assert.deepEqual(["笔记/C# 入门", "a|b", "[草稿]", "笔记/C 入门"].map((page) => !!itemOf(page)), [false, false, false, true]);
+  assert.deepEqual(["笔记/C# 入门", "a|b", "[草稿]"].map((page) => thingOf(itemOf(page)!)), ["笔记/C# 入门", "a|b", "[草稿]"]);
 });
 
 test("closed and opened again, the middle is as it was, without a word of it in the notes; what was kept oddly is read with care", (t) => {

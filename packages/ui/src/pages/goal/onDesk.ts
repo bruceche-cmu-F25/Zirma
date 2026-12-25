@@ -16,7 +16,7 @@
  * Every change is a function from one state to the next; nothing here draws. Which thing is in use is also the page's
  * address (modules.ts `deskItem`), so Zirma is told about that one. Kept on this device: it changes many times a day,
  * and is no part of the theme's own pages. */
-import { canName, rowUrl, sameItem, type BenchItem } from "@zirma/module-goals/types";
+import { rowUrl, sameItem, type BenchItem } from "@zirma/module-goals/types";
 import { isTalk, isWeb, MAIN_TALK, talkOf, talkThing } from "../../modules.ts";
 import type { NotePlace } from "../note/place.ts";
 import { readValue, writeValue } from "./deskStore.ts";
@@ -303,13 +303,12 @@ export function benchOfPair<Row extends { archived: boolean; items: readonly Ben
   return its.find((row) => !row.archived) ?? its[0] ?? null;
 }
 
-/** A thing as a page of the notes names it; null for one no page can (an address with a blank in it, a file named in
- * another app with a mark in its name that a link reads as its own). */
+/** A thing as a page of the notes names it; null for one no page can (an address with a blank in it). */
 export function itemOf(thing: string): BenchItem | null {
   const talk = talkOf(thing);
   if (talk !== null) return /^[A-Za-z0-9_-]{1,64}$/.test(talk) ? { kind: "chat", id: talk } : null;
   if (isWeb(thing)) return /^\S{1,8000}$/.test(thing) ? { kind: "web", url: thing } : null;
-  return thing.length <= 1000 && canName(thing) ? { kind: "page", page: thing } : null;
+  return thing.length <= 1000 ? { kind: "page", page: thing } : null;
 }
 /** A web page as a thing here: its address as a page of the notes can say it, which is how the home node's lists name it.
  * Every address that comes in is made this. */

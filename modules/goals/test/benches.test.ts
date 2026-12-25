@@ -257,13 +257,19 @@ test("an address with a bar or an angle bracket in it is kept, read back as the 
   assert.deepEqual(things(), { kept: [], hand: [] });
 });
 
-test("a page no row can lead to (a file named in another app) is refused and nothing is written; a workbench that is gone says so, a goal that is not there does not", () => {
-  const { op, goal, folder, benches, file, path } = setup();
-  writeFileSync(path("C# 笔记"), "一句\n");
-  const item: BenchItem = { kind: "page", page: "C# 笔记" }, was = file(`${folder}/工作台`);
-  assert.throws(() => op("goal.list_add", { id: goal, list: "kept", items: [item] }), { name: "Refused", code: "invalid" });
-  assert.throws(() => op("goal.bench_make", { id: goal, bench: "one", name: "一", items: [item] }), { name: "Refused", code: "invalid" });
-  assert.deepEqual([file(`${folder}/工作台`), benches()], [was, []]);
+test("a page named in another app, with a link's own marks in its name, is listed, kept in a workbench and taken off as any other", () => {
+  const { op, goal, things, items, path, page } = setup();
+  const odd = ["C# 笔记", "a|b", "[草稿]", "100%23"].map((name): BenchItem => { writeFileSync(path(name), "一句\n"); return { kind: "page", page: name }; });
+  const plain: BenchItem = { kind: "page", page: page("甲") };
+  op("goal.list_add", { id: goal, list: "hand", items: [...odd, plain] });
+  op("goal.bench_make", { id: goal, bench: "one", name: "一", items: [odd[0], odd[1]] });
+  assert.deepEqual([things().hand, items("one")], [[...odd, plain], [odd[0], odd[1]]]);
+  op("goal.list_take", { id: goal, list: "hand", items: [odd[1], odd[3]] });
+  assert.deepEqual(things().hand, [odd[0], odd[2], plain]);
+});
+
+test("a workbench that is gone says so, a goal that is not there does not", () => {
+  const { op, goal } = setup();
   const refusal = (name: string, input: unknown) => { try { op(name, input); return null; } catch (error) { return error instanceof Refused ? [error.code, error.detail?.gone] : error; } };
   assert.deepEqual(refusal("goal.bench_change", { id: goal, bench: "none", name: "二" }), ["missing", "none"]);
   assert.deepEqual(refusal("goal.list_add", { id: "gnone", list: "kept", items: [{ kind: "web", url: "https://example.org" }] }), ["missing", undefined]);
