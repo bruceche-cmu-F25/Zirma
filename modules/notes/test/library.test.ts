@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync, rmSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acceptProposal, getProposal, runCommand, CORE_MIGRATIONS, listOpenProposals, openProposal, openWorld, type World } from "@zirma/core";
+import { acceptProposal, getProposal, latestEventSeq, listEvents, runCommand, CORE_MIGRATIONS, listOpenProposals, openProposal, openWorld, type World } from "@zirma/core";
 import { parsePage } from "../src/markdown/index.ts";
 import { applyStep, assistantTools, invokeOp, runQuery } from "@zirma/module-kit";
 import { createNotesModule, createPage, indexLibrary, Library, listHistory, listPages, savePage, ZIRMA_DIR, type DeletedPage, type NotesSnapshot, type PageDetail } from "../src/index.ts";
@@ -463,6 +463,20 @@ test("an icon is a name in the page's properties; only that line changes", () =>
   index();
   assert.ok((op("note.icon", { id: "页", icon: "book" }) as { ok: boolean }).ok);
   assert.equal(readFileSync(join(library.root, "页.md"), "utf8"), "---\ntags: [a]\nicon: book\n---\n正文\n");
+});
+
+test("a second icon soon after the first joins its change in the history, and the devices are still told", () => {
+  const { write, index, op, world, module } = setup();
+  write("页", "正文\n");
+  index();
+  op("note.icon", { id: "页", icon: "book" });
+  const after = latestEventSeq(world);
+  op("note.icon", { id: "页", icon: "cup" });
+  assert.equal(listHistory(world, "页").length, 1, "still one change in the page's history");
+  // Told as the user's save: a device reads the state again on any event, and nothing says Zirma did it.
+  const told = listEvents(world, { after, subject: "note:页" }).events;
+  assert.deepEqual(told.map((event) => [event.kind, event.actor, event.payload]), [["note.saved", "user", { page: "页" }]]);
+  assert.equal((module.snapshot!(world) as NotesSnapshot).pages.find((page) => page.id === "页")?.icon, "cup");
 });
 
 test("a page moved in another app keeps its history (same words, new path)", () => {

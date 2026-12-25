@@ -225,11 +225,17 @@ export function discardPage(world: World, library: Library, id: string): { ok: t
   return { ok: true };
 }
 
-/** Sets or removes the page's icon (by name, `icon: cup`): one line at the top of the file changes. */
+/** Sets or removes the page's icon (by name, `icon: cup`): one line at the top of the file changes. Told to the devices
+ * as a save, like a to-do ticked in its page (tasks.ts): soon after another change of the user's it joins that one in
+ * the page's history, and the history then records no event for it. */
 export function setIcon(world: World, library: Library, libraryId: string, input: { id: string; icon: string | null }): SaveAnswer {
   const read = library.read(input.id);
   if (!read) throw new LibraryError("not_found", `No page ${input.id}`);
-  return savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text: setProperty(read.text, "icon", input.icon) });
+  return world.tx(() => {
+    const answer = savePage(world, library, libraryId, { library: libraryId, id: input.id, base: read.fp, text: setProperty(read.text, "icon", input.icon) });
+    if (answer.ok) recordDomainEvent(world, { kind: "note.saved", subject: `note:${input.id}`, actor: "user", payload: { page: input.id } });
+    return answer;
+  });
 }
 
 /* ── Changes of Zirma's said yes to ── */
