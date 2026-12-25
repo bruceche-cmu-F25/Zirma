@@ -4,13 +4,12 @@
  * device, an older app) it is a card: the page's name, its address and 「在浏览器里打开」. In use, the ask bar is at its
  * foot (§16.17 5).
  *
- * The pane is the window's one, which the development session uses too, so this puts its own address in it when it
- * is shown, and the desk keeps where the page was browsed to (onDesk.ts `browsed`). Zirma reads the page only for a
+ * One pane serves all the web pages of the goals, so this puts its own address in it when it is shown, and the desk keeps where the page was browsed to (onDesk.ts `browsed`). Zirma reads the page only for a
  * site the user let it read on this desk: the eye in the bar at its foot says so (WebEye.tsx), and the goal's file
  * keeps it (`reads:`). */
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { sameUrl } from "@zirma/module-goals/types";
-import { desktop, type BrowserPaneState } from "../../desktop.ts";
+import { browserPane, type BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
 import { useBrowserPlace } from "../../shell/browserPlace.ts";
 import { Icon } from "../../shell/icons.tsx";
@@ -34,7 +33,7 @@ export function WebSheet({ url, title, sheet, foot, onKeep, onBrowsed, start, en
    * it stands at the right. */
   start?: ReactNode; end?: ReactNode;
 }) {
-  const bridge = desktop?.browser;
+  const bridge = browserPane("goal");
   const place = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<BrowserPaneState | null>(null);
   const [draft, setDraft] = useState(url);

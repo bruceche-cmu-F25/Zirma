@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { addProject, answerRequest, getRun, startSession, submitRun, trustProject, type EnginePort } from "@zirma/core";
 import { todoModule } from "@zirma/module-todo";
+import { DEV_PANE } from "@zirma/protocol";
 import { createHttpServer, Desk, DeskError, isLocalPage, openHome, type BrowserPage, type DeskRequest } from "../src/index.ts";
 
 const tick = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -50,14 +51,17 @@ test("Zirma reads the browser pane through the Mac app: its own app freely, a we
   const server: Server = createHttpServer(home, { port: 0, uiDir: "/nonexistent" });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  // A stand-in for the Mac app: it takes requests over HTTP and answers with what is in its pane.
+  // A stand-in for the Mac app: it takes requests over HTTP and answers with what is in the pane each one names. A page
+  // of the user's own is on screen beside the session's: Zirma asks only about the session's.
   let page: BrowserPage = { open: false };
+  const beside: BrowserPage = { open: true, url: "http://localhost:9999/", title: "Beside", text: "not the session's", console: [] };
   let running = true;
   const app = (async () => {
     while (running) {
       const { request } = await (await fetch(`${base}/api/desktop/requests`)).json() as { request: DeskRequest | null };
       if (!request) continue;
-      const result = request.type === "browser.where" ? { open: page.open, url: page.url } : page;
+      const asked = request.params.pane === DEV_PANE ? page : beside;
+      const result = request.type === "browser.where" ? { open: asked.open, url: asked.url } : asked;
       await fetch(`${base}/api/desktop/requests/${request.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ok: true, result }) });
     }
   })();
