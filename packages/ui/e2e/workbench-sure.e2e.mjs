@@ -131,8 +131,11 @@ test("What is kept in the window (zh, 1280px): words in the ask bar stay from on
   const world = await goalWorld(t, { locale: "zh", width: 1280 }), { page, w, context } = world;
   await world.go();
   await world.press(w.papers);
+  // The page is open and has the bar at its foot: the one under the overview is another field, gone in a moment.
+  await page.locator(".ask-host textarea").waitFor();
   const bar = page.locator(".ask textarea").first();
   await bar.fill("问到一半");
+  await world.becomes(() => bar.inputValue(), "问到一半", "written");
   for (const next of [w.loss, w.overview, w.papers]) {
     await world.press(next);
     await world.becomes(() => bar.inputValue(), "问到一半", next);
