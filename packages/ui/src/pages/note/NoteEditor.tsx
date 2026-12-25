@@ -181,7 +181,7 @@ export interface NoteEditorProps {
   input?: {
     /** Words to paste in as the page opens (pasted onto Recent, which made this page for them). */
     paste?: string | null;
-    /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (Notes.tsx). */
+    /** Words were pasted into the page while it had nothing in it: the page may offer to tidy them (NoteSheet.tsx). */
     onPasted?(text: string): void;
     /** Words were pasted into the page while it had words of its own (notes-study.md 3.1): it may offer to merge them. */
     onAdded?(text: string): void;

@@ -68,7 +68,7 @@
 - **空壳 `modules/goals`。** 模块 id 还是 `goal`，只装 `goal:1`–`goal:3` 三条迁移，原文不动。现在它们分在 `domain.ts` 和 `templates.ts` 里，搬进同一个文件。`migration-lock.ts` 和 `cli.ts` 照样登记这个空壳。理由是：合进去的迁移不能删（[WORKFLOW.md](../WORKFLOW.md) §2 第 6 步）。`goal:1`、`goal:2` 已经随 v0.1.16 进了正式版的世界；`goal:3`（#266）还没发布过，但已经合进主线，开发版的世界跑过。
 - **核心的 parts**（一件工作归在哪件事下面）：核心不知道「事」是什么，留着不碍事。没有目标模块，就没有谁往里挂东西。
 - **笔记模块里的块（widget）、速记和 `BENCH_NAMES`**：这些是笔记自己的。旧目标文件夹里的「工作台」页，还要能在笔记里打开。
-- **笔记页「只看一个文件夹」的参数**（`Notes.tsx` 的 `scope`、`part` 等）：这是笔记页本身的能力，删掉要改 `Notes.tsx` 很多处，等合回时再看留不留。
+- **笔记页「只看一个文件夹」的参数**（`Notes.tsx` 的 `scope`、`part` 等）：拆分时留着，等合回时再看。**2026-12-25 改了：主线上删掉了。** 主线没有任何地方传它们，`feat/goals` 那边的 `Notes.tsx` 也已经改成另一个样子，主线带着的是一份跑不到的旧版。现在笔记页拆成了几块（[notes-seams.md](notes-seams.md) 3.8），目标模式同步以后直接拼这几块，见 4.2。树、页菜单、编辑器里只有目标模式用得到的部分（`NoteTree` 的 `scope`、`desk`，`PageMenu` 的 `things`，`useKeptPlace.ts`，编辑器的 `mode="bench"` 和 `widgets/`）这次没动。
 
 **拆分 PR 要验收的三件事：**
 
@@ -99,6 +99,14 @@
   ```
   之后的同步照常 `git merge origin/zirma`。R 改过的共用文件（`modules.ts`、`pages.tsx`、`Topbar.tsx` 等），主线以后再改它们时，同步可能会冲突。解的时候留下 `feat/goals` 里目标模式的那部分，再加上主线的新改动。
 - **合回：** 从 `feat/goals` 开一个 PR 进 `zirma`，用 squash 合。因为 R 已经算合过了，这个 PR 的 diff 就是把目标模式整个加回来，空壳也换回完整的模块。合之前，先删掉五份设计文档开头那句「改到 `feat/goals` 上去改」，再把这份文档的状态改成「做完了」。合完删掉 `feat/goals`。
+
+### 4.2 笔记页拆开以后的那一次同步
+
+主线的 `Notes.tsx` 不再有 `scope`、`part`、`top`、`hidden`、`covers`、`thingOf`、`things` 这些参数，`usePageMoves` 也不再有 `part` 和 `followed`。把这次改动合进 `feat/goals` 时，`Notes.tsx`、`usePageMoves.ts` 会冲突，不能照「两边都留」来解：
+
+- `Notes.tsx` 取主线的（只做拼装）。目标模式原来靠角色参数做的三件事，改成在 `pages/goal` 里自己拼：侧栏直接用 `NotesSide`（`NoteTree.tsx`），工作台里的一张纸用 `useOpenPage` + `useNoteSheet` + `NoteSheet.tsx` 的几个视图，各自要的不同之处（链接在旁边打开、不画上一页下一页、记住读到哪）在目标模式自己的那层做。
+- 笔记自己那一页要知道目标文件夹的地方（哪些页不列出来、「在某件事里」那一行、「放进一件事」）在 `feat/goals` 上加回去，现在落在 `Notes.tsx`（列哪些页）、`NoteSheet.tsx`（页头那一行）和 `usePageActs.ts`（放进一件事）。
+- 这是 `feat/goals` 上那份草稿 `goals-before-merge.md`（#497，还没批）第 2 节的第 4 步。
 
 ## 5. 什么时候合回（建议，待你定）
 

@@ -1,6 +1,6 @@
 /** A yes to a proposal that changed pages, and taking it back: what the yes left in the pages' history, read by the
  * marks its steps carry, and each of those entries undone, last first. One path for a suggestion said yes to and for
- * what Zirma found for a page (Notes.tsx says what these return). Nothing that fails is passed over in silence
+ * what Zirma found for a page (usePageDecisions.ts says what these return). Nothing that fails is passed over in silence
  * (docs/design/errors.md): a lookup that failed is not "nothing written", and an undo the home node would not do is
  * handed back with why. */
 import type { Proposal } from "@zirma/protocol";

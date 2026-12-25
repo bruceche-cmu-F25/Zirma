@@ -19,7 +19,7 @@ import { translateTo, type AskKind, type Selected } from "./ask.ts";
 import type { EditorHandle } from "./NoteEditor.tsx";
 import { copyText } from "../../shell/CopyButton.tsx";
 
-/** What a question about words on this page puts in the bar starts with (Notes' `askingHere` looks for it). */
+/** What a question about words on this page puts in the bar starts with (useNoteSheet.ts `askingHere` looks for it). */
 export const ASKED = "note:ask:";
 /** Turns shown in the card; earlier ones are one line, and the whole conversation is in the panel. */
 const SHOWN = 3;

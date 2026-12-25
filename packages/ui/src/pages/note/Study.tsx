@@ -1,6 +1,6 @@
 /** A page of the user's own notes with a file put in it (docs/design/notes-study.md 3): offering to tidy the page
  * with the file (or with long words pasted in), the bar that folds away the lines that came from a file, and the card
- * a line's `p.12` opens with the words of that page of the file. The tidying itself is Notes' (`tidyNow`), the same
+ * a line's `p.12` opens with the words of that page of the file. The tidying itself is the page's (usePageTidy.ts `tidyNow`), the same
  * press as "tidy into a note" with the file or the words named. */
 import { useState } from "react";
 import type { PageDetail } from "@zirma/module-notes/types";

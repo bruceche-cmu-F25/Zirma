@@ -290,7 +290,7 @@
     position: fixed;
     inset: var(--vv-top, 0px) 0 auto;
   }
-  /* The page's head carries the note's buttons (Notes.tsx, `head`), so it stays while the keyboard is up; the page
+  /* The page's head carries the note's buttons (NoteSheet.tsx `SheetTop`, `head`), so it stays while the keyboard is up; the page
      is then fixed to the visible part of the screen, with no notch above it. */
   html[data-keyboard] .page:has(.notes) > .page-head { padding-top: 4px; }
   html[data-keyboard] .page:has(.notes) > .tell-anchor { order: -1; }
