@@ -219,7 +219,7 @@ test("opening mail clears its unread mark only for that account, across syncs un
   await sync();
 
   assert.equal(detail().unread, true);
-  tool("mail_read").execute(w, { id: "m1" } as never);
+  tool("mail_read").execute(w, { id: "m1", mailbox: account } as never);
   assert.deepEqual(unreadAccounts(), [account, other], "reading through a query or tool has no side effect");
 
   for (const requestId of ["read-mail", "open-mail-again"]) {

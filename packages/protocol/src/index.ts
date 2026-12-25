@@ -553,7 +553,20 @@ export interface UserSettings {
   /** What Zirma reminds the user of on its own, and how early (docs/design/reminders.md §5). Absent from an older
    * home node. */
   reminders?: ReminderSettings;
+  /** The user's mailboxes: what each is called, and which one a new email goes from (docs/design/mail-accounts.md
+   * §4.1). Absent from an older home node. */
+  mailboxes?: MailboxSettings;
 }
+/** Kept by address, not on the connection: what reads them (a module's tools, a page's snapshot) sees the settings
+ * and not the connections, and a mailbox disconnected and connected again keeps its name. */
+export interface MailboxSettings {
+  /** The names the user gave, by address in lower case. A mailbox without one goes by a name worked out from its
+   * address (the core's `mailboxNames`). */
+  names: Record<string, string>;
+  /** The address a new email goes from when none is named. Null, or an address that cannot send: the first that can. */
+  defaultFrom: string | null;
+}
+export const MAILBOX_DEFAULTS: MailboxSettings = { names: {}, defaultFrom: null };
 /** `order` lists page keys in the order wanted (a page not in it keeps its place after them), `hidden` the ones taken
  * out of the sidebar. Which pages can be hidden is the app's to say (the Today page and Settings cannot); this only
  * keeps the choice. */
@@ -604,8 +617,10 @@ export interface VoiceSettings {
 }
 export interface SettingsRequest {
   requestId: string;
-  patch: Omit<Partial<UserSettings>, "voice" | "reminders"> & {
+  patch: Omit<Partial<UserSettings>, "voice" | "reminders" | "mailboxes"> & {
     voice?: Partial<VoiceSettings>;
+    /** `names` is the whole list: a mailbox left out of it goes back to the name worked out for it. */
+    mailboxes?: Partial<MailboxSettings>;
     reminders?: { events?: Partial<ReminderSettings["events"]>; todos?: Partial<ReminderSettings["todos"]>; mail?: Partial<Omit<ReminderSettings["mail"], "since">> };
   };
 }
