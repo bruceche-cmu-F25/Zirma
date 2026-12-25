@@ -49,6 +49,9 @@ export function describeReceipt(event: CoreEvent): string {
       const fields = [...new Set(changes.map((field) => FIELD[field]).filter(Boolean))].map((key) => t(key));
       return fields.length ? t("rcpt.updatedFields", { title, fields: fields.join(t("list.sep")) }) : t("rcpt.updated", { title });
     }
+    case "automation.created": return t("rcpt.auto.made", { name: String(event.payload.name ?? "") });
+    case "automation.updated": return t("rcpt.auto.changed");
+    case "automation.toggled": return t(event.payload.enabled ? "rcpt.auto.on" : "rcpt.auto.off");
     case "link.saved": return t("rcpt.link.saved", { title });
     case "link.pinned": return t("rcpt.link.pinned", { title });
     case "link.changed": return t("rcpt.link.changed", { title });
