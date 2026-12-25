@@ -60,8 +60,14 @@ export function AutoFileButton({ state, busy, onPress }: { state: AutoFileState 
   );
 }
 
-/** One line above the links: that the last pass did not go through and when it tries again; what the last pass filed,
- * with its undo, until seen (a day at most); or that Zirma is going through Not filed. */
+/** What the passes in the line did, in a few words: links filed, categories made, categories put in an area. */
+function said({ filed, made, placed }: NonNullable<AutoFileState["last"]>): string {
+  if (!filed) return t("links.auto.placed", { n: placed });
+  return [made ? t("links.auto.filedMade", { n: filed, m: made }) : t("links.auto.filed", { n: filed }), ...(placed ? [t("links.auto.alsoPlaced", { n: placed })] : [])].join(" · ");
+}
+
+/** One line above the links: that the last pass did not go through and when it tries again; what the passes the user
+ * has not seen did, with one undo for all of it, until seen (a day at most); or that Zirma is going through Not filed. */
 export function AutoFileLine({ state, onError, onSaid }: { state: AutoFileState | undefined; onError(problem: unknown): void; onSaid(text: string): void }) {
   const { busy, run } = useRun<LinkOp>(onError);
   const last = state?.last;
@@ -74,17 +80,18 @@ export function AutoFileLine({ state, onError, onSaid }: { state: AutoFileState 
       <p className="la-line" role="status">
         <span>{t(retry.toDateString() === new Date().toDateString() ? "links.auto.failed" : "links.auto.failedTomorrow", { time: at })}</span>
         <button type="button" className="la-close" disabled={busy} aria-label={t("links.auto.dismiss")} title={t("links.auto.dismiss")}
-          onClick={() => void run("link.autofile_seen", { id: failed.id })}><Icon name="close" /></button>
+          onClick={() => void run("link.autofile_seen", { ids: [failed.id] })}><Icon name="close" /></button>
       </p>
     );
   }
   if (last) {
     return (
       <p className="la-line" role="status">
-        <span>{last.made ? t("links.auto.filedMade", { n: last.filed, m: last.made }) : t("links.auto.filed", { n: last.filed })}</span>
-        <button type="button" className="lk-see" disabled={busy} onClick={() => void run("link.autofile_undo", { id: last.id }, () => onSaid(t("links.auto.undone")))}>{t("links.undo")}</button>
+        <span>{said(last)}</span>
+        <button type="button" className="lk-see" disabled={busy}
+          onClick={() => void run("link.autofile_undo", { ids: last.ids }, () => onSaid(t(last.placed ? "links.auto.undoneAll" : "links.auto.undone")))}>{t("links.undo")}</button>
         <button type="button" className="la-close" disabled={busy} aria-label={t("links.auto.dismiss")} title={t("links.auto.dismiss")}
-          onClick={() => void run("link.autofile_seen", { id: last.id })}><Icon name="close" /></button>
+          onClick={() => void run("link.autofile_seen", { ids: last.ids })}><Icon name="close" /></button>
       </p>
     );
   }
@@ -92,30 +99,19 @@ export function AutoFileLine({ state, onError, onSaid }: { state: AutoFileState 
   return null;
 }
 
-/** In Not filed: the links nobody has filed yet, and a way to have Zirma go through them (it asks first). */
+/** In Not filed: the links nobody has filed yet, and the button that has Zirma go through them now. It starts at once:
+ * what it does can be undone from the line above, and what it sends is in the button's hint (links-autofile.md §2). */
 export function SweepOffer({ state, onError, onSaid }: { state: AutoFileState | undefined; onError(problem: unknown): void; onSaid(text: string): void }) {
   const { busy, run } = useRun<LinkOp>(onError);
-  const [card, setCard] = useState(false);
   const n = state?.unsorted ?? 0;
   if (!state || !n || state.sweeping) return null;
-  return <>
+  return (
     <p className="la-offer">
       <span>{t("links.auto.sweep.offer", { n })}</span>
-      <button type="button" className="lk-btn" onClick={() => setCard(true)}>{t("links.auto.sweep.go")}</button>
+      <button type="button" className="lk-btn" disabled={busy} title={t("links.auto.sends")}
+        onClick={() => void run("link.autofile_sweep", {}, () => onSaid(t("links.auto.sweep.started")))}>{t("links.auto.sweep.go")}</button>
     </p>
-    {card && <Pop onClose={() => setCard(false)}>
-      <div className="ev-edit la-card" role="dialog" aria-label={t("links.auto.sweep.title", { n })}>
-        <h3>{t("links.auto.sweep.title", { n })}</h3>
-        <p>{t("links.auto.sweep.about")}</p>
-        <p className="quiet">{t("links.auto.sends")}</p>
-        <div className="lr-foot">
-          <span />
-          <button type="button" className="lk-btn" onClick={() => setCard(false)}>{t("common.cancel")}</button>
-          <button type="button" className="lk-btn solid" disabled={busy} onClick={() => void run("link.autofile_sweep", {}, () => { setCard(false); onSaid(t("links.auto.sweep.started")); })}>{t("links.auto.sweep.start")}</button>
-        </div>
-      </div>
-    </Pop>}
-  </>;
+  );
 }
 
 /** On an opened link Zirma filed: where it put it, and a way to say it was wrong. */
