@@ -11,7 +11,7 @@ import { classify, isShortener, nameFromUrl, normalizeUrl, parseShareText, tidyT
 import { COVER_MIGRATION, sharedCovers } from "./covers.ts";
 import { MAX_TOPIC_DEPTH, topicDepth, topicPath, topicTree, under } from "./tree.ts";
 import { IMPORT_CHUNK, MAX_IMPORT, type ImportEntry } from "./bookmarks.ts";
-import { AUTO_FILE_MIGRATION, FILE_FAIL_MIGRATION, FILE_PASS_MIGRATION, FILE_TICKET_MIGRATION, queueFlag, recordFix, type FiledBy } from "./autofile.ts";
+import { AUTO_FILE_MIGRATION, FILE_FAIL_MIGRATION, FILE_HOURLY_MIGRATION, FILE_PASS_MIGRATION, FILE_TICKET_MIGRATION, recordFix, type FiledBy } from "./autofile.ts";
 
 
 /** The places every world starts with. They are the user's from then on: renamed, moved or removed like any other. */
@@ -141,7 +141,7 @@ CREATE TABLE link_imports (
       if (tidy.title !== row.title) write.run(tidy.title.slice(0, 300), tidy.description?.slice(0, 600) ?? null, row.id as string);
     }
   },
-}, AUTO_FILE_MIGRATION, FILE_PASS_MIGRATION, FILE_FAIL_MIGRATION, FILE_TICKET_MIGRATION];
+}, AUTO_FILE_MIGRATION, FILE_PASS_MIGRATION, FILE_FAIL_MIGRATION, FILE_TICKET_MIGRATION, FILE_HOURLY_MIGRATION];
 
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
 
@@ -251,7 +251,8 @@ function sibling(world: World, name: string, parentId: string | null, area: stri
 const currentTree = (world: World) => topicTree(listTopics(world));
 
 /** The topic of that name, made if there is none. With `parentId` it is looked for (and made) under that topic;
- * with `area`, at the top of that area; with neither, anywhere (an older device names a topic by name alone). */
+ * with `area`, at the top of that area; with neither, anywhere (an older device names a topic by name alone). The user
+ * making one in no area on purpose (`area` empty, not left out) is a choice kept as theirs (links-autofile.md §3.1). */
 export function ensureTopic(world: World, input: { name: string; area?: string; parentId?: string }, by: FiledBy = "user"): Topic {
   const name = text(input.name, 60);
   if (!name) throw new Refused("invalid", "A topic needs a name.");
@@ -273,16 +274,18 @@ export function ensureTopic(world: World, input: { name: string; area?: string; 
       if (found) return toTopic(found);
     }
     const id = newId();
-    db.prepare("INSERT INTO link_topics (id, name, area, parent_id, created_at, created_by, touched) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .run(id, name, area, parentId, new Date().toISOString(), by, by === "user" ? 1 : 0);
+    const chose = !parentId && (area !== null || (by === "user" && input.area !== undefined));
+    db.prepare("INSERT INTO link_topics (id, name, area, parent_id, created_at, created_by, touched, area_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, name, area, parentId, new Date().toISOString(), by, by === "user" ? 1 : 0, chose ? by : null);
     recordDomainEvent(world, { kind: "link.topic_added", subject: `link-topic:${id}`, payload: { name, ...(area ? { area } : {}), ...(parentId ? { parentId } : {}) } });
     return toTopic(topicRow(world, id)!);
   });
 }
 
 /** Renames a topic, moves it to another area, or puts it under another topic (`parentId`; empty puts it back at the
- * top of its area). What is under it moves with it. */
-export function updateTopic(world: World, id: string, patch: { name?: string; area?: string; parentId?: string }): Topic {
+ * top of its area). What is under it moves with it. Who chose its area is kept, no area (`area` empty) too: one the
+ * user chose is never Zirma's to change (links-autofile.md §3.1). */
+export function updateTopic(world: World, id: string, patch: { name?: string; area?: string; parentId?: string }, by: FiledBy = "user"): Topic {
   return world.tx((db) => {
     const found = topicRow(world, id);
     if (!found) throw new Refused("missing", "No such topic.");
@@ -305,8 +308,10 @@ export function updateTopic(world: World, id: string, patch: { name?: string; ar
     }
     const taken = sibling(world, name, parentId, area);
     if (taken && taken.id !== id) throw new Refused("exists", `There is already a category named "${name}" there.`);
+    if (!parentId && patch.area !== undefined) db.prepare("UPDATE link_topics SET area_by = ? WHERE id = ?").run(by, id);
     if (name !== found.name || area !== found.area || parentId !== found.parent_id) {
-      db.prepare("UPDATE link_topics SET name = ?, area = ?, parent_id = ?, touched = 1 WHERE id = ?").run(name, area, parentId, id);
+      db.prepare("UPDATE link_topics SET name = ?, area = ?, parent_id = ?, touched = ? WHERE id = ?")
+        .run(name, area, parentId, by === "user" ? 1 : found.touched as number, id);
       if (area !== found.area) {
         const below = [...under(tree, id)].filter((topic) => topic !== id);
         const move = db.prepare("UPDATE link_topics SET area = ? WHERE id = ?");
@@ -376,8 +381,8 @@ export function pinPlace(world: World, input: { url: string; title?: string }): 
     if (found) return { place: toPlace(found), existing: true };
     const id = newId();
     const title = text(input.title, 60) || siteName(url);
-    db.prepare("INSERT INTO link_items (id, kind, url, title, title_source, position, saved_at, file_queue) VALUES (?, 'place', ?, ?, 'given', ?, ?, ?)")
-      .run(id, url, title, nextTile(world), new Date().toISOString(), queueFlag(world));
+    db.prepare("INSERT INTO link_items (id, kind, url, title, title_source, position, saved_at, file_queue) VALUES (?, 'place', ?, ?, 'given', ?, ?, 1)")
+      .run(id, url, title, nextTile(world), new Date().toISOString());
     recordDomainEvent(world, said("pinned", id, { title, url }));
     return { place: toPlace(row(world, id, "place")!), existing: false };
   });
@@ -598,7 +603,7 @@ export function saveClip(world: World, input: SaveInput, by: FiledBy = "user"): 
     db.prepare(`INSERT INTO link_items (id, kind, url, title, title_source, shared_title, platform, type, site, note, topic_id, state, saved_at, fetch, filed_by, file_queue)
       VALUES (?, 'clip', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unread', ?, 'pending', ?, ?)`)
       .run(id, url, given || nameFromUrl(url), given ? "given" : "url", sharedTitle, platform, type, host, note, topicId, new Date().toISOString(),
-        topicId ? by : null, topicId ? 0 : queueFlag(world));
+        topicId ? by : null, topicId ? 0 : 1);
     const clip = toClip(row(world, id, "clip")!);
     recordDomainEvent(world, said("saved", id, { title: clip.title, url, type, platform }));
     return { clip, existing: false };
@@ -765,16 +770,17 @@ export function formatClip(clip: Clip, topics: readonly Topic[]): string {
   ].join(" | ");
 }
 
-/** The user removed an area: its topics move to `moveTo`, or to no area. */
+/** The user removed an area: its topics move to `moveTo`, or to no area. Either way it was the user's choice. */
 export function moveTopicsOutOfArea(world: World, id: string, moveTo: string | null): number {
-  return Number(world.db.prepare("UPDATE link_topics SET area = ? WHERE area = ?").run(moveTo, id).changes);
+  return Number(world.db.prepare("UPDATE link_topics SET area = ?, area_by = 'user' WHERE area = ?").run(moveTo, id).changes);
 }
 
 // ---- bringing bookmarks in (links.md §4.10.4) ---------------------------------------------------------------
 
 /** Writes one part of an import the user confirmed. Each request names its import, so the parts add up to one thing
  * that can be undone. An address already kept is not added again; if it had no category, it takes this one. Sites
- * go into the tree without being pinned; saved things come in as seen, with the title the browser kept. */
+ * go into the tree without being pinned; saved things come in as seen, with the title the browser kept. A folder is
+ * the user's filing; what was in none waits to be filed, and a folder in no area for one (links-autofile.md §2, §3.1). */
 export function importLinks(world: World, input: { importId: string; entries: readonly ImportEntry[] }): { added: number; filed: number; skipped: number } {
   if (!/^[\w-]{1,64}$/.test(input.importId)) throw new Refused("invalid", "An import needs an id.");
   if (input.entries.length > IMPORT_CHUNK * 2) throw new Refused("invalid", `Send at most ${IMPORT_CHUNK * 2} bookmarks at a time.`);
@@ -796,7 +802,8 @@ export function importLinks(world: World, input: { importId: string; entries: re
         const found = sibling(world, name, parentId, parentId ? null : area);
         if (found) { parentId = found.id as string; continue; }
         const id = newId();
-        db.prepare("INSERT INTO link_topics (id, name, area, parent_id, created_at) VALUES (?, ?, ?, ?, ?)").run(id, name, area, parentId, now);
+        db.prepare("INSERT INTO link_topics (id, name, area, parent_id, created_at, area_by) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(id, name, area, parentId, now, area && !parentId ? "user" : null);
         topicIds.push(id);
         parentId = id;
       }
@@ -817,13 +824,13 @@ export function importLinks(world: World, input: { importId: string; entries: re
       const tidy = tidyTitle(entry.title, url);
       const title = text(tidy.title, 300);
       if (entry.kind === "place") {
-        db.prepare("INSERT INTO link_items (id, kind, url, title, title_source, topic_id, pinned, position, saved_at, filed_by) VALUES (?, 'place', ?, ?, 'given', ?, 0, 0, ?, ?)")
-          .run(id, url, title || siteName(url), topicId, now, topicId ? "user" : null);
+        db.prepare("INSERT INTO link_items (id, kind, url, title, title_source, topic_id, pinned, position, saved_at, filed_by, file_queue) VALUES (?, 'place', ?, ?, 'given', ?, 0, 0, ?, ?, ?)")
+          .run(id, url, title || siteName(url), topicId, now, topicId ? "user" : null, topicId ? 0 : 1);
       } else {
         const { platform, type, host } = classify(url);
-        db.prepare(`INSERT INTO link_items (id, kind, url, title, title_source, platform, type, site, description, topic_id, state, saved_at, fetch, filed_by)
-          VALUES (?, 'clip', ?, ?, ?, ?, ?, ?, ?, ?, 'seen', ?, ?, ?)`)
-          .run(id, url, title || nameFromUrl(url), title ? "page" : "url", platform, type, host, text(tidy.description, 600) || null, topicId, now, title ? "done" : "pending", topicId ? "user" : null);
+        db.prepare(`INSERT INTO link_items (id, kind, url, title, title_source, platform, type, site, description, topic_id, state, saved_at, fetch, filed_by, file_queue)
+          VALUES (?, 'clip', ?, ?, ?, ?, ?, ?, ?, ?, 'seen', ?, ?, ?, ?)`)
+          .run(id, url, title || nameFromUrl(url), title ? "page" : "url", platform, type, host, text(tidy.description, 600) || null, topicId, now, title ? "done" : "pending", topicId ? "user" : null, topicId ? 0 : 1);
       }
       itemIds.push(id);
       added++;

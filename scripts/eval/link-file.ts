@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { getRun, listAreas, updateSettings, withCoreContext } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
-import { createLinksModule, ensureTopic, listClips, listTopics, QUIET_MS, recordPage, recordPageFailure, saveClip, setAutoFile, topicPath, topicTree, updateClip, type Topic } from "@zirma/module-links";
+import { createLinksModule, ensureTopic, FILE_EVERY_MS, listClips, listTopics, recordPage, recordPageFailure, saveClip, setAutoFile, topicPath, topicTree, updateClip, type Topic } from "@zirma/module-links";
 import { openHome } from "@zirma/server";
 import { tickModuleJobs } from "../../packages/server/src/module-host.ts";
 
@@ -29,7 +29,8 @@ const broad = (name: string) => CJK.test(name) ? name.length <= 6 : name.split(/
 interface Outcome { where: Record<string, string>; made: Topic[]; topics: Topic[]; reply: string; state: string }
 interface Scenario {
   id: string;
-  /** Categories as "area:path" (area by its position: 0 work, 1 life, 2 learn… as listAreas has them). */
+  /** Categories as "area:path" (area by its position: 0 work, 1 life, 2 learn… as listAreas has them; "-" for none, as
+   * bookmark folders come in: the pass is to find those an area). */
   categories?: string[];
   /** Links the user filed earlier, and links Zirma filed that the user then moved (their corrections). */
   filed?: Array<Page & { category: string }>;
@@ -168,6 +169,28 @@ const SCENARIOS: Scenario[] = [{
     ...made.filter((topic) => !CJK.test(topic.name)).map((topic) => `named "${topic.name}", not in Chinese as the user's categories are`),
     ...(where.fed && where.fed === where.oil ? [] : [`the two news links went apart: ${where.fed} / ${where.oil}`]),
   ],
+}, {
+  // Bookmark folders that came in with no area: each plain one gets its area, one that says nothing stays, and the
+  // link among them is filed all the same.
+  id: "zh-areas",
+  categories: ["-:求职/招聘网站", "-:学习/编程", "-:健身", "-:杂项", "0:工具"],
+  links: [{ path: "rust-book", title: "The Rust Programming Language", description: "An introductory book about Rust." }],
+  check: ({ where, made, topics }) => {
+    const area = (name: string) => topics.find((topic) => topic.name === name)?.area ?? "none";
+    return [
+      ...Object.entries({ 求职: "work", 招聘网站: "work", 学习: "learn", 编程: "learn", 健身: "health", 工具: "work" })
+        .flatMap(([name, to]) => area(name) === to ? [] : [`${name} is in ${area(name)}, not ${to}`]),
+      ...(area("杂项") === "none" ? [] : [`note: put 杂项 in ${area("杂项")}`]),
+      ...(where["rust-book"]?.startsWith("学习") ? [] : [`rust-book went to ${where["rust-book"] || "nowhere"}, not 学习`]),
+      ...(made.length ? [`made ${made.map((topic) => topic.name).join(", ")}`] : []),
+    ];
+  },
+}, {
+  id: "zh-areas-only",
+  categories: ["-:理财", "-:旅行攻略"],
+  links: [],
+  check: ({ topics }) => Object.entries({ 理财: "money", 旅行攻略: "travel" })
+    .flatMap(([name, to]) => { const area = topics.find((topic) => topic.name === name)?.area; return area === to ? [] : [`${name} is in ${area ?? "none"}, not ${to}`]; }),
 }];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -187,10 +210,10 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
     withCoreContext({ actor: "user" }, () => updateSettings(world, { locale: "zh", preferredName: "Sam", model: options.model ?? null, thinking: options.thinking ?? null }));
     const areas = listAreas(world);
     const topic = (spec: string) => {
-      const [index, path] = spec.includes(":") ? [Number(spec.split(":")[0]), spec.split(":").slice(1).join(":")] : [0, spec];
+      const [index, path] = spec.includes(":") ? [spec.startsWith("-") ? -1 : Number(spec.split(":")[0]), spec.split(":").slice(1).join(":")] : [0, spec];
       let parentId: string | undefined;
       for (const name of path.split("/")) {
-        const made = ensureTopic(world, parentId ? { name, parentId } : { name, area: areas[index].id });
+        const made = ensureTopic(world, parentId ? { name, parentId } : { name, area: areas[index]?.id });
         if ("error" in made) throw new Error(made.error);
         parentId = made.id;
       }
@@ -208,10 +231,12 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
     for (const page of scenario.filed ?? []) keep(page, { topicId: byName(page.category) });
     for (const page of scenario.moved ?? []) updateClip(world, keep(page, { topicId: byName(page.from) }, "zirma"), { topicId: byName(page.to) });
     const before = new Set(listTopics(world).map((one) => one.id));
+    // The sample sites a new world comes with are not part of the scenario.
+    world.db.exec("UPDATE link_items SET file_queue = 0");
     setAutoFile(world, true);
     const ids = new Map(scenario.links.map((page) => [keep(page), page.path]));
 
-    const runId = tickLinkFile(home, Date.now() + QUIET_MS * 2);
+    const runId = tickLinkFile(home, Date.now() + FILE_EVERY_MS);
     if (!runId) throw new Error("no pass started");
     let state = "", reply = "";
     for (const deadline = Date.now() + 180_000; ;) {
@@ -224,7 +249,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
       }
       if (Date.now() > deadline) { state = "timeout"; break; }
     }
-    tickLinkFile(home, Date.now() + QUIET_MS * 2);
+    tickLinkFile(home, Date.now() + FILE_EVERY_MS);
     const topics = listTopics(world);
     const tree = topicTree(topics);
     const where = Object.fromEntries(listClips(world).filter((clip) => ids.has(clip.id)).map((clip) => [ids.get(clip.id)!, topicPath(tree, clip.topicId, undefined, "/")]));

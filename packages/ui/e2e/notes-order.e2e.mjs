@@ -199,12 +199,17 @@ for (const locale of ["en", "zh"]) {
     assert.deepEqual(await kids(other), ["B lecture", "a lecture", "C lecture"]);
     assert.deepEqual(rowsOf(theirs), [["", "added"], [course, "added"]]);
 
-    // A page dragged into a place of its own, deleted, and taken back from the bottom line: it is in that place again.
-    await op("note.order", { parent: course, ids: ["C lecture", "B lecture", "a lecture"].map((title) => `${course}/${title}`) });
+    // Dragged into an order of their own in another window: this one, open and at rest, follows without a reload.
     await other.getByRole("combobox", { name: words.kids }).click();
     await other.getByRole("option", { name: words.place }).click();
+    await until(() => rowsOf(theirs).length === 1);
+    assert.deepEqual(await kids(other), ["a lecture", "B lecture", "C lecture"], "not dragged yet: by name");
+    await setTimeout(1000); // past the read a window makes once its stream opens, which would hide a change it was not told of
+    const ordered = await op("note.order", { parent: course, ids: ["C lecture", "B lecture", "a lecture"].map((title) => `${course}/${title}`) });
+    assert.equal(ordered.result?.ok, true, JSON.stringify(ordered));
     await other.waitForFunction(() => document.querySelector(".nt-kid span")?.textContent === "C lecture");
     assert.deepEqual(await kids(other), ["C lecture", "B lecture", "a lecture"]);
+    // A page deleted, and taken back from the bottom line: it is in the place it was dragged to again.
     await other.locator(".nt-kid", { hasText: "B lecture" }).click();
     await other.waitForFunction(() => document.querySelector(".nt-title")?.value === "B lecture");
     await other.getByRole("button", { name: words.more, exact: true }).first().click();

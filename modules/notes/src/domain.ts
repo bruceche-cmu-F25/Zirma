@@ -118,7 +118,8 @@ export function setLibraryError(world: World, error: string | null): void {
 /* ── Changing pages ── */
 
 /** Puts the user's pages under `parent` in this order (the tree's drag). Ids that are not the user's pages directly
- * under it are left out; the pages not named keep their place, after these. */
+ * under it are left out; the pages not named keep their place, after these. The devices are told: a page's place is in
+ * the snapshot, and a device reads that again only when it hears of an event. */
 export function orderPages(world: World, input: { parent: string | null; ids: string[] }): { ok: true; ids: string[] } {
   if (input.parent && inZirma(input.parent)) throw new LibraryError("bad_name", "Zirma's pages are Zirma's");
   const here = new Set(world.db.prepare("SELECT id FROM note_pages WHERE parent IS ? AND zirma = 0").all(input.parent).map((row) => row.id as string));
@@ -126,6 +127,7 @@ export function orderPages(world: World, input: { parent: string | null; ids: st
   world.tx((db) => {
     const put = db.prepare("INSERT INTO note_order (id, rank) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET rank = excluded.rank");
     ids.forEach((id, rank) => put.run(id, rank));
+    if (ids.length) recordDomainEvent(world, { kind: "note.ordered", subject: "note:library", payload: { parent: input.parent } });
   });
   return { ok: true, ids };
 }

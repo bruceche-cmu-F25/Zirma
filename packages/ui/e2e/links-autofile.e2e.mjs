@@ -1,14 +1,14 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/links-autofile.e2e.mjs
  * (ZIRMA_UI_DIR=<dir> to use another build; SHOTS=<dir> to keep screenshots). links-autofile.md §2, §4: the Auto-file
  * button asks once before it turns on, and turning it on goes through what is already in Not filed (off stops that,
- * §2 【改 2026-12-20】); the line says what the last pass filed and can undo it, what Zirma filed and
- * made is marked, an opened link it filed can be put back, and Not filed offers to go through the rest. In both
- * languages, wide and at a phone's width, with no text on top of other text. */
+ * §2 【改 2026-12-20】); the line says what the passes not seen yet did, categories put in an area too (§3.1), and
+ * can undo it, an opened link Zirma filed can be put back, and Not filed offers to go through the rest, at once
+ * (§2 【改 2026-12-24】). In both languages, wide and at a phone's width, with no text on top of other text. */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { claimNextRun, finishRun, listAreas, openTicket, submitRun, updateSettings, withCoreContext } from "@zirma/core";
-import { autoFileSnapshot, createLinksModule, ensureTopic, FILE_JOB, fileOne, filePassRun, recordPage, saveClip, turnAutoFile } from "@zirma/module-links";
+import { autoFileSnapshot, createLinksModule, ensureTopic, FILE_JOB, fileOne, filePassRun, importLinks, placeOne, recordPage, saveClip, turnAutoFile } from "@zirma/module-links";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 /** A filing pass, run as the home node runs one (server `startJob`): its run and the run's ticket, the pass begun with
@@ -23,7 +23,7 @@ const filePass = (w, act, { status = "completed", now = Date.now() } = {}) => {
     return id;
   });
   assert.equal(claimNextRun(w, "e2e", { now })?.id, run);
-  withCoreContext({ actor: "alfred", run: { id: run, owner: "e2e" } }, () => act((params) => fileOne(w, params)));
+  withCoreContext({ actor: "alfred", run: { id: run, owner: "e2e" } }, () => act((params) => fileOne(w, params), (params) => placeOne(w, params)));
   finishRun(w, run, "e2e", { status }, { now });
   filePassRun(w, { now });
 };
@@ -54,21 +54,24 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
   const reading = ensureTopic(w, { name: "Reading", area: first.id });
   const save = (path, title, extra = {}) => { const made = saveClip(w, { url: `https://example.com/${path}`, ...extra }); assert.ok(!("error" in made), made.error); recordPage(w, made.clip.id, { title }); return made.clip.id; };
   save("mine", "A book I filed myself", { topicId: reading.id });
+  // A folder of bookmarks that came in with no area.
+  importLinks(w, { importId: "imp", entries: [{ url: "https://example.com/job", title: "A job board", kind: "clip", path: ["Job hunt", "Boards"] }] });
   // A pass that filed two (one into a category it made) and skipped one, as the home node would run it.
   const ids = [save("a", "Designing data-intensive applications, a long title that has to fit"), save("b", "Weekly tools roundup"), save("c", "Something odd")];
   turnAutoFile(w, true);
-  filePass(w, (file) => {
+  filePass(w, (file, place) => {
     assert.match(file({ id: ids[0], category: "Reading" }), /Filed/);
     assert.match(file({ id: ids[1], category: "Tools", area: second.id }), /new category/);
+    assert.match(place({ category: "Job hunt", area: first.id }), /Job hunt is in/);
   });
   turnAutoFile(w, false);
   save("loose1", "Not filed yet, one"); save("loose2", "Not filed yet, two");
 
   const shots = process.env.SHOTS;
   const words = {
-    en: { button: "Auto-file", on: "Turn on", filed: "filed 2, new categories: 1", filedTo: "filed it under Reading", putBack: "Wrong, put it back", offer: "nobody has filed yet", go: "file them", cancel: "Cancel", notFiled: "Not filed",
+    en: { button: "Auto-file", on: "Turn on", filed: "filed 2, new categories: 1 · categories given an area: 1", filedTo: "filed it under Reading", putBack: "Wrong, put it back", offer: "nobody has filed yet", go: "file them", started: "started filing", notFiled: "Not filed",
       old: /starting with the \d+ already in Not filed/, onOld: /filing the \d+ in Not filed first/ },
-    zh: { button: "自动分类", on: "打开", filed: "归了 2 条，新建 1 个分类", filedTo: "归到了 Reading", putBack: "不对，放回没分类", offer: "条还没人归过", go: "归一下", cancel: "取消", notFiled: "没分类",
+    zh: { button: "自动分类", on: "打开", filed: "归了 2 条，新建 1 个分类 · 1 个分类选好了领域", filedTo: "归到了 Reading", putBack: "不对，放回没分类", offer: "条还没人归过", go: "归一下", started: "开始归了", notFiled: "没分类",
       old: /没分类里现有的 \d+ 条也一起归/, onOld: /先归没分类的 \d+ 条/ },
   };
 
@@ -143,7 +146,7 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
       await shot("opened");
       await page.keyboard.press("Escape");
 
-      // Not filed offers to go through what nobody filed; the card asks first.
+      // Not filed offers to go through what nobody filed; pressed, it starts at once.
       if (width > 500) await page.locator(".side-host .lt-node, .links .lt-node", { hasText: say.notFiled }).first().click();
       else {
         await page.goto(base + "/#p=link.list");
@@ -155,20 +158,24 @@ test("Links: Auto-file, its line, its marks and Not filed's offer, in zh and en,
       assert.match(await offer.innerText(), new RegExp(say.offer));
       assert.deepEqual(await overlaps(page, ".la-offer > *"), []);
       await offer.locator(".lk-btn", { hasText: say.go }).click();
-      await page.locator(".la-card").waitFor();
+      await page.locator(".tell", { hasText: say.started }).waitFor();
+      await offer.waitFor({ state: "detached" });
+      assert.equal(await page.locator(".la-card").count(), 0, "nothing asked");
+      assert.equal(autoFileSnapshot(w).sweeping, true);
       await shot("sweep");
-      await page.locator(".la-card .lk-btn", { hasText: say.cancel }).click();
+      turnAutoFile(w, true); turnAutoFile(w, false); // stopped again, for the next round
       await page.evaluate(() => localStorage.setItem("zirma.links.node", JSON.stringify("all")));
       await page.close();
     }
   }
 
-  // Undo takes the pass back: the line goes, and the category it made with it.
+  // Undo takes the pass back: the line goes, the category it made with it, and the one it put in an area is in none.
   const page = await browser.newPage({ viewport: { width: 1180, height: 790 } });
   await page.goto(base + "/#p=link.list");
   await page.locator(".la-line .lk-see").click();
   await page.locator(".la-line").waitFor({ state: "detached" });
   await page.locator(".tell").waitFor();
   await page.locator(".lt-node", { hasText: "Tools" }).waitFor({ state: "detached" });
+  await page.locator(".lt-area", { hasText: /No area|没有领域/ }).waitFor();
   await page.close();
 });
