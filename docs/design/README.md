@@ -107,6 +107,7 @@
 | [one-place.md](one-place.md) | 一个地方：每件长期的事一张 Zirma 收拾好的桌子；最小的单位是一次交接 |
 | [workbench.md](workbench.md) | 工作台：一件事一个文件夹，打开是它的工作台；封面页和组件 |
 | [desk.md](desk.md) | 目标模式：书架、一个主题的总览和主线、两样并排（现在照第 17 节） |
+| [goals-before-merge.md](goals-before-merge.md) | 合回主线之前要整理的事：词汇、笔记页的接缝、对账、打开状态 |
 
 ## 改名
 
