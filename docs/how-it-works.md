@@ -18,10 +18,11 @@ One **home node** on your computer holds your world: its state, and a log of wha
 ```mermaid
 flowchart TB
   subgraph windows["Windows onto it"]
-    direction TB
+    direction LR
     mac["Mac app"]
     browser["Browser"]
     phone["Phone, over Tailscale"]
+    mac ~~~ browser ~~~ phone
   end
   subgraph home["Home node, on your computer"]
     direction LR
@@ -31,11 +32,12 @@ flowchart TB
     runs --> modules --> world
   end
   subgraph outside["What you connect"]
-    direction TB
+    direction LR
     model["Your model"]
     google["Google"]
     mcp["MCP servers"]
     web["Web search"]
+    model ~~~ google ~~~ mcp ~~~ web
   end
   windows <--> home
   home <--> outside
