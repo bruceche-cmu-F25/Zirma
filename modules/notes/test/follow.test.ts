@@ -11,6 +11,7 @@ import { invokeOp } from "@zirma/module-kit";
 import { createNotesModule, indexLibrary } from "../src/index.ts";
 import { movePage } from "../src/domain.ts";
 import { followPage, movedPath, NOTE_TABLES } from "../src/follow.ts";
+import { pagePrints } from "../src/marks.ts";
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "zirma-follow-test-"));
@@ -100,6 +101,77 @@ test("a page renamed in Zirma takes what is kept by its path, and the pages unde
   assert.deepEqual(where(world, 1), everywhere("课程/Combiner/附录"));
   assert.deepEqual(where(world, 2), everywhere(NEIGHBOUR));
   assert.deepEqual(where(world, 3), { ...everywhere(OTHER), connect: [OTHER, `${OTHER}/saved`, [OTHER, OTHER]] });
+});
+
+test("a page renamed in only the case of its name takes what is kept by its path, and the pages under it theirs", () => {
+  for (const [from, to] of [["trip", "Trip"], ["Trip", "trip"], ["Work/été 1_0%", "Work/ÉTÉ 1_0%"], ["Work/plan b", "Work/Plan B"]]) {
+    const { world } = setup();
+    keep(world, [from, `${from}/Day`, `${from}/Day/Map`, `${from}s`]);
+    for (const [table, follow] of Object.entries(NOTE_TABLES)) {
+      if (typeof follow === "function") assert.ok(world.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, `${table} follows, so this test keeps rows in it`);
+    }
+    world.tx(() => followPage(world, { from, to, under: true }));
+    // Seen again when the folder is read right after: nothing more moves, nothing is lost.
+    world.tx(() => followPage(world, { from, to, under: false }));
+    world.tx(() => followPage(world, { from: `${from}/Day`, to: `${to}/Day`, under: false }));
+    assert.deepEqual(where(world, 0), everywhere(to), `${from} → ${to}`);
+    assert.deepEqual(where(world, 1), everywhere(`${to}/Day`));
+    assert.deepEqual(where(world, 2), everywhere(`${to}/Day/Map`));
+    assert.deepEqual(where(world, 3), everywhere(`${from}s`));
+  }
+});
+
+test("a page whose path differs only in case is another page: it keeps what is its own, at the old name and at the new one", () => {
+  const { world } = setup();
+  // Where the disk tells the two names apart, both can be there.
+  const others = ["TRIP", "TRIP/Day", "VOYAGE", "VOYAGE/Day"];
+  keep(world, ["trip", "trip/Day", ...others]);
+  world.tx(() => followPage(world, { from: "trip", to: "Voyage", under: true }));
+  assert.deepEqual(where(world, 0), everywhere("Voyage"));
+  assert.deepEqual(where(world, 1), everywhere("Voyage/Day"));
+  others.forEach((page, i) => { assert.deepEqual(where(world, i + 2), everywhere(page)); });
+  // A page with nothing kept by its path moves nothing of the one it resembles, and drops nothing at the new name.
+  world.tx(() => followPage(world, { from: "voyage", to: "Trip", under: true }));
+  world.tx(() => followPage(world, { from: "tRIP", to: "Voyage", under: true }));
+  assert.deepEqual(where(world, 1), everywhere("Voyage/Day"));
+  others.forEach((page, i) => { assert.deepEqual(where(world, i + 2), everywhere(page)); });
+});
+
+test("what an earlier page left at the new path is dropped, and only that", () => {
+  const { world } = setup();
+  const left = ["Trip", "Trip/Day", "Trip/Eve"], stay = ["TRIP/Day", "Trips"];
+  keep(world, ["trip", "trip/Day", ...left, ...stay]);
+  world.tx(() => followPage(world, { from: "trip", to: "Trip", under: true }));
+  for (const [table, column, value] of [["note_order", "id", "rank"], ["note_added", "id", "at"], ["note_orders", "level", "device"], ["note_marks", "page", "entry"]]) {
+    const rows = world.db.prepare(`SELECT ${column} AS page, ${value} AS value FROM ${table}`).all().map((row) => [row.page, Number(String(row.value).replace(/\D/g, ""))]);
+    assert.deepEqual(rows.sort((a, b) => (a[1] as number) - (b[1] as number)), [["Trip", 0], ["Trip/Day", 1], ["TRIP/Day", 5], ["Trips", 6]], table);
+  }
+});
+
+test("renaming only the case of a page's name in Zirma, and taking it back: the pages under it keep their order, dates, marks and conversations", () => {
+  const { root, world, library, op, lastRename } = told();
+  mkdirSync(join(root, "trip"));
+  for (const [id, text] of [["trip", "# trip\n"], ["trip/Day", "We got there.\n"], ["trip/Eve", "We packed.\n"]]) writeFileSync(join(root, `${id}.md`), text);
+  indexLibrary(world, library);
+  op("note.order", { parent: "trip", ids: ["trip/Eve", "trip/Day"] });
+  world.db.prepare("UPDATE note_added SET at = 1").run();
+  world.db.prepare("INSERT INTO note_orders (device, level, sort) VALUES ('phone', 'trip', 'name'), ('phone', 'trip/Day', 'added')").run();
+  world.db.prepare("INSERT INTO note_marks (page, fp, entry, at) VALUES ('trip/Day', ?, 'h', ?)").run(pagePrints("We got there.\n")[0], AT);
+  const talk = submitRun(world, { requestId: "talk", goal: "When did we get there?", profile: "assistant", context: { view: "note.list", open: { id: "trip/Day" } } }).run.conversationId;
+  const column = (sql: string) => world.db.prepare(sql).all().map((row) => row.page);
+  const kept = (page: string) => {
+    assert.deepEqual(column("SELECT id AS page FROM note_pages ORDER BY id"), [page, `${page}/Day`, `${page}/Eve`]);
+    assert.deepEqual(column("SELECT id AS page FROM note_order ORDER BY rank"), [`${page}/Eve`, `${page}/Day`]);
+    assert.deepEqual(column("SELECT id AS page FROM note_added WHERE at = 1 ORDER BY id"), [page, `${page}/Day`, `${page}/Eve`]);
+    assert.deepEqual(column("SELECT level AS page FROM note_orders ORDER BY level"), [page, `${page}/Day`]);
+    assert.deepEqual(column("SELECT page FROM note_marks"), [`${page}/Day`]);
+    assert.deepEqual(conversationsAbout(world, "note", `${page}/Day`).map((one) => one.id), [talk]);
+  };
+  kept("trip");
+  op("note.move", { id: "trip", title: "Trip" });
+  kept("Trip");
+  op("note.undo", { entry: lastRename("Trip") });
+  kept("trip");
 });
 
 test("moved under another page, it goes after the pages there, while the pages under it keep their places", () => {
