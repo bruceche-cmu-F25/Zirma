@@ -1,40 +1,14 @@
-/** How a goal's three files are read (docs/design/goals.md 4.1): by their shape, never by the words of a heading, so
- * a file written in any language, by hand or in Obsidian, reads the same.
- *
- *   the goal's file   properties (`zirma-goal`, `deadline`, `pace`, `state`, `color`, `reads`), then the goal in one paragraph, then a
- *                     second-level heading under which the user says why they want it
- *   the big picture   what comes before the first second-level heading is the whole thing explained; a
- *                     second-level heading is a part, a third-level heading under it a topic
- *   the route         a second-level heading is a stage, a third-level heading a step; a step's heading may end
- *                     with an Obsidian block id (`^s3`), which is what its record hangs on
+/** How a goal's own file is read (docs/design/goals.md 4.1): by its shape, never by the words of a heading, so a file
+ * written in any language, by hand or in Obsidian, reads the same. It has properties (`zirma-goal`, `deadline`, `pace`,
+ * `state`, `group`, `color`, `reads`), then the goal in one paragraph, then a second-level heading under which the user
+ * says why they want it. Its other pages are pages of the notes, whose words are the user's: nothing is read out of them.
  *
  * Nothing here touches a disk. */
 import { readsOf } from "./types.ts";
 
-export interface OutlineItem {
-  title: string;
-  /** The block id at the end of the heading (`^s3`), without the caret. */
-  id: string | null;
-  body: string;
-  /** The heading's line in the text, from 0. */
-  line: number;
-}
-export interface OutlinePart {
-  title: string;
-  /** What the part says before its first item. */
-  text: string;
-  items: OutlineItem[];
-}
-export interface Outline {
-  /** What comes before the first part (a first-level title is left out). */
-  intro: string;
-  parts: OutlinePart[];
-}
-
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 // Closing hashes count only after a space (`## Title ##`): "C#" at the end of a title is part of the title.
 const HEADING = /^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-const BLOCK_ID = /[ \t]\^([A-Za-z0-9-]+)$/;
 
 /** The lines of a text and where its properties end (the line after the closing `---`; 0 when it has none). */
 function linesOf(text: string): { lines: string[]; bodyAt: number } {
@@ -46,60 +20,6 @@ function linesOf(text: string): { lines: string[]; bodyAt: number } {
 
 const tidy = (lines: readonly string[]) => lines.join("\n").replace(/^\s*\n/, "").trimEnd();
 
-/** A text as parts (second-level headings) and their items (third-level headings). Headings inside a code fence are
- * words, not headings. A third-level heading before any part opens a part with no title. */
-export function readOutline(text: string): Outline {
-  const { lines, bodyAt } = linesOf(text);
-  const intro: string[] = [];
-  const parts: Array<{ title: string; text: string[]; items: Array<{ title: string; id: string | null; body: string[]; line: number }> }> = [];
-  let fence: string | null = null, titled = false;
-  for (let index = bodyAt; index < lines.length; index++) {
-    const line = lines[index];
-    const mark = FENCE.exec(line)?.[1];
-    if (mark) {
-      if (!fence) fence = mark[0];
-      else if (mark[0] === fence) fence = null;
-    }
-    const heading = fence || mark ? null : HEADING.exec(line);
-    const part = parts.at(-1), item = part?.items.at(-1);
-    // The page's own title (a first-level heading at its top) is not part of what it says.
-    if (heading && heading[1].length === 1 && !titled && !parts.length) { titled = true; continue; }
-    if (heading && heading[1].length <= 2) { parts.push({ title: heading[2], text: [], items: [] }); continue; }
-    if (heading && heading[1].length === 3) {
-      const id = BLOCK_ID.exec(heading[2])?.[1] ?? null;
-      const title = id ? heading[2].replace(BLOCK_ID, "").trimEnd() : heading[2];
-      if (part) part.items.push({ title, id, body: [], line: index });
-      else parts.push({ title: "", text: [], items: [{ title, id, body: [], line: index }] });
-      continue;
-    }
-    (item?.body ?? part?.text ?? intro).push(line);
-  }
-  return {
-    intro: tidy(intro),
-    parts: parts.map((part) => ({ title: part.title, text: tidy(part.text), items: part.items.map((item) => ({ ...item, body: tidy(item.body) })) })),
-  };
-}
-
-/** The route's file with a block id put at the end of its `n`-th step's heading (from 1); null when there is no
- * such step or it has one already. */
-export function withStepId(text: string, n: number, id: string): string | null {
-  const steps = readOutline(text).parts.flatMap((part) => part.items);
-  const step = steps[n - 1];
-  if (!step || step.id) return null;
-  const bom = text.startsWith("﻿") ? "﻿" : "";
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const lines = text.slice(bom.length).split(/\r?\n/);
-  // Closing hashes (`### Title ###`) would hide the id from Obsidian: it goes at the very end of the words.
-  lines[step.line] = `${lines[step.line].replace(/(?:[ \t]+#+)?[ \t]*$/, "")} ^${id}`;
-  return bom + lines.join(eol);
-}
-
-/** A block id no step of the route has yet: `s1`, `s2`… */
-export function freeStepId(text: string): string {
-  const taken = new Set(readOutline(text).parts.flatMap((part) => part.items.map((item) => item.id)));
-  for (let n = 1; ; n++) if (!taken.has(`s${n}`)) return `s${n}`;
-}
-
 export interface GoalFile {
   id: string | null;
   sentence: string;
@@ -110,11 +30,12 @@ export interface GoalFile {
    * knows is the reader's to say. */
   state: string | null;
   color: string | null;
+  /** `group:` as the user wrote it: the group its folder stands in on the shelf. */
+  group: string | null;
   /** `reads:`: the sites the user let Zirma read on this thing's desk (docs/design/workbench.md §16.6), each a host
    * as `siteOf` writes it. Empty when the file says none. */
   reads: string[];
 }
-
 
 export const isDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value);
 
@@ -160,6 +81,7 @@ export function readGoal(text: string): GoalFile {
     pace: Number.isInteger(pace) && pace >= 1 && pace <= 7 ? pace : null,
     state: property(lines, bodyAt, "state")?.toLowerCase() || null,
     color: property(lines, bodyAt, "color")?.toLowerCase() || null,
+    group: property(lines, bodyAt, "group") || null,
     reads: readsOf(property(lines, bodyAt, "reads")),
   };
 }

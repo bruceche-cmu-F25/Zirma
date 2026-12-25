@@ -1,15 +1,16 @@
 /** The goals module's rules (docs/design/goals.md 4.1): a goal is a folder in the notes; its files are the truth.
- * `goal_goals` is an index of them that can be dropped and built again; `goal_steps` is the record of which steps
- * the user said are done, and when (a fact, kept by the step's block id so renaming a step loses nothing). */
+ * `goal_goals` is an index of them that can be dropped and built again. */
 import { existsSync, readdirSync } from "node:fs";
 import { conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
-import { BENCH_NAMES, benchText, newWidget, parsePage, setProperty } from "@zirma/module-notes/markdown";
+import { BENCH_NAMES, parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { BENCHES_MIGRATIONS, readBenches } from "./bench-page.ts";
-import { freeStepId, isDate, readGoal, readOutline, withStepId, writeGoal, type Outline } from "./format.ts";
-import { setTemplates, templateOfBench, templates, TEMPLATES_MIGRATIONS, withTemplate } from "./templates.ts";
-import { GOAL_HUES, GOAL_STATES, readsOf, type GoalBench, type GoalDetail, type GoalSettled, type GoalHue, type GoalPages, type GoalRecent, type GoalShelfLine, type GoalStage, type GoalState, type GoalSummary, type GoalTemplates } from "./types.ts";
+import { isDate, readGoal, writeGoal } from "./format.ts";
+import { GOAL_HUES, readsOf, stateOf, type GoalBench, type GoalDetail, type GoalSettled, type GoalHue, type GoalPages, type GoalSummary } from "./types.ts";
 
+// `goal_steps`, and the columns `parts`, `topics` and `stages`, are from when a goal's plan was read as stages and steps
+// to tick off; `goal_templates` is from when a new folder was made from one. Nothing reads them now, and what the user
+// put there is left where it is.
 export const MIGRATIONS: Migration[] = [{
   id: "goal:1",
   sql: `
@@ -57,18 +58,45 @@ CREATE TABLE goal_tidy (
   offered TEXT,
   noted TEXT
 ) STRICT;`,
-  // goal:3 (templates.ts): the user's templates; where each folder stands (worked on, put down, done) and in which
-  // colour; and `goal_places`, the order the user has put the folders in. That order is theirs and in no file, so it
-  // is kept apart from `goal_goals`, which is built again from the files.
-}, ...TEMPLATES_MIGRATIONS, ...BENCHES_MIGRATIONS];
+}, {
+  // Where each folder stands (worked on, put down, done) and in which colour; and `goal_places`, the order the user has
+  // put the folders in. That order is theirs and in no file, so it is kept apart from `goal_goals`, which is built again
+  // from the files.
+  id: "goal:3",
+  sql: `
+CREATE TABLE goal_templates (
+  one INTEGER PRIMARY KEY CHECK (one = 1),
+  list TEXT,
+  at TEXT
+) STRICT;
+ALTER TABLE goal_goals ADD COLUMN state TEXT;
+ALTER TABLE goal_goals ADD COLUMN hue TEXT;
+CREATE TABLE goal_places (
+  id TEXT PRIMARY KEY NOT NULL,
+  place INTEGER NOT NULL
+) STRICT;`,
+}, ...BENCHES_MIGRATIONS, {
+  // The shelf's groups in their order, and which automations were stopped when a folder was put away (shelf.ts).
+  id: "goal:5",
+  sql: `
+ALTER TABLE goal_goals ADD COLUMN in_group TEXT;
+CREATE TABLE goal_groups (
+  name TEXT PRIMARY KEY NOT NULL,
+  place INTEGER NOT NULL
+) STRICT;
+CREATE TABLE goal_stopped (
+  goal TEXT NOT NULL,
+  automation TEXT NOT NULL,
+  PRIMARY KEY (goal, automation)
+) STRICT;`,
+}];
 
 /** What a goal's folder and files are called when Zirma makes them, in the user's language. A folder made in the
- * other language (or by hand) is read the same. `bench` is the folder's cover, its workbench (workbench.md §4.1);
- * `jots` is the page its quick notes go to. The route's page is made as 计划, "the plan", the user's own word for it
- * (workbench.md §14, row 12). */
+ * other language (or by hand) is read the same. `bench` is the folder's cover (bench-page.ts). The
+ * route's page is made as 计划, "the plan", the user's own word for it (workbench.md §14, row 12). */
 const NAMES = {
-  zh: { root: "目标", goal: "目标", picture: "世界观", route: "计划", now: "近况", bench: BENCH_NAMES.zh, jots: "速记", why: "我为什么要它" },
-  en: { root: "Goals", goal: "Goal", picture: "Big picture", route: "Plan", now: "Now", bench: BENCH_NAMES.en, jots: "Quick notes", why: "Why I want it" },
+  zh: { root: "目标", goal: "目标", picture: "世界观", route: "计划", now: "近况", bench: BENCH_NAMES.zh, why: "我为什么要它" },
+  en: { root: "Goals", goal: "Goal", picture: "Big picture", route: "Plan", now: "Now", bench: BENCH_NAMES.en, why: "Why I want it" },
 } as const;
 export type Lang = keyof typeof NAMES;
 const LANGS = Object.keys(NAMES) as Lang[];
@@ -81,17 +109,9 @@ const ALSO: Record<Lang, Partial<Record<Kind, readonly string[]>>> = {
   en: { route: ["Route"] },
 };
 
-/** The cover a goal's folder starts with when no template is named (workbench.md §11, W1): its to-dos as the main
- * component, then its links and a quick note. A sample, not a rule: the page is the user's, to change or to empty. */
-export function starterBench(lang: Lang): string {
-  return benchText([newWidget("todos", { size: "main" }), newWidget("links"), newWidget("note", { props: { page: NAMES[lang].jots } })]);
-}
-/** A new page's file with words to start from: the day it was made, then the words. */
-const dated = (words: string) => `---\ncreated: ${localDate()}\n---\n${words}`;
-/** A new cover page's file: the day it was made, then the starting components. */
-const benchPage = (lang: Lang) => dated(starterBench(lang));
+/** A page made for the user to write in: the day it was made, and no words yet. */
+const emptyPage = () => `---\ncreated: ${localDate()}\n---\n`;
 
-const isState = (value: unknown): value is GoalState => (GOAL_STATES as readonly unknown[]).includes(value);
 const isHue = (value: unknown): value is GoalHue => (GOAL_HUES as readonly unknown[]).includes(value);
 /** The colour a goal has while its file names none: one that stays with it (by its id), so the shelf does not change
  * colours when a folder is added or taken away. */
@@ -134,10 +154,11 @@ export function pageWords(text: string): string {
 }
 
 /** The thing's main thread (docs/design/desk.md v0.7 §4, §10.1): the one conversation about the whole thing, begun on its
- * Home and come back to from there. A question on the Home is asked with the thing's cover open (its Home in the
- * files, core refs.ts), so this is the conversation asked there that was last going on; a new one begun there takes
- * its place. Null before the first question on the Home, or while the folder has no cover. No file of the user's and no
- * table records which one it is. */
+ * page of its own or from the overview and come back to there. Asked from either, a question has the thing's cover open
+ * (the overview in the files, core refs.ts); asked anywhere else in the thing it has the page in use, or the goal's own
+ * file while a web page is (packages/ui modules.ts `thingAt`). So this is the conversation asked on the cover that was
+ * last going on; a new one begun there takes its place. Null before the first question there, or while the folder has
+ * no cover. No file of the user's and no table records which one it is. */
 export function threadOf(world: World, library: Library, goal: string): string | null {
   const cover = findPage(library, goalPages(world, goal).folder, "bench");
   return cover ? conversationsAbout(world, "note", cover.id, { hows: ["asked"], limit: 1 })[0]?.id ?? null : null;
@@ -169,21 +190,11 @@ function goalFolders(library: Library): string[] {
   return out;
 }
 
-/** A route's stages as devices list them: every step with the key an operation names it by. */
-function stagesOf(route: Outline | null): Array<{ title: string; steps: Array<{ key: string; title: string }> }> {
-  let n = 0;
-  return (route?.parts ?? []).map((part) => ({
-    title: part.title,
-    // Counted over every step, with or without an id: `#3` is the third step of the route.
-    steps: part.items.map((item) => { n += 1; return { key: item.id ?? `#${n}`, title: item.title }; }),
-  }));
-}
-
 interface Indexed {
   id: string; folder: string; name: string; sentence: string; deadline: string | null; pace: number | null;
-  goal_page: string; picture_page: string | null; route_page: string | null; parts: number; topics: number; stages: string; created: string | null;
-  /** As the goal's file says them; null for a file that says nothing, or something the shelf does not know. */
-  state: GoalState | null; hue: GoalHue | null;
+  goal_page: string; picture_page: string | null; route_page: string | null; created: string | null;
+  /** As the goal's file says them; null for a file that says nothing, or a colour the shelf does not know. */
+  state: string | null; hue: GoalHue | null; in_group: string | null;
   benches: string;
 }
 
@@ -199,16 +210,14 @@ function readFolder(world: World, notes: NotesPages, library: Library, folder: s
     if (!notes.save(world, { id: goal.id, base: goal.fp, text: setProperty(goal.text, "zirma-goal", id) }).ok) return null;
   }
   const picture = findPage(library, folder, "picture"), route = findPage(library, folder, "route");
-  const parts = picture ? readOutline(picture.text).parts.filter((part) => part.items.length) : [];
   const created = /^created:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(goal.text)?.[1] ?? null;
   return {
     id, folder, name: folder.slice(folder.indexOf("/") + 1), sentence: file.sentence, deadline: file.deadline, pace: file.pace,
     goal_page: goal.id, picture_page: picture?.id ?? null, route_page: route?.id ?? null,
-    parts: parts.length, topics: parts.reduce((sum, part) => sum + part.items.length, 0),
-    stages: JSON.stringify(stagesOf(route ? readOutline(route.text) : null)), created,
-    state: isState(file.state) ? file.state : null, hue: isHue(file.color) ? file.color : null,
+    created,
+    state: file.state, hue: isHue(file.color) ? file.color : null, in_group: file.group,
     benches: JSON.stringify(readBenches(world, notes, {
-      covers: pageIds(folder, "bench"), cover: findPage(library, folder, "bench")?.text ?? null,
+      id: folder, covers: pageIds(folder, "bench"), cover: findPage(library, folder, "bench")?.text ?? null,
       known: new Map(known(id).map((bench) => [bench.id, bench.page])),
     })),
   };
@@ -216,14 +225,14 @@ function readFolder(world: World, notes: NotesPages, library: Library, folder: s
 
 const benchesIn = (row: Record<string, unknown>) => JSON.parse(row.benches as string) as GoalBench[];
 
-const COLUMNS = ["id", "folder", "name", "sentence", "deadline", "pace", "goal_page", "picture_page", "route_page", "parts", "topics", "stages", "created", "state", "hue", "benches"] as const;
+const COLUMNS = ["id", "folder", "name", "sentence", "deadline", "pace", "goal_page", "picture_page", "route_page", "created", "state", "hue", "in_group", "benches"] as const;
 
 /** Reads the goals' folders into the index. Says whether anything changed; when it did, devices are told. */
 export function indexGoals(world: World, notes: NotesPages): boolean {
   const { library } = notes.library(world);
   const folders = goalFolders(library);
-  // A folder copied in the Finder carries the original's id. The folder the index already knows by that id keeps it
-  // (and so its record of steps); with none known, the first does. The other gets an id of its own.
+  // A folder copied in the Finder carries the original's id. The folder the index already knows by that id keeps it;
+  // with none known, the first does. The other gets an id of its own.
   const rows = world.db.prepare("SELECT id, folder, benches FROM goal_goals").all();
   const known = new Map(rows.map((row) => [row.id as string, row.folder as string]));
   const benches = new Map(rows.map((row) => [row.id as string, benchesIn(row)]));
@@ -247,7 +256,6 @@ export function indexGoals(world: World, notes: NotesPages): boolean {
     }
     for (const id of before.keys()) {
       if (found.has(id)) continue;
-      // The record of its steps stays: the folder may come back from the trash.
       db.prepare("DELETE FROM goal_goals WHERE id = ?").run(id);
       changed = true;
     }
@@ -256,44 +264,21 @@ export function indexGoals(world: World, notes: NotesPages): boolean {
   });
 }
 
-function doneOf(world: World, goal: string): Map<string, string> {
-  return new Map(world.db.prepare("SELECT step, done_at FROM goal_steps WHERE goal = ?").all(goal).map((row) => [row.step as string, row.done_at as string]));
-}
-
-function summary(world: World, row: Record<string, unknown>): GoalSummary {
-  const done = doneOf(world, row.id as string);
-  const stages = (JSON.parse(row.stages as string) as Array<{ title: string; steps: Array<{ key: string; title: string }> }>)
-    .map((stage): GoalStage => ({ title: stage.title, steps: stage.steps.map((step) => ({ ...step, done: done.has(step.key) })) }));
+function summary(row: Record<string, unknown>): GoalSummary {
   return {
     id: row.id as string, name: row.name as string, folder: row.folder as string, page: row.goal_page as string, sentence: row.sentence as string, deadline: row.deadline as string | null, pace: row.pace as number | null,
-    parts: row.parts as number, topics: row.topics as number, stages,
-    state: isState(row.state) ? row.state : "active", hue: isHue(row.hue) ? row.hue : hueOf(row.id as string),
+    state: stateOf(row.state as string | null), hue: isHue(row.hue) ? row.hue : hueOf(row.id as string), group: row.in_group as string | null,
     benches: benchesIn(row),
   };
 }
 
-/** The goals by the day they were made, oldest first; those of one day by name. */
-/** Every goal, in the order the user put the folders in (`placeGoals`); the ones never placed after them, the oldest first. */
+/** Every goal, in the order the user put the folders in (shelf.ts `placeGoals`); the ones never placed after them, the oldest first. */
 export function listGoals(world: World): GoalSummary[] {
-  return world.db.prepare("SELECT g.* FROM goal_goals g LEFT JOIN goal_places p ON p.id = g.id ORDER BY p.place IS NULL, p.place, g.created IS NULL, g.created, lower(g.name)").all().map((row) => summary(world, row));
-}
-
-/** The folders put in this order by the user, who dragged one among the others. Goals the list leaves out keep their
- * turn after it; names it has that are no goal are passed over. */
-export function placeGoals(world: World, ids: readonly string[]): { ok: true } {
-  world.tx((db) => {
-    const known = new Set(db.prepare("SELECT id FROM goal_goals").all().map((row) => row.id as string));
-    const wanted = [...new Set(ids)].filter((id) => known.has(id));
-    const rest = listGoals(world).map((goal) => goal.id).filter((id) => !wanted.includes(id));
-    db.prepare("DELETE FROM goal_places").run();
-    [...wanted, ...rest].forEach((id, place) => db.prepare("INSERT INTO goal_places (id, place) VALUES (?, ?)").run(id, place));
-    recordDomainEvent(world, { kind: "goal.placed", subject: "goal", payload: { goals: wanted.length } });
-  });
-  return { ok: true };
+  return world.db.prepare("SELECT g.* FROM goal_goals g LEFT JOIN goal_places p ON p.id = g.id ORDER BY p.place IS NULL, p.place, g.created IS NULL, g.created, lower(g.name)").all().map(summary);
 }
 
 /** One goal as the index has it. */
-export const goalOf = (world: World, id: string): GoalSummary => summary(world, rowOf(world, id));
+export const goalOf = (world: World, id: string): GoalSummary => summary(rowOf(world, id));
 
 function rowOf(world: World, id: string): Record<string, unknown> {
   const row = world.db.prepare("SELECT * FROM goal_goals WHERE id = ?").get(id);
@@ -319,32 +304,14 @@ export function goalDetail(world: World, library: Library, id: string): GoalDeta
   const goal = library.read(pages.goal);
   if (!goal) throw new Refused("missing", "The goal's file is gone");
   const file = readGoal(goal.text);
-  const picture = pages.picture ? library.read(pages.picture) : null, route = pages.route ? library.read(pages.route) : null;
   const thread = threadOf(world, library, id);
-  const pictureOutline = readOutline(picture?.text ?? ""), routeOutline = readOutline(route?.text ?? "");
-  const done = doneOf(world, id);
-  const keys = stagesOf(routeOutline);
-  const stages = routeOutline.parts.map((part, at) => ({
-    title: part.title, note: part.text,
-    steps: part.items.map((item, index) => ({ key: keys[at].steps[index].key, title: item.title, body: item.body, done: done.has(keys[at].steps[index].key) })),
-  }));
-  const board = pictureOutline.parts.filter((part) => part.items.length);
   return {
     id, name: row.name as string, folder: pages.folder, page: pages.goal, sentence: file.sentence, why: file.why, reads: file.reads, deadline: file.deadline, pace: file.pace,
-    state: isState(file.state) ? file.state : "active", hue: isHue(file.color) ? file.color : hueOf(id),
+    state: stateOf(file.state), hue: isHue(file.color) ? file.color : hueOf(id), group: file.group,
     benches: benchesIn(row),
-    parts: board.length, topics: board.reduce((sum, part) => sum + part.items.length, 0),
-    stages: stages.map((stage) => ({ title: stage.title, steps: stage.steps.map(({ key, title, done: isDone }) => ({ key, title, done: isDone })) })),
     pages,
-    picture: {
-      whole: pictureOutline.intro,
-      parts: board.map((part) => ({ title: part.title, line: part.text, topics: part.items.map((item) => ({ title: item.title, body: item.body })) })),
-      more: pictureOutline.parts.filter((part) => !part.items.length && (part.title || part.text)).map((part) => ({ title: part.title, text: part.text })),
-    },
-    route: { intro: routeOutline.intro, stages },
     thread,
     ...draftsIn(world, thread),
-    written: { picture: !!pageWords(picture?.text ?? ""), route: !!pageWords(route?.text ?? "") },
   };
 }
 
@@ -367,45 +334,45 @@ function freeHue(world: World): GoalHue {
   return [...GOAL_HUES].sort((a, b) => count(a) - count(b))[0];
 }
 
-/** A new goal: its folder, with the goal's own file, its cover, and the pages it starts with. From a template
- * (docs/design/workbench.md §7), the cover is laid out as the template has it and the pages are the template's; with
- * none named, an empty big picture, an empty plan and the starting cover. The folder needs a name or the goal's
- * sentence: with a name alone, the sentence is the user's to write once they know it. */
-export function createGoal(world: World, notes: NotesPages, lang: Lang, input: { sentence?: string; name?: string; template?: string }): { id: string } {
+/** A new goal: its folder, with the goal's own file and its cover, and nothing else in it (docs/design/desk.md v0.7 §3.3).
+ * The folder needs a name or the goal's sentence: with a name alone, the sentence is the user's to write once they know
+ * it. */
+export function createGoal(world: World, notes: NotesPages, lang: Lang, input: { sentence?: string; name?: string; group?: string }): { id: string } {
   const { library } = notes.library(world);
   const sentence = (input.sentence ?? "").trim().replace(/\s*\n\s*/g, " ");
   const named = safeName(input.name?.trim() ?? "");
   if (!sentence && !named) throw new Refused("invalid", "A goal needs a name or its sentence");
-  const template = input.template === undefined ? null : templates(world, lang).list.find((one) => one.id === input.template);
-  if (template === undefined) throw new Refused("missing", "No such template");
   const names = NAMES[lang];
   const folder = library.freeName(names.root, named || nameFrom(sentence));
   const id = `g${newId().replace(/[^A-Za-z0-9]/g, "")}`;
   // No heading asking why: nothing is asked of a new thing (desk.md v0.7 §3.3, §10.1). It comes once the user writes why.
-  const text = `---\nzirma-goal: ${id}\ncreated: ${localDate()}\ncolor: ${freeHue(world)}\n---\n${sentence}\n`;
+  const text = setProperty(`---\nzirma-goal: ${id}\ncreated: ${localDate()}\ncolor: ${freeHue(world)}\n---\n${sentence}\n`, "group", input.group?.trim() || null);
   notes.create(world, { parent: folder, title: names.goal, text });
-  if (template) {
-    // The goal's own file and the cover are made here: a template's page of either name is not a second one.
-    const own = new Set([names.goal, names.bench].map((title) => title.toLowerCase()));
-    for (const page of template.pages) {
-      if (own.has(page.title.toLowerCase())) continue;
-      notes.create(world, { parent: folder, title: page.title, ...(page.text.trim() ? { text: dated(page.text) } : {}) });
-    }
-    notes.create(world, { parent: folder, title: names.bench, text: dated(template.bench) });
-  } else {
-    notes.create(world, { parent: folder, title: names.picture });
-    notes.create(world, { parent: folder, title: names.route });
-    notes.create(world, { parent: folder, title: names.bench, text: benchPage(lang) });
-  }
-  world.tx(() => recordDomainEvent(world, { kind: "goal.created", subject: `goal:${id}`, payload: { id, ...(template ? { template: template.id } : {}) } }));
+  notes.create(world, { parent: folder, title: names.bench, text: emptyPage() });
+  world.tx(() => recordDomainEvent(world, { kind: "goal.created", subject: `goal:${id}`, payload: { id } }));
   indexGoals(world, notes);
   return { id };
 }
 
-export interface GoalPatch { name?: string; sentence?: string; why?: string; deadline?: string | null; pace?: number | null; state?: GoalState; hue?: GoalHue; reads?: string[] }
+export interface GoalPatch { name?: string; sentence?: string; why?: string; deadline?: string | null; pace?: number | null; hue?: GoalHue; reads?: string[] }
 
-/** The user changes their goal: its sentence, why they want it, its deadline, its pace, its folder's name, where the
- * folder stands on the shelf, its colour, or the sites Zirma may read on its desk. */
+/** A page of a goal's changed by `change`, over what it says now; tried again on what it says then when another app wrote
+ * it in between. What is indexed of it is read again by the caller (`indexGoals`). */
+export function rewrite(world: World, notes: NotesPages, page: string, change: (text: string) => string): void {
+  const { library } = notes.library(world);
+  for (let tries = 0; tries < 3; tries += 1) {
+    const read = library.read(page);
+    if (!read) throw new Refused("missing", `${page} is gone`);
+    const text = change(read.text);
+    if (text === read.text || notes.save(world, { id: page, base: read.fp, text }).ok) return;
+  }
+  throw new Refused("changed", `${page} changed elsewhere; try again`);
+}
+/** The same for a goal's own file, by its id. */
+export const saveOwn = (world: World, notes: NotesPages, id: string, change: (text: string) => string): void => rewrite(world, notes, goalPages(world, id).goal, change);
+
+/** The user changes their goal: its sentence, why they want it, its deadline, its pace, its folder's name, its colour, or
+ * the sites Zirma may read on its desk. */
 export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: string, patch: GoalPatch): { ok: true } {
   const { library } = notes.library(world);
   const row = rowOf(world, id);
@@ -421,22 +388,15 @@ export function updateGoal(world: World, notes: NotesPages, lang: Lang, id: stri
     const under = (page: string | null) => (page ? moved.id + page.slice(pages.folder.length) : null);
     pages = { folder: moved.id, goal: under(pages.goal)!, picture: under(pages.picture), route: under(pages.route) };
   }
-  if (fields.length) {
-    const read = library.read(pages.goal);
-    if (!read) throw new Refused("missing", "The goal's file is gone");
-    let text = read.text;
+  if (fields.length) rewrite(world, notes, pages.goal, (was) => {
+    let text = was;
     if (patch.sentence !== undefined || patch.why !== undefined) text = writeGoal(text, { sentence: patch.sentence, why: patch.why }, NAMES[lang].why);
     if (patch.deadline !== undefined) text = setProperty(text, "deadline", patch.deadline);
     if (patch.pace !== undefined) text = setProperty(text, "pace", patch.pace === null ? null : String(patch.pace));
-    // Being worked on is what a file that says nothing means.
-    if (patch.state !== undefined) text = setProperty(text, "state", patch.state === "active" ? null : patch.state);
     if (patch.hue !== undefined) text = setProperty(text, "color", patch.hue);
     if (patch.reads !== undefined) { const sites = readsOf(patch.reads.join(",")); text = setProperty(text, "reads", sites.length ? sites.join(", ") : null); }
-    if (text !== read.text) {
-      const saved = notes.save(world, { id: pages.goal, base: read.fp, text });
-      if (!saved.ok) throw new Refused("changed", "The goal's file changed elsewhere; try again");
-    }
-  }
+    return text;
+  });
   world.tx(() => recordDomainEvent(world, { kind: "goal.updated", subject: `goal:${id}`, payload: { id, fields: Object.keys(patch) } }));
   indexGoals(world, notes);
   return { ok: true };
@@ -452,83 +412,11 @@ export function ensurePage(world: World, notes: NotesPages, lang: Lang, id: stri
   if (found) return { page: found.id };
   // The page alone was deleted, and those under it are still there: the page of that folder, not a second of the name.
   const left = pageIds(folder, which).find((id) => existsSync(library.folder(id)));
-  const text = which === "bench" ? benchPage(lang) : dated("");
+  const text = emptyPage();
   if (left && !notes.save(world, { id: left, base: null, text }).ok) throw new Refused("changed", "The page changed elsewhere; try again");
   const page = left ?? notes.create(world, { parent: folder, title: NAMES[lang][which], text }).id;
   indexGoals(world, notes);
   return { page };
-}
-
-/** The user says a step is done, or takes that back. A step with no block id yet gets one in the route's file, so
- * what is recorded stays with the step when it is renamed or moved. */
-export function setStep(world: World, notes: NotesPages, id: string, key: string, done: boolean): { key: string; done: boolean } {
-  const { library } = notes.library(world);
-  const row = rowOf(world, id);
-  const routePage = row.route_page as string | null;
-  const read = routePage ? library.read(routePage) : null;
-  if (!routePage || !read) throw new Refused("missing", "The goal has no route yet");
-  let step = key;
-  if (key.startsWith("#")) {
-    const made = freeStepId(read.text);
-    const text = withStepId(read.text, Number(key.slice(1)), made);
-    if (text === null) throw new Refused("missing", "No such step");
-    const saved = notes.save(world, { id: routePage, base: read.fp, text });
-    if (!saved.ok) throw new Refused("changed", "The route changed elsewhere; try again");
-    step = made;
-  } else if (!readOutline(read.text).parts.some((part) => part.items.some((item) => item.id === key))) {
-    throw new Refused("missing", "No such step");
-  }
-  world.tx((db) => {
-    if (done) db.prepare("INSERT OR IGNORE INTO goal_steps (goal, step, done_at) VALUES (?, ?, ?)").run(id, step, new Date().toISOString());
-    else db.prepare("DELETE FROM goal_steps WHERE goal = ? AND step = ?").run(id, step);
-    recordDomainEvent(world, { kind: done ? "goal.step_done" : "goal.step_reopened", subject: `goal:${id}`, payload: { id, step } });
-  });
-  indexGoals(world, notes);
-  return { key: step, done };
-}
-
-/** What each closed folder shows of what is in it (docs/design/workbench.md §3). When it was last worked in is read
- * from the note Zirma keeps in it (tidy.ts) and from nothing else: a folder with no note, or whose note names no
- * page the user stopped in, says nothing. No model is asked and nothing is written. */
-export function shelfLines(world: World, notes: NotesPages): Record<string, GoalShelfLine> {
-  const { library } = notes.library(world);
-  const changed = new Map(notes.pages(world).map((page) => [page.id, page.mtime]));
-  const lines: Record<string, GoalShelfLine> = {};
-  for (const goal of listGoals(world)) {
-    const note = orElse(`goals: read the note of ${goal.folder}`, () => findPage(library, goal.folder, "now"), null);
-    const stopped = note ? parsePage(note.text).front?.props.stopped : undefined;
-    lines[goal.id] = { last: (stopped && changed.get(stopped)) || null };
-  }
-  return lines;
-}
-
-/** How many pages 「最近」 lists. */
-export const RECENT_MAX = 6;
-
-/** The pages most lately changed in the things' folders (docs/design/workbench.md §16.14 「最近」), newest first, each
- * with the thing it is in: the way back to what the user was writing in, whichever thing it was. A thing's own file,
- * its cover, its workbenches and the note Zirma keeps in it are left out: they are about the work, not the work. */
-export function recentPages(world: World, notes: NotesPages, most = RECENT_MAX): GoalRecent[] {
-  const goals = listGoals(world);
-  const own = new Set(goals.flatMap((goal) => [...(["goal", "bench", "now"] as const).flatMap((kind) => pageIds(goal.folder, kind)), ...goal.benches.map((bench) => bench.page)]));
-  return notes.pages(world).flatMap((page) => {
-    if (!page.file || own.has(page.id)) return [];
-    const goal = goals.find((one) => page.id.startsWith(`${one.folder}/`));
-    return goal ? [{ goal: goal.id, page: page.id, mtime: page.mtime }] : [];
-  }).sort((a, b) => b.mtime - a.mtime).slice(0, most);
-}
-
-/** A goal's bench kept as a template (docs/design/workbench.md §7): how it is laid out, with an empty big picture
- * and an empty plan when the folder has them. One of that name already is replaced. */
-export function saveTemplate(world: World, notes: NotesPages, lang: Lang, id: string, name: string): GoalTemplates {
-  const { library } = notes.library(world);
-  const row = rowOf(world, id);
-  const cover = findPage(library, row.folder as string, "bench");
-  if (!cover) throw new Refused("missing", "The goal has no workbench yet");
-  const pages = [row.picture_page, row.route_page].flatMap((page) => (typeof page === "string" ? [page.slice(page.lastIndexOf("/") + 1)] : []));
-  const made = templateOfBench(name, cover.text, pages);
-  if (!made) throw new Refused("invalid", "A template needs a name and a bench with something on it");
-  return setTemplates(world, withTemplate(templates(world, lang).list, made), lang);
 }
 
 /** The goal's folder goes to the notes' trash. Returns the entry in the notes' history that puts it back. */

@@ -44,7 +44,7 @@ import { useZirma, type Zirma } from "./useZirma.ts";
 import { WindowAttention } from "./conversation/ConversationReply.tsx";
 import { HandOffContext } from "./conversation/HandOff.tsx";
 import { CrashGuard } from "./shell/Crash.tsx";
-import { coverPages, snapshotOf, thingPlace } from "./modules.ts";
+import { coverPages, snapshotOf } from "./modules.ts";
 import { useKeepVoiceSettings } from "./speech/voice.ts";
 import { Wordmark } from "./brand/Wordmark.tsx";
 import { TalkFieldsContext } from "./workspace/talkFields.ts";
@@ -121,9 +121,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const pages = usePages(state, arrangement.revealPage);
   const { route, current, goPage, goTo, showItem } = pages;
   const selected = route.selected;
-  // The Goals shelf has no rail. Keep the user's preferred rail width and visibility for the folder.
-  const shelf = !phone && current?.key === "goal.home" && !thingPlace(route.item).goal;
-  const frame = useFrame(shelf ? { ...arrangement, layout: { ...arrangement.layout, nav: "hidden" } } : arrangement, current);
+  const frame = useFrame(arrangement, current);
   const { bare, solo, panelMode, navMode, navVisible, pageSide, toggleNav } = frame;
   const panelMotion = usePanelMotion(panelMode, current?.key);
   const workspace = useSheetFromDock(phone, panelMotion.moving);
@@ -181,7 +179,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const focusTalk = talk.focus;
   // Talking is the ask bar's: the palette gets out of its way.
   const talkFromKeys = useCallback(() => { setPalette(false); focusTalk(true); }, [focusTalk]);
-  useShortcuts({ off: firstRun, pages: pages.all, togglePalette, talk: talkFromKeys, toggleZirma: arrangement.toggleZirma, toggleNav: shelf ? () => {} : toggleNav, goPage });
+  useShortcuts({ off: firstRun, pages: pages.all, togglePalette, talk: talkFromKeys, toggleZirma: arrangement.toggleZirma, toggleNav, goPage });
 
   /** To the language named, or (a quick switch) to the next one. */
   const switchLanguage = useCallback((to?: Locale) => {
@@ -207,7 +205,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   const commands: FindCommand[] = [
     ...newThings,
     { id: "zirma", label: t(panelMode === "closed" ? "cmd.openZirma" : "cmd.closeZirma"), icon: "panel", hint: `${MOD}.`, run: arrangement.toggleZirma },
-    ...(phone || shelf ? [] : [{ id: "nav", label: t(navMode === "full" ? "cmd.foldNav" : "cmd.unfoldNav"), icon: "rail" as const, hint: `${MOD}\\`, run: toggleNav }]),
+    ...(phone ? [] : [{ id: "nav", label: t(navMode === "full" ? "cmd.foldNav" : "cmd.unfoldNav"), icon: "rail" as const, hint: `${MOD}\\`, run: toggleNav }]),
     { id: "language", label: t("cmd.language"), icon: "chat", run: () => switchLanguage() },
     getScheme() === "dark"
       ? { id: "scheme", label: t("scheme.to.light"), icon: "sun" as const, run: () => setAppearance("light") }
@@ -249,10 +247,11 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   );
   /** Back from the ask bar to the dock's tabs. */
   const showTabs = () => { setAsking(false); talk.setAbout(null); };
-  // Going to another page on a phone is by way of the tabs, which take the ask bar away: its words are kept here.
+  // The words in the ask bar not sent yet, while the bar is drawn anew: on a phone the tabs take its place on the way to
+  // another page, and on a goal it goes from under the overview to the foot of a page.
   const askDraft = useRef("");
   const askBar = (dock: boolean) => (
-    <AskBar dock={dock || undefined} cursor={cursor} kept={dock ? askDraft : undefined} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} door={talk.door} onDoor={talk.setDoor} shown={talk.shown}
+    <AskBar dock={dock || undefined} cursor={cursor} kept={askDraft} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} door={talk.door} onDoor={talk.setDoor} shown={talk.shown}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
       onBack={dock ? showTabs : undefined} hint={(dock && !talk.place?.take ? undefined : talk.place?.hint) ?? view?.hint} extra={dock ? undefined : talk.place?.extra} take={talk.place?.take} />
   );
@@ -293,7 +292,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
         onTransitionEnd={panelMotion.onTransitionEnd}>
         {greet && <Welcome name={name!} onDone={opening.endGreeting} />}
         {firstRun && <FirstRun state={state} name={name} saveName={opening.saveName} place={{ phone, show: opening.showStop }} onDone={opening.endFirstRun} />}
-        {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={shelf ? undefined : toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined}
+        {!phone && <Topbar pageHistory={pageHistory} navOpen={navMode === "full"} onNav={toggleNav} mode={pages.mode} modes={pages.modes} onMode={pages.modes.length > 1 ? pages.switchMode : undefined}
           heading={current ? { title: current.title, icon: current.icon, k: current.k, summary: bare ? undefined : current.topline?.(state) ?? current.summary?.(state.modules[moduleOf(current)], state, route.item) } : undefined}
           more={{ onSearch: togglePalette, fresh: newThings, onSettings: navMode === "full" ? undefined : () => goPage("core.settings") }}
           zirma={{ open: panelMode === "open", toggle: solo ? undefined : arrangement.toggleZirma }} own={frame.setBarHost} held={frame.held} />}

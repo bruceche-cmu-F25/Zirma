@@ -1,28 +1,20 @@
-/** Where a bench's components lead (docs/design/workbench.md §5.3): which goal a page's folder is, which page a
- * door or a quick note names, how a due day reads beside a to-do. */
+/** Where the notes' components lead (docs/design/workbench.md §5.3): which page a door or a quick note names; and which
+ * pages are the covers of the goals' folders. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
-import { dueOf, goalOfFolder } from "../src/pages/goal/benchHands.ts";
 import { coverPages } from "../src/modules.ts";
 import { folderOf, hostOf, jotPage, pageNamed } from "../src/pages/note/widgets/where.ts";
 
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
 });
-const goal = (id: string, folder: string): GoalSummary => ({ id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [], state: "active", hue: "blue", benches: [] });
+const goal = (id: string, folder: string): GoalSummary => ({ id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, state: "active", hue: "blue", benches: [] });
 
-test("a page is on the bench of the goal whose folder it is in", () => {
-  const goals = [goal("g1", "目标/求职"), goal("g2", "Goals/Learn ML")];
+test("the folder a page is in, by its path", () => {
   assert.equal(folderOf("目标/求职/工作台"), "目标/求职");
   assert.equal(folderOf("工作台"), null);
-  assert.equal(goalOfFolder(goals, folderOf("目标/求职/工作台"))?.id, "g1");
-  assert.equal(goalOfFolder(goals, folderOf("Goals/Learn ML/Workbench"))?.id, "g2");
-  // A page under a page of the folder, a page elsewhere, a page at the top: on no goal's bench.
-  assert.equal(goalOfFolder(goals, folderOf("目标/求职/资料/工作台")), null);
-  assert.equal(goalOfFolder(goals, folderOf("手冲/工作台")), null);
-  assert.equal(goalOfFolder(goals, null), null);
 });
 
 test("a page a link names is found in the bench's folder first, then by its path, then by a name only one page has", () => {
@@ -46,12 +38,9 @@ test("quick notes go to a page of the bench's folder, never out of it", () => {
   for (const said of ["", "  ", "../别处", "a/../b", "/速记", "a//b"]) assert.equal(jotPage("目标/求职", said), null, said);
 });
 
-test("a site is named by its host; a due day says how far it is, and whether it has passed", () => {
+test("a site is named by its host", () => {
   assert.equal(hostOf("https://www.leetcode.com/problemset/"), "leetcode.com");
   assert.equal(hostOf("not an address"), "not an address");
-  assert.deepEqual(dueOf("2026-12-10", "2026-12-06"), { days: 4, late: false });
-  assert.deepEqual(dueOf("2026-12-06", "2026-12-06"), { days: 0, late: false });
-  assert.deepEqual(dueOf("2026-11-30", "2026-12-06"), { days: -6, late: true });
 });
 
 test("a goal's workbench is the cover of its folder: lists of the notes' pages leave only that page out", () => {

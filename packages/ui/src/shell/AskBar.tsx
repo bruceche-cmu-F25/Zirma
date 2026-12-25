@@ -190,7 +190,7 @@ export interface AskBarProps {
   dock?: boolean;
   /** In the dock: the bar came up to be written in, so the cursor goes straight in. */
   cursor?: boolean;
-  /** In the dock: where the words not sent yet are kept while the tabs are in the bar's place. */
+  /** Where the words not sent yet are kept while the bar is drawn anew somewhere else. */
   kept?: RefObject<string>;
   /** What the words can go to instead of being said: pages, commands, conversations. */
   find: FindSources;

@@ -1,5 +1,6 @@
 /** A long-term thing's main thread (docs/design/desk.md v0.7 §4, §4.1, §10.1): the one conversation about the whole
- * thing, begun on its Home and come back to from there (`threadOf`). A question about one page stays that page's.
+ * thing, begun on its own page or from the overview, and come back to there (`threadOf`). A question about one page stays that
+ * page's.
  *
  * Zirma stays the one assistant there, with its usual tools; the module adds what the thread is for (`threadWords`,
  * the module's `talkGuidance`): no interview by default, thinking it through only when the user asks. Two pages may
@@ -7,12 +8,30 @@
  * quietly (`draftPage`): it waits in the thread, under the turn that wrote it, until the user agrees (the proposal's
  * step, `writePage`) or asks for a change (core `proposal.revise`). A draft is not a decision: nothing reads it but
  * the thread, and Zirma never writes the two pages itself. */
-import { newId, proposeChange, Refused, sameProposal, withdrawProposals, type World } from "@zirma/module-kit";
+import { conversationsAbout, newId, proposeChange, Refused, sameProposal, withdrawProposals, type ThingConversation, type World } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { parsePage } from "@zirma/module-notes/markdown";
+import { pagesIn } from "./bench-page.ts";
 import { ensurePage, findPage, goalPages, listGoals, pageWords, threadOf, WRITE_OP, type Lang, type ThreadPage } from "./domain.ts";
 import { readGoal } from "./format.ts";
 import type { GoalSummary } from "./types.ts";
+
+/** The most of a goal's conversations its main thread's list has. */
+const TALKS_MAX = 40;
+
+/** The conversations begun in a goal (docs/design/desk.md §17.3), the latest first: on its overview or its main thread, on
+ * the goal's own file (where one about a web page is), or on any page of its folder. */
+export function talksIn(world: World, library: Library, id: string): ThingConversation[] {
+  const { folder } = goalPages(world, id), found = new Map<string, ThingConversation>();
+  const look = (under: string) => {
+    for (const page of pagesIn(library, under)) {
+      for (const one of conversationsAbout(world, "note", page, { hows: ["asked"], limit: TALKS_MAX })) found.set(one.id, one);
+      look(page);
+    }
+  };
+  look(folder);
+  return [...found.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, TALKS_MAX);
+}
 
 /** What every draft's key starts with: `goal-draft:<goal>:<page>:<what it says>`. */
 const DRAFT_KEY = "goal-draft:";
@@ -42,7 +61,7 @@ export function threadWords(world: World, library: Library, lang: Lang, conversa
   const language = lang === "zh" ? "Chinese" : "English";
   const page = (name: string, text: string) => (text ? `${name}, as it stands:\n${clip(text)}` : `${name}: none. That is fine; it is only written if the user wants it.`);
   return [
-    `This conversation is the main thread of one of the user's long-term things, “${goal.name}” (goal id ${goal.id}): the one conversation about the thing as a whole, which the user comes back to from its Home. A question about one page of it is asked on that page instead.`,
+    `This conversation is the main thread of one of the user's long-term things, “${goal.name}” (goal id ${goal.id}): the one conversation about the thing as a whole, which the user comes back to. A question about one page of it is asked on that page instead.`,
     `The user's own words for it: ${file?.sentence || goal.sentence || "none yet"}.${file?.why ? ` Why they want it: ${file.why}` : ""}${goal.deadline ? ` By ${goal.deadline}.` : ""}`,
     page("The big picture", picture),
     page("The method", route),

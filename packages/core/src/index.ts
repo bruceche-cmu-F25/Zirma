@@ -73,7 +73,7 @@ export {
 } from "./proposals.ts";
 export { getSettings, updateSettings, userLocale, savedLocale, localeOf, LOCALE_TAGS, localeTag, acceptLanguage, SettingsError, MAX_VOICE_WORDS, DEFAULT_ASSISTANT_NAME, assistantNameOf, dropCharacter, mailRemindersOn, MAX_REMINDER_SENDERS, type UserSettings } from "./settings.ts";
 export {
-  createAutomation, updateAutomation, deleteAutomation, getAutomation, listAutomations, fireDueAutomations, runAutomationNow, ensureTemplates, firingContext,
+  createAutomation, switchAutomation, updateAutomation, deleteAutomation, getAutomation, listAutomations, fireDueAutomations, runAutomationNow, ensureTemplates, firingContext,
   latestSlot, nextSlot, automationName, automationGoal, AutomationError, CATCH_UP_MS,
   type Automation, type AutomationView, type AutomationPatch, type NewAutomation,
 } from "./automations.ts";

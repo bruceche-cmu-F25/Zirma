@@ -5,24 +5,26 @@ import { failureKind, failureWhy } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import type { SaveState } from "./usePageSave.ts";
 
-export function SaveBanner({ save, gone, title, parent, onTheirs, onCopy, onRecent, onRetry }: {
+export function SaveBanner({ save, gone, title, parent, leave, onTheirs, onCopy, onLeave, onRetry }: {
   save: SaveState;
   /** The page's file is gone from the notes (deleted or renamed elsewhere). */
   gone: boolean;
   title: string;
   /** The folder the page is in, where a copy of a page changed elsewhere goes. */
   parent: string | null;
+  /** What leaving the page is called here: to Recent, to a folder's own first page, or a desk's sheet closed. */
+  leave: string;
   onTheirs(current: { text: string; fp: string }): void;
   /** Keeps the editor's words as a new page, in this folder (null: at the top), named this. */
   onCopy(parent: string | null, name: string): void;
-  onRecent(): void; onRetry(): void;
+  onLeave(): void; onRetry(): void;
 }) {
   // Gone elsewhere is said with whatever else is to say about saving, as two lines.
   const goneLine = gone && save.kind !== "changed" && (
     <div className="nt-banner" role="alert">
       <span>{t("notes.goneElsewhere")}</span>
       <button type="button" className="nt-btn nt-pri" onClick={() => onCopy(null, title)}>{t("notes.keepMine")}</button>
-      <button type="button" className="nt-btn" onClick={onRecent}>{t("notes.recent")}</button>
+      <button type="button" className="nt-btn" onClick={onLeave}>{leave}</button>
     </div>
   );
   const saveLine = save.kind === "changed" ? (

@@ -24,8 +24,8 @@ export { Type, type Static, type TSchema };
  * what the user said themself in the conversation a run is working in, which run is calling a tool, where a run it
  * started stands, the conversations its things are in (refs.ts: recording what it wrote, following a rename), which
  * of the user's long-running things something is part of (parts.ts: a todo hung on a goal, by refs, so no module
- * needs to know another), the user's automations as their page lists them (to read: which there are, when each
- * next runs), what the log says happened to things by their refs since a point in it (events.ts `eventsAbout`: a
+ * needs to know another), the user's automations as their page lists them (which there are, when each
+ * next runs) and turning one off and on again, what the log says happened to things by their refs since a point in it (events.ts `eventsAbout`: a
  * goal keeps up with its todos and pages this way) and the conversations a thing is in, how a tool says what it read
  * of the user's things (`ToolAnswer`, core run-sources.ts), and reading a page on the public web without reaching
  * this machine or a private network (core net.ts). Modules import these from here, never from @zirma/core, and never query the core's tables
@@ -43,7 +43,7 @@ export {
   actingRun, runScope, runState, isRunUnfinished, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
-  listAutomations, automationName, type AutomationView,
+  listAutomations, automationName, switchAutomation, type AutomationView,
   eventsAbout, latestEventSeq, conversationsAbout, type CoreEvent, type ThingConversation,
   type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn,
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,

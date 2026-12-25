@@ -6,7 +6,7 @@
  * themselves (packages/server/test/module-types.test.ts); each module's `snapshot()` is declared with its type.
  */
 import type { CalendarOp, CalendarSnapshot } from "@zirma/module-calendar/types";
-import type { GoalOp, GoalsSnapshot, GoalSummary } from "@zirma/module-goals/types";
+import { MAIN_CHAT, type GoalOp, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
 import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
 import type { MailOp, MailSnapshot } from "@zirma/module-mail/types";
 import { isBenchName, type NoteOp, type NotesSnapshot } from "@zirma/module-notes/types";
@@ -92,25 +92,32 @@ export function thingOf(state: AppState, page: string): { id: string; name: stri
   return { id: goal.id, name: goal.name, item: !within || isBenchName(within) ? goal.id : `${goal.id}/p/${within}${hash === -1 ? "" : page.slice(hash)}` };
 }
 
+/** The address of the folders put away (docs/design/desk.md §17.1). No thing's id is it. */
+export const ARCHIVED = "archived";
+
 /** Where an address of the goals page points: the folders (nothing named; `new`: with the card for a new folder
- * open), or a thing: its overview (its id alone; docs/design/workbench.md §16.17), or its desk, with one of its pages
- * in use (`<id>/p/<the page within its folder>`, which may end in `#<a to-do on it>`), a page of the notes from
- * outside its folder (`<id>/n/<the page>`; §16.4, D2), a web page (`<id>/w/<its address>`), a conversation with
- * Zirma (`<id>/t/<its id>`; §16.17 6), or the desk as it was left (`<id>/d`, written for a desk with nothing in its middle). An address from before the folders (`<id>/desk`, `/picture`, `/route`) still names the thing: its
- * overview, or the page of that kind once the folder is read. What `thingOf` and `deskItem` write, read back. */
+ * open; `archived`: those put away), or a thing: its overview (its id alone; docs/design/desk.md §17.2), or what is open in it: one of its pages
+ * (`<id>/p/<the page within its folder>`, which may end in `#<a to-do on it>`), a page of the notes from outside its
+ * folder (`<id>/n/<the page>`), a web page (`<id>/w/<its address>`), a conversation with Zirma (`<id>/t/<its id>`; its
+ * main thread is `<id>/t/main`), one of its workbenches (`<id>/d/<its id>`, then which of its two is in use, written the
+ * same way), or what was open last (`<id>/d`). An address from before the folders (`<id>/desk`, `/picture`, `/route`)
+ * still names the thing: its overview, or the page of that kind once the folder is read. What `thingOf` and `deskItem`
+ * write, read back. */
 export interface ThingPlace {
-  /** v0.9 saved desk. Legacy addresses follow the last desk. */
+  /** One of its workbenches (desk.md §17.4). */
   deskId?: string;
+  /** The folders put away. */
+  archived?: true;
   goal: string | null; fresh: boolean; page: string | null; note: string | null; old: "picture" | "route" | null;
-  /** A web page in use in the middle (workbench.md §16.4 网页; D4), by the address it was taken out at. */
+  /** A web page in use, by the address it was opened at. */
   web?: string;
-  /** A conversation with Zirma in use in the middle (§16.17 6; V2), as the desk names it (`talkThing`). */
+  /** A conversation with Zirma in use, as the desk names it (`talkThing`). */
   talk?: string;
-  /** The thing's desk, where the work is done (§16.17), rather than its overview: the address names a page, a web
-   * page, or the desk itself as it was left (`<id>/d`). The thing's own id alone is its overview. */
+  /** Something is open in it, or its workbench named: not its overview, which the thing's own id alone is. */
   desk: boolean;
 }
 export function thingPlace(item: string | null): ThingPlace {
+  if (item === ARCHIVED) return { goal: null, fresh: false, archived: true, page: null, note: null, old: null, desk: false };
   if (!item || item === "new") return { goal: null, fresh: item === "new", page: null, note: null, old: null, desk: false };
   const cut = item.indexOf("/");
   const goal = cut === -1 ? item : item.slice(0, cut), rest = cut === -1 ? "" : item.slice(cut + 1);
@@ -133,12 +140,14 @@ export const isWeb = (thing: string): boolean => /^https?:\/\//i.test(thing);
 /** A conversation out on a desk (workbench.md §16.17 6), as the desk names it. */
 export const talkThing = (conversationId: string): string => `talk:${conversationId}`;
 export const isTalk = (thing: string): boolean => thing.startsWith("talk:") && thing.length > 5;
+/** A thing's main thread, whichever conversation that is by then (desk.md §17.3): a page of its own in the thing's side. */
+export const MAIN_TALK = talkThing(MAIN_CHAT);
 /** The conversation a thing out on a desk is, if it is one. */
 export const talkOf = (thing: string): string | null => (isTalk(thing) ? thing.slice(5) : null);
 
-/** The address of a thing's desk with `page` in use on it (null: nothing in its middle): a page of its own folder by
- * its path within it, any other page by its whole path, a web page by its address, a conversation by its id. The
- * thing's own id is its overview (§16.17), not its desk. */
+/** The address of what is open in a thing (null: what was open last, or a workbench as it stands): a page of its own
+ * folder by its path within it, any other page by its whole path, a web page by its address, a conversation by its id.
+ * The thing's own id is its overview. */
 export function deskItem(goal: { id: string; folder: string }, page: string | null, deskId?: string): string {
   if (deskId) {
     const prefix = goal.id + "/d/" + deskId;
@@ -151,8 +160,8 @@ export function deskItem(goal: { id: string; folder: string }, page: string | nu
   return page.startsWith(`${goal.folder}/`) ? `${goal.id}/p/${page.slice(goal.folder.length + 1)}` : `${goal.id}/n/${page}`;
 }
 
-/** The page of the notes an address of a thing's desk says is in use, by its id and without the to-do it may point
- * at; null on its overview, and on its desk with nothing in the middle. */
+/** The page of the notes an address says is in use, by its id and without the to-do it may point at; null when it names
+ * none. */
 export function deskPage(goal: { folder: string }, where: ThingPlace): string | null {
   const named = where.page ? `${goal.folder}/${where.page}` : where.note;
   if (!named) return null;
@@ -160,12 +169,12 @@ export function deskPage(goal: { folder: string }, where: ThingPlace): string | 
   return hash === -1 ? named : named.slice(0, hash);
 }
 
-/** What is on a thing's desk at an address of the goals page (docs/design/workbench.md §16.6; D1): the thing, and the
- * page of the notes in use in the middle, which is one of its folder's pages or one from outside it, or its cover
- * while the address names its overview, its desk with nothing in the middle, or a web page or a conversation in use
- * (null while the folder has no cover); Zirma learns about a web
- * page from the Mac app's pane, not from here. A page made a moment ago, which no list has yet, is named by its path. Null
- * for the folders themselves and for a thing that is not there. */
+/** What a question at an address of the goals page is asked about (docs/design/desk.md §17.3): the goal, and a page of
+ * the notes. That is the page in use, one of its folder's or one from outside it. On the overview and in the main thread
+ * it is the cover (null while the folder has none), which makes the question the main thread's. With a web page or any
+ * other conversation in use it is the goal's own file, so that what is asked there does not become the main thread; Zirma
+ * learns about a web page from the Mac app's pane, not from here. A page made a moment ago, which no list has yet, is
+ * named by its path. Null for the folders themselves and for a thing that is not there. */
 export function thingAt(state: AppState, item: string | null): { goal: GoalSummary; page: { id: string; title: string } | null } | null {
   const where = thingPlace(item);
   const goal = where.goal ? (snapshotOf(state, "goal")?.goals ?? []).find((one) => one.id === where.goal) : undefined;
@@ -173,6 +182,7 @@ export function thingAt(state: AppState, item: string | null): { goal: GoalSumma
   const pages = snapshotOf(state, "note")?.pages ?? [];
   const id = deskPage(goal, where);
   if (id) return { goal, page: { id, title: pages.find((one) => one.id === id)?.title ?? id.slice(id.lastIndexOf("/") + 1) } };
+  if (where.web || (where.talk && where.talk !== MAIN_TALK)) return { goal, page: { id: goal.page, title: goal.name } };
   const cover = pages.find((one) => one.file && one.parent === goal.folder && isBenchName(one.title));
   return { goal, page: cover ? { id: cover.id, title: cover.title } : null };
 }

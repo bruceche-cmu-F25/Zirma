@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
-import { coverPages, deskItem, deskPage, isWeb, thingAt, thingOf, thingPages, thingPlace } from "../src/modules.ts";
+import { coverPages, deskItem, deskPage, isWeb, MAIN_TALK, thingAt, thingOf, thingPages, thingPlace } from "../src/modules.ts";
 
 const page = (id: string, file = true): NotePage => ({
   id, title: id.split("/").pop()!, parent: id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : null, file, zirma: false, icon: null, first: "", mtime: 0, created: 0,
 });
 const goal = (id: string, folder: string): GoalSummary => ({
-  id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, parts: 0, topics: 0, stages: [], state: "active", hue: "blue", benches: [],
+  id, name: folder.split("/").pop()!, folder, page: `${folder}/目标`, sentence: "", deadline: null, pace: null, state: "active", hue: "blue", benches: [],
 });
 const state = (goals: GoalSummary[], pages: NotePage[]) => ({ modules: { goal: { goals, templates: { list: [], custom: false } }, note: { pages } } });
 const GOALS = [goal("g1", "目标/求职"), goal("g2", "目标/LeetCode")];
@@ -133,7 +133,7 @@ test("a desk's address names the page in use on it: one of the folder's by its p
   assert.deepEqual(thingAt(app, "g1/n/读书笔记/第一章")?.page, { id: "读书笔记/第一章", title: "第一章" });
 });
 
-test("a web page in use on a desk is named by the address it was taken out at, whole, and Zirma is told the cover (D4)", () => {
+test("a web page in use is named by the address it was opened at, whole; what is asked there is about the thing's own file, not its main thread's (desk.md §17.3)", () => {
   const [job] = GOALS;
   const url = "https://problems.example.com/p/146?tab=desc#top";
   assert.equal(isWeb(url), true);
@@ -147,24 +147,38 @@ test("a web page in use on a desk is named by the address it was taken out at, w
   // What is not a web address after w/ names nothing.
   assert.equal(thingPlace("g1/w/计划").web, undefined);
   const app = state(GOALS, [page("目标/求职/工作台")]);
-  assert.equal(thingAt(app, item)?.page?.id, "目标/求职/工作台");
+  assert.deepEqual(thingAt(app, item)?.page, { id: "目标/求职/目标", title: "求职" });
 });
 
-test("a conversation in use on a desk is named by its id, and Zirma is told the cover as for a web page (§16.17 6)", () => {
+test("a conversation in use is named by its id, and is told as a web page is; the main thread has an address of its own, and is told the cover (desk.md §17.3)", () => {
   const [job] = GOALS;
   const item = deskItem(job, "talk:c-12");
   assert.equal(item, "g1/t/c-12");
   assert.deepEqual([thingPlace(item).talk, thingPlace(item).desk, deskPage(job, thingPlace(item))], ["talk:c-12", true, null]);
   assert.equal(thingPlace("g1/t/").talk, undefined);
   const app = state(GOALS, [page("目标/求职/工作台")]);
-  assert.equal(thingAt(app, item)?.page?.id, "目标/求职/工作台");
+  assert.equal(thingAt(app, item)?.page?.id, "目标/求职/目标");
+  const main = deskItem(job, MAIN_TALK);
+  assert.equal(main, "g1/t/main");
+  assert.equal(thingPlace(main).talk, MAIN_TALK);
+  assert.equal(thingAt(app, main)?.page?.id, "目标/求职/工作台");
 });
 
 test("a workbench's page is listed nowhere and leads to its desk; a page the user keeps beside it is a page", () => {
-  const goals = [{ ...goal("g1", "目标/求职"), benches: [{ id: "b1", name: "投简历", next: "", archived: false, parent: null, page: "目标/求职/工作台/投简历" }] }];
+  const goals = [{ ...goal("g1", "目标/求职"), benches: [{ id: "b1", name: "投简历", archived: false, items: [], page: "目标/求职/工作台/投简历" }] }];
   const now = state(goals, [page("目标/求职", false), page("目标/求职/工作台"), page("目标/求职/工作台/投简历"), page("目标/求职/工作台/随手")]);
   assert.deepEqual([...thingPages(now).covers].sort(), ["目标/求职/工作台", "目标/求职/工作台/投简历"]);
   assert.equal(thingPages(now).hidden.has("目标/求职/工作台/随手"), true);
   assert.equal(thingOf(now, "目标/求职/工作台/投简历")?.item, "g1/d/b1");
   assert.equal(thingOf(now, "目标/求职/工作台/随手")?.item, "g1/p/工作台/随手");
+});
+
+test("on a workbench Zirma is told the page in use, whichever way the address names it; an address that names no page, the cover (desk.md §17.3)", () => {
+  const bench = { id: "b1", name: "投简历", archived: false, items: [], page: "目标/求职/工作台/投简历" };
+  const pages = [page("目标/求职/工作台"), page("目标/求职/工作台/投简历"), page("目标/求职/计划")];
+  const now = state([{ ...goal("g1", "目标/求职"), benches: [bench] }], pages), told = (item: string) => thingAt(now, item)?.page?.id;
+  assert.equal(told("g1/d/b1/p/计划"), "目标/求职/计划");
+  for (const item of ["g1/d/b1/w/https://example.org", "g1/d/b1/t/c-12"]) assert.equal(told(item), "目标/求职/目标", item);
+  // (What is in use has not been written into the address yet, or the workbench is not there.)
+  for (const item of ["g1", "g1/d", "g1/d/b1", "g1/d/gone", "g1/d/b1/t/main"]) assert.equal(told(item), "目标/求职/工作台", item);
 });

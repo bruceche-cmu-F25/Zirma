@@ -1,0 +1,452 @@
+<!doctype html>
+<!--
+  Zirma: goal mode thought through again (2026-12-23), a sketch to look at before anything is written into
+  docs/design/desk.md. The build of §17 step 2 was stopped: the way through it was not right. The new outline: a shelf of
+  folders with a side like every other mode's (search, all, archived, the workbenches used last); inside a folder the
+  side holds the overview and the main thread, then the notes and the links as trees; what is pressed opens as the page
+  it is; two can share the screen, and a pair worth keeping is saved as a workbench. And: is all of it needed?
+  What this sketch answers: a workbench is a name for two things side by side, nothing more; the overview holds what
+  the side does not say (where to go on, what is next, the few things at hand); conversations and automations have no
+  list of their own, they are the main thread's (the strip's 「四组」 shows the side with them, to compare).
+  Drawn with the app's own frame, side (Notes', Links'), folders, tiles and tokens. Everything can be pressed and
+  dragged. Nothing is stored, no model, no site is loaded: web pages are grey shapes.
+-->
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：目标模式重新想一遍（草图）</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; --nav: 240px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: .9375rem/1.6 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
+button { cursor: pointer; text-align: left; }
+input { min-width: 0; outline: 0; }
+input::placeholder { color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--alf); outline-offset: 1px; }
+svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+svg[data-k] { color: var(--k-solid); }
+svg[data-icon="more"] { stroke-width: 2.6; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ib { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.ib svg { width: 16px; height: 16px; }
+.ib:hover { background: var(--wash); color: var(--ink); }
+.ib:disabled { opacity: .4; pointer-events: none; }
+
+/* ── The frame every mode has ── */
+.app { height: calc(100vh - 40px); display: grid; grid-template: 52px minmax(0, 1fr) / var(--nav) minmax(0, 1fr); }
+.lead, nav { background: var(--paper); border-right: 1px solid var(--line-soft); }
+.lead { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 14px; border-bottom: 1px solid var(--line-soft); }
+.modes { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--wash); color: var(--muted); }
+.modes i { width: 28px; height: 26px; display: grid; place-items: center; border-radius: 7px; }
+.modes svg { width: 16px; height: 16px; }
+.modes [data-on] { background: var(--raise); color: var(--ink); box-shadow: 0 0 0 1px var(--line-soft); }
+.top { min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 12px; background: var(--paper); border-bottom: 1px solid var(--line-soft); }
+.top .name { min-width: 0; display: flex; align-items: center; gap: 9px; margin-left: 8px; font-size: 1.0625rem; font-weight: 650; }
+.top .name svg { width: 19px; height: 19px; }
+.top .sep { color: var(--line); margin: 0 8px; }
+.top .kept { min-width: 0; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border-radius: 8px; color: var(--copy); font-size: .875rem; }
+button.kept:hover { background: var(--wash); }
+.top .kept svg { width: 16px; height: 16px; }
+.top .keep { color: var(--k-text); }
+.top input { width: 190px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--field); box-shadow: 0 0 0 1px var(--k-line); font-size: .875rem; }
+.top .end { margin-left: auto; display: flex; }
+
+/* ── The side: the same as Notes' and Links' ── */
+nav { min-height: 0; display: flex; flex-direction: column; }
+.scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px 8px 16px; }
+.find { height: 34px; display: flex; align-items: center; gap: 9px; margin-bottom: 10px; padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--muted); font-size: .875rem; }
+.find svg { width: 16px; height: 16px; }
+.find input { flex: 1; color: var(--ink); }
+.up { width: 100%; height: 34px; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: .875rem; }
+.up:hover { color: var(--ink); }
+.up svg { width: 14px; height: 14px; }
+.row { position: relative; width: 100%; min-height: 32px; display: flex; align-items: center; gap: 9px; padding: 0 8px 0 calc(22px + var(--deep, 0) * 15px); border-radius: 8px; font-size: .875rem; }
+.row > svg, .row > .site { width: 17px; height: 17px; }
+.row:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); }
+.row[data-on] { background: var(--wash); font-weight: 550; }
+.row[data-lit] { background: color-mix(in oklch, var(--wash) 55%, transparent); }
+.row[draggable="true"]:active { cursor: grabbing; }
+.row small { display: block; margin-top: -3px; color: var(--muted); font-size: .75rem; font-weight: 400; line-height: 1.4; }
+.row[data-two] { min-height: 46px; }
+.dot { flex: none; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--alf); }
+.tri { position: absolute; left: calc(3px + var(--deep, 0) * 15px); top: 7px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: var(--muted); }
+.tri svg { width: 11px; height: 11px; stroke-width: 2; transition: transform .15s var(--ease); }
+.tri[aria-expanded="true"] svg { transform: rotate(90deg); }
+.lab { display: flex; align-items: center; height: 30px; margin-top: 14px; padding: 0 4px 0 22px; color: var(--muted); font-size: .75rem; }
+.lab .ib { margin-left: auto; }
+.set { flex: none; padding: 8px; }
+.set .row { padding-left: 14px; color: var(--copy); }
+
+main { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; container: page / inline-size; }
+.over { flex: 1; min-height: 0; overflow: auto; }
+.foot { flex: none; padding: 8px 24px 18px; }
+.ask { width: min(640px, 100%); height: 48px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); }
+.ask:focus-within { border-color: var(--alf); }
+.ask input { flex: 1; }
+.figure { width: 27px; height: 27px; color: var(--alf); stroke-width: 3.4; }
+.ask .go { width: 32px; height: 32px; border-radius: 50%; background: var(--wash); }
+
+/* ── The shelf ── the folder is the app's own (goals.css) ── */
+.shelf { width: min(100%, 1040px); margin: 0 auto; padding: 28px 36px 60px; }
+.shelf h2 { display: flex; align-items: center; margin: 0 0 14px; color: var(--muted); font-size: .8125rem; font-weight: 550; }
+.shelf section { padding-bottom: 34px; border-radius: 18px; }
+.shelf section[data-over] { background: color-mix(in oklch, var(--wash) 45%, transparent); }
+.folders { --f-tab: 18px; --f-r: 9px; --f-rim: 20px; --f-face: 104px; --f-in: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 28px 26px; }
+.folder { --f-back: var(--k-line); --f-front: color-mix(in oklab, var(--f-back) 55%, var(--k-fill)); position: relative; isolation: isolate; display: block; width: 100%; max-width: 214px; padding-top: calc(var(--f-tab) + var(--f-rim)); }
+.f-back { position: absolute; inset: var(--f-tab) var(--f-in) 0; z-index: -2; border-radius: 0 14px 16px 16px; background: var(--f-back); }
+.f-tab { position: absolute; top: 0; left: var(--f-in); z-index: -2; width: 38%; height: calc(var(--f-tab) + 1px); border-radius: var(--f-r) var(--f-r) 0 0; background: var(--f-back); }
+.f-tab::after { content: ""; position: absolute; left: 100%; bottom: 1px; width: var(--f-r); height: var(--f-r); background: radial-gradient(circle at 100% 0, transparent calc(var(--f-r) - .5px), var(--f-back) var(--f-r)); }
+.f-sheet { position: absolute; z-index: -1; top: calc(var(--f-tab) + var(--f-rim) + 8px); left: 16px; right: 16px; height: 80px; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); transition: transform 260ms var(--ease); }
+.f-face { position: relative; display: block; height: var(--f-face); }
+.f-front { position: absolute; inset: 0; border-radius: 16px; background: var(--f-front); transform-origin: 50% 100%; transform: perspective(520px) rotateX(-9deg); transition: transform 260ms var(--ease); }
+.f-label { position: absolute; left: 16px; right: 16px; bottom: 13px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.f-label svg { color: var(--k-text); }
+.folder:hover .f-front { transform: perspective(520px) rotateX(-20deg); }
+.folder:hover .f-sheet { transform: translateY(-16px); }
+.slot { position: relative; }
+.slot > .ib { position: absolute; right: 22px; top: 46px; opacity: 0; color: var(--k-text); }
+.slot:hover > .ib, .slot > .ib:focus-visible { opacity: 1; }
+.fresh { width: 100%; max-width: 214px; height: 142px; display: grid; place-content: center; justify-items: center; gap: 4px; border: 1px dashed var(--line); border-radius: 16px; color: var(--muted); font-size: .875rem; }
+.fresh:hover { color: var(--ink); border-color: var(--muted); }
+.quiet { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; margin-left: -10px; border-radius: 8px; color: var(--muted); font-size: .875rem; }
+.quiet:hover { background: var(--wash); color: var(--ink); }
+.quiet svg { width: 15px; height: 15px; }
+
+/* ── The overview ── */
+.in { width: min(100%, 880px); margin: 0 auto; padding: 40px 36px 32px; }
+.face { width: 42px; height: 42px; display: grid; place-items: center; margin-bottom: 14px; border-radius: 12px; background: var(--k-fill); color: var(--k-solid); }
+.face svg { width: 23px; height: 23px; }
+h1 { margin: 0 0 30px; font-size: 1.5rem; font-weight: 650; line-height: 1.4; letter-spacing: -.005em; }
+h1[data-none] { color: var(--muted); font-weight: 500; }
+.sec { margin: 0 0 12px; color: var(--muted); font-size: .8125rem; font-weight: 550; display: flex; align-items: center; min-height: 28px; }
+.sec .ib { margin-left: 4px; }
+.goon { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; margin-bottom: 34px; }
+.card { min-width: 0; }
+.thumb { display: flex; gap: 6px; aspect-ratio: 16 / 9; padding: 14px 16px 0; border-radius: 12px; background: var(--k-fill); overflow: hidden; }
+.thumb > i { flex: 1; min-width: 0; padding: 11px 11px 0; border-radius: 8px 8px 0 0; background: var(--raise); box-shadow: 0 0 0 1px color-mix(in oklch, var(--k-line) 55%, transparent); color: var(--copy); font-size: .75rem; font-style: normal; line-height: 1.4; transition: transform .2s var(--ease); }
+.thumb > i > :is(svg, .site) { width: 16px; height: 16px; margin-bottom: 6px; }
+.thumb > i > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.thumb > i::after { content: ""; display: block; height: 60px; margin-top: 8px; background: linear-gradient(var(--wash) 0 0) 0 0 / 100% 4px no-repeat, linear-gradient(var(--wash) 0 0) 0 11px / 88% 4px no-repeat, linear-gradient(var(--wash) 0 0) 0 22px / 72% 4px no-repeat; }
+.card:hover .thumb > i { transform: translateY(-4px); }
+.card b { display: block; margin-top: 9px; font-size: .9375rem; font-weight: 600; line-height: 1.4; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px 44px; }
+@container page (max-width: 700px) { .two { grid-template-columns: minmax(0, 1fr); } .in { padding: 28px 24px; } .shelf { padding-inline: 24px; } }
+.todo { width: calc(100% + 16px); min-height: 36px; display: flex; align-items: center; gap: 11px; margin-left: -8px; padding: 5px 8px; border-radius: 8px; }
+.todo:hover { background: color-mix(in oklch, var(--wash) 55%, transparent); }
+.todo i { flex: none; width: 17px; height: 17px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); color: transparent; }
+.todo i svg { width: 12px; height: 12px; stroke-width: 2.4; }
+.todo[aria-checked="true"] { color: var(--muted); }
+.todo[aria-checked="true"] i { background: var(--k-solid); box-shadow: none; color: var(--raise); }
+.todo input { flex: 1; }
+form.todo > svg { color: var(--muted); }
+.hands { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 8px; margin: 0 -8px; padding: 4px 0; border-radius: 12px; }
+.hand { min-width: 0; display: grid; justify-items: center; gap: 7px; color: var(--copy); font-size: .75rem; line-height: 1.35; text-align: center; }
+.hand > i { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 13px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); transition: box-shadow .15s; }
+.hand:hover > i { box-shadow: 0 0 0 1px var(--line); }
+.hand > i > svg { width: 21px; height: 21px; }
+.hand .site { width: 25px; height: 25px; border-radius: 7px; font-size: .8125rem; }
+.hand span { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.site { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; background: var(--k-solid); color: var(--raise); font-size: .625rem; font-weight: 650; font-style: normal; }
+
+/* ── One page, or two side by side ── */
+.desk { flex: 1; min-height: 0; display: flex; --dot: color-mix(in oklch, var(--muted) 28%, transparent); }
+.sheet { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; isolation: isolate; }
+.sheet[data-t="note"] { background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px); background-size: 24px 24px; }
+.sheet + .sheet { border-left: 1px solid var(--line-soft); }
+.sheet[data-t="link"] { background: var(--raise); }
+.head { flex: none; height: 46px; display: flex; align-items: center; gap: 2px; padding: 0 12px; }
+.head .at { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 6px; color: var(--muted); font-size: .8125rem; }
+.head .pick { min-width: 0; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; font-weight: 600; }
+.head .pick:hover { background: var(--wash); }
+.head .pick svg { width: 13px; height: 13px; color: var(--muted); transform: rotate(90deg); }
+.doc { flex: 1; min-height: 0; overflow: auto; width: min(100%, 680px); margin: 0 auto; padding: 20px 36px 24px; }
+.doc h2 { margin: 0 0 14px; font-size: 1.5rem; font-weight: 650; line-height: 1.35; }
+.doc p { margin: 0 0 12px; }
+.web { flex: 1; min-height: 0; overflow: hidden; width: min(100%, 720px); margin: 0 auto; padding: 14px 32px 32px; }
+.web i { display: block; height: 9px; margin-top: 14px; border-radius: 5px; background: var(--wash); }
+.web .clip { height: auto; aspect-ratio: 16 / 8; margin: 0 0 24px; border-radius: 10px; }
+.web .big { width: 52%; height: 18px; background: var(--line); }
+
+/* ── A conversation: the one every conversation is (talk-views.md) ── */
+.corners { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; stroke: color-mix(in oklab, var(--muted) 16%, transparent); stroke-width: 1; }
+.turns { flex: 1; min-height: 0; overflow: auto; width: min(100%, 720px); margin: 0 auto; padding: 14px 24px 20px; display: flex; flex-direction: column; gap: 18px; }
+.me { align-self: flex-end; max-width: 82%; padding: 7px 15px; border-radius: 17px; background: var(--wash); }
+.z { max-width: 92%; color: var(--copy); }
+.when { align-self: center; color: var(--muted); font-size: .75rem; }
+.prop { width: min(100%, 460px); padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); }
+.prop .it { min-height: 34px; display: flex; align-items: center; gap: 10px; }
+.prop .it .ib { margin-left: auto; }
+.prop .it i.o { flex: none; width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); }
+.acts { display: flex; gap: 4px; margin: 6px 0 2px -4px; }
+.btn { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 13px; border-radius: 9px; color: var(--copy); font-size: .875rem; }
+.btn:hover { background: var(--wash); }
+.btn.pri { background: var(--alf-solid); color: var(--on-alf); font-weight: 550; }
+.btn svg { width: 14px; height: 14px; stroke-width: 2.2; }
+.done { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8125rem; }
+.done svg { width: 14px; height: 14px; color: var(--ok); stroke-width: 2.2; }
+
+/* ── While something is dragged ── */
+.zones { position: absolute; inset: 0; z-index: 3; display: flex; }
+.zone { flex: 1; display: grid; place-content: center; margin: 8px; border-radius: 14px; }
+.zone span { display: flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 999px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft); color: var(--muted); font-size: .875rem; pointer-events: none; }
+.zone svg { width: 14px; height: 14px; }
+.zone[data-over] { background: color-mix(in oklch, var(--k-fill) 94%, transparent); }
+.zone[data-over] span { box-shadow: 0 0 0 1px var(--k-line); color: var(--k-text); }
+.pop { position: fixed; z-index: 6; width: 262px; max-height: 340px; overflow: auto; padding: 6px; border-radius: 14px; background: var(--raise); box-shadow: 0 0 0 1px var(--line-soft), var(--shadow); }
+.pop .row { padding-left: 10px; }
+.pop p { margin: 0; padding: 7px 10px 3px; color: var(--muted); font-size: .75rem; }
+.pop input { width: 100%; height: 38px; padding: 0 12px; }
+.toast { position: fixed; z-index: 7; left: 50%; bottom: 122px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 7px 16px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: .8125rem; }
+
+/* The strip under the app is the sketch's own. */
+.bar { height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 14px; border-top: 1px dashed var(--line); color: var(--muted); font-size: .75rem; white-space: nowrap; overflow-x: auto; }
+.bar button { height: 26px; padding: 0 9px; border-radius: 7px; }
+.bar button:hover { color: var(--ink); }
+.bar button[aria-pressed="true"] { color: var(--ink); font-weight: 600; background: var(--wash); }
+.bar .gap { margin-left: auto; }
+
+/* A narrow window: the side is a drawer; of two, the one in use shows and the other is a press away. */
+.names { display: none; }
+@media (max-width: 820px) {
+  .app { grid-template-columns: 0 minmax(0, 1fr); }
+  .lead { position: absolute; z-index: 4; width: 52px; height: 52px; border: 0; background: none; }
+  .modes { display: none; }
+  .top { grid-column: 1 / -1; padding-left: 52px; }
+  nav { position: absolute; z-index: 5; top: 52px; bottom: 40px; left: 0; width: 256px; transform: translateX(-100%); visibility: hidden; transition: transform .2s var(--ease), visibility 0s .2s; }
+  body[data-side] nav { transform: none; visibility: visible; transition: transform .2s var(--ease); box-shadow: var(--shadow); }
+  main { grid-column: 1 / -1; }
+  .top .name .cut { max-width: 34vw; }
+  .sheet[data-off] { display: none; }
+  .names { display: flex; flex: 1; min-width: 0; gap: 2px; }
+  .names button { min-width: 0; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: .8125rem; }
+  .names button[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+  .names + .at, .names + .web-tools { display: none; }
+}
+.web-tools { display: flex; }
+@media (hover: none) { .slot > .ib { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app"><div class="lead" id="lead"></div><header class="top" id="top"></header><nav id="side"></nav><main id="main"></main></div>
+<div class="bar" id="bar"></div>
+<script>
+// The app's own icons (packages/ui/src/shell/icons.tsx), and the ones a page can take (pages/note/pageIcons.tsx).
+const P = {
+  rail: "M3.5 4.5h13v11h-13zM8 4.5v11", panel: "M3.5 4.5h13v11h-13zM12 4.5v11",
+  layers: "M10 3.5 3.5 7 10 10.5 16.5 7zM3.5 10.2 10 13.7l6.5-3.5M3.5 13.2 10 16.7l6.5-3.5",
+  code: "M7 6.5 3.5 10 7 13.5M13 6.5l3.5 3.5-3.5 3.5M11.2 4.5l-2.4 11",
+  scope: "M6 21l6 -5l6 5M12 13v8M3.294 13.678l.166 .281c.52 .88 1.624 1.265 2.605 .91l14.242 -5.165a1.023 1.023 0 0 0 .565 -1.456l-2.62 -4.705a1.087 1.087 0 0 0 -1.447 -.42l-.056 .032l-12.694 7.618c-1.02 .613 -1.357 1.897 -.76 2.905zM14 5l3 5.5",
+  home: "M3.5 9.2 10 3.8l6.5 5.4V16h-4.4v-4.2H7.9V16H3.5z",
+  desk: "M4 3.5h12a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 16 13H4a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 4 3.5ZM7 16.5h6",
+  chat: "M4 5.5h12v8H9l-3.5 3v-3H4z", plus: "M10 4.5v11M4.5 10h11", close: "M6 6l8 8M14 6l-8 8",
+  back: "M12 5l-5 5 5 5", forward: "M8 5l5 5-5 5", tri: "M7.5 5l5 5-5 5", up: "M5 12l5-5 5 5",
+  again: "M16 10a6 6 0 1 1-1.8-4.3M16.2 3.6v3.6h-3.6", out: "M9 5H5v10h10v-4M11.5 4.5h4v4M15.5 4.5 9.5 10.5",
+  more: "M4 10h.45M9.8 10h.45M15.6 10h.45", check: "M5 10.5l3.2 3.2L15 7", go: "M4.5 10h11M11 5.5l4.5 4.5-4.5 4.5",
+  search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM13.5 13.5 17 17", swap: "M4.5 7.5h11M12.5 4.5l3 3-3 3M15.5 12.5h-11M7.5 9.5l-3 3 3 3",
+  mic: "M10 12.5a2.5 2.5 0 0 0 2.5-2.5V5.5a2.5 2.5 0 0 0-5 0V10a2.5 2.5 0 0 0 2.5 2.5zM5.5 9.5a4.5 4.5 0 0 0 9 0M10 14v2.5M7.5 16.5h5",
+  archive: "M4 6h12M5 6v9h10V6M8 9h4", clock: "M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM10 6.5V10l2.5 1.5",
+  beside: "M3.5 4.5h13v11h-13zM10 4.5v11M13.2 8.4v3.2M11.6 10h3.2",
+  gear: "M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6 15 15M15 5l-1.4 1.4M6.4 13.6 5 15",
+  doc: "M5.5 3.5h6l3 3v10h-9zM11.5 3.5v3h3M8 10.5h4M8 13.5h4",
+  book: "M4 4.5h4.5A1.5 1.5 0 0 1 10 6v10a1.5 1.5 0 0 0-1.5-1.5H4zM16 4.5h-4.5A1.5 1.5 0 0 0 10 6v10a1.5 1.5 0 0 1 1.5-1.5H16z",
+  flask: "M8 3.5h4M8.5 3.5v4.5l-4 6.5a1 1 0 0 0 .9 1.5h9.2a1 1 0 0 0 .9-1.5l-4-6.5V3.5M6.5 12h7",
+  compass: "M10 16.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM12.5 7.5l-1.5 3.5-3.5 1.5 1.5-3.5z",
+  map: "M3.5 5.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5zM7.5 4v10.5M12.5 5.5V16",
+  bulb: "M7.5 13.5h5M8 16h4M10 3.5a4.5 4.5 0 0 0-2.6 8.2c.4.3.6.8.6 1.3h4c0-.5.2-1 .6-1.3A4.5 4.5 0 0 0 10 3.5z",
+};
+const FIGURE = "M41.1 49.6 63.1 57.2M41.1 49.6 41.1 73.4M41.1 49.6 56.9 39.1M41.1 49.6 19.0 37.5M63.1 57.2 63.1 80.9M63.1 57.2 78.9 46.6M63.1 57.2 66.8 53.9M41.1 73.4 63.1 80.9M41.1 73.4 56.9 62.8M41.1 73.4 19.0 89.1M63.1 80.9 78.9 70.4M63.1 80.9 66.8 105.5M56.9 39.1 78.9 46.6M56.9 39.1 56.9 62.8M56.9 39.1 53.2 14.5M78.9 46.6 78.9 70.4M78.9 46.6 101.0 30.9M56.9 62.8 78.9 70.4M56.9 62.8 53.2 66.1M78.9 70.4 101.0 82.5M19.0 37.5 66.8 53.9M19.0 37.5 19.0 89.1M19.0 37.5 53.2 14.5M66.8 53.9 66.8 105.5M66.8 53.9 101.0 30.9M19.0 89.1 66.8 105.5M19.0 89.1 53.2 66.1M66.8 105.5 101.0 82.5M53.2 14.5 101.0 30.9M53.2 14.5 53.2 66.1M101.0 30.9 101.0 82.5M53.2 66.1 101.0 82.5";
+const ic = (n, k) => `<svg viewBox="0 0 ${n === "scope" ? "24 24" : "20 20"}" data-icon="${n}" ${k ? `data-k="${k}"` : ""} aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const esc = (w) => w.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/* ── What there is ── */
+const M = {
+  main: { t: "main", name: "主线" },
+  n1: { t: "note", i: "book", name: "第 4 讲 · 逻辑回归", kids: ["n2"], body: ["预测概率和分类阈值是两件事。", "损失用交叉熵，不用平方误差：平方误差在两头几乎不动。", "L = −y·log a − (1−y)·log(1−a)"] },
+  n2: { t: "note", name: "我的推导", body: ["∂L/∂z = ∂L/∂a · σ′(z)", "σ′(z) = σ(z)(1 − σ(z))，代进去以后分母刚好约掉。", "停在这里：两个样本怎么写成矩阵？"] },
+  n3: { t: "note", name: "错题和疑问", body: ["为什么换阈值，准确率变了，损失没变？"] },
+  n4: { t: "note", name: "线性代数速查", body: ["矩阵求导的几条规则。"] },
+  l1: { t: "link", k: "blue", ch: "课", name: "课程主页", site: "course.example.edu" },
+  l2: { t: "link", k: "pink", ch: "链", name: "一步步推链式法则", site: "video.example.com" },
+  l3: { t: "link", k: "green", ch: "习", name: "练习题", site: "problems.example.org" },
+  c1: { t: "talk", name: "σ′(z) 是怎么来的", on: "我的推导", turns: [["me", "σ′(z) 是怎么来的？"], ["z", "把 σ(z) 对 z 求导，整理后是 σ(z)(1 − σ(z))。你推导里的第二行就是它。"]] },
+  c2: { t: "talk", name: "学习率怎么选", on: "第 4 讲 · 逻辑回归", turns: [["me", "学习率怎么选？"], ["z", "先从 0.1 试，看损失是在降还是在跳。"]] },
+};
+const small = (id, name, hue, icon, group, why, notes, link, pair) => {
+  const own = notes.map((n, at) => { M[`${id}n${at}`] = { t: "note", name: n, body: [""] }; return `${id}n${at}`; });
+  M[`${id}l`] = { t: "link", k: hue, ch: link[0], name: link, site: "site.example.org" };
+  return { id, name, hue, icon, group, why, notes: own, links: [`${id}l`], talks: [], next: [], hand: [`${id}l`, own[0]], benches: pair ? [{ id: `${id}b`, name: pair, open: [own[0], `${id}l`] }] : [], last: null, main: [["z", "想到什么就说。"]] };
+};
+const T = [
+  { id: "ml", name: "机器学习", hue: "blue", icon: "flask", group: 0, why: "跟着课程，把模型的推导自己写一遍。", notes: ["n1", "n3", "n4"], links: ["l1", "l2", "l3"], talks: ["c1", "c2"], auto: "每周一 · 找新的讲解",
+    next: [{ w: "把两个样本写成矩阵" }, { w: "用数值检查一遍梯度" }], hand: ["l1", "n1", "n3"], last: ["l2", "n2"], unread: true,
+    benches: [{ id: "b1", name: "推导逻辑回归", open: ["n1", "n2"] }, { id: "b2", name: "刷练习题", open: ["l3", "n3"] }],
+    main: [["when", "12 月 21 日"], ["me", "这周想把逻辑回归推完，再开始神经网络。"], ["z", "好。你的推导停在「两个样本怎么写成矩阵」那一步，补上它，再用数值对一遍，这一讲就齐了。"], ["next", ["把两个样本写成矩阵", "用数值检查一遍梯度"], "done"], ["when", "周一 · 自动"], ["z", "找到两篇新的讲解，都是从矩阵写起的："], ["found", [["从一个样本到一批", "notes.example.org"], ["交叉熵的矩阵写法", "blog.example.com"]]]] },
+  small("db", "学数据库", "violet", "layers", 0, "弄懂一次查询从头到尾发生了什么。", ["索引", "事务"], "课程讲义", "B 树那一章"),
+  small("bk", "读《城市与人》", "orange", "book", 0, "慢慢读完，每章写几句。", ["第二章 · 街道", "摘抄"], "作者访谈", "第二章 · 街道"),
+  small("es", "写一篇随笔", "pink", "doc", 1, "写老家的那条河。", ["初稿", "素材"], "旧地图", null),
+  small("ph", "摄影练习", "green", "compass", 1, "每周拍一组光线。", ["光线", "器材"], "范例", null),
+];
+const S = { groups: ["在学", "在做"], archived: [{ ...small("ex", "搬家", "teal", "map", 0, "", ["清单"], "地图", null) }], at: { v: "shelf" }, hist: [], fwd: [], shut: new Set(), four: false, naming: false,
+  recent: [["ml", "b1"], ["bk", "bkb"], ["ml", null], ["db", "dbb"]], q: "" };
+const $ = (id) => document.getElementById(id), themeOf = (id) => T.find((t) => t.id === id), here = () => themeOf(S.at.t);
+const mark = (id) => { const m = M[id]; return m.t === "link" ? `<i class="site" data-k="${m.k}" aria-hidden="true">${m.ch}</i>` : m.t === "note" ? ic(m.i ?? "doc", "yellow") : ic("chat", "zirma"); };
+/** What a pair with no name is called: the page being written, or the first of the two. */
+const called = (ids) => M[ids.findLast((id) => M[id].t === "note") ?? ids[0]].name;
+const every = (t) => [...t.notes.flatMap((id) => [id, ...(M[id].kids ?? [])]), ...t.links];
+
+/* ── The side ── */
+const row = (id, deep = 0) => { const m = M[id], kids = m.kids ?? [], open = !S.shut.has(id), a = S.at, lit = a.open?.includes(id);
+  return `<div style="position:relative;--deep:${deep}">${kids.length ? `<button class="tri" data-fold="${id}" aria-expanded="${open}" aria-label="${open ? "收起" : "展开"}">${ic("tri")}</button>` : ""}<button class="row" draggable="true" data-item="${id}" data-open="${id}" ${lit ? (a.open[a.use ?? 0] === id ? "data-on" : "data-lit") : ""}>${mark(id)}<span class="cut">${esc(m.name)}</span></button></div>${open ? kids.map((k) => row(k, deep + 1)).join("") : ""}`; };
+const lab = (w, key) => `<div class="lab">${w}<button class="ib" data-add="${key}" title="添加${w}" aria-label="添加${w}">${ic("plus")}</button></div>`;
+const seen = ([tid, bid]) => { const t = themeOf(tid), b = t?.benches.find((x) => x.id === bid), open = b?.open ?? t?.last; return t && open ? { t, b, open, name: b?.name ?? called(open) } : null; };
+function side() {
+  const a = S.at, set = `<div class="set"><button class="row">${ic("gear")}设置</button></div>`;
+  if (a.v !== "theme") {
+    const q = S.q.trim(), hit = (w) => w.toLowerCase().includes(q.toLowerCase());
+    const found = q ? T.flatMap((t) => [...(hit(t.name) ? [`<button class="row" data-theme-go="${t.id}">${ic(t.icon, t.hue)}<span class="cut">${esc(t.name)}</span></button>`] : []),
+      ...t.benches.filter((b) => hit(b.name)).map((b) => `<button class="row" data-bench="${t.id}/${b.id}">${ic("desk", t.hue)}<span class="cut">${esc(b.name)}</span></button>`),
+      ...every(t).filter((id) => hit(M[id].name)).map((id) => `<button class="row" data-far="${t.id}/${id}">${mark(id)}<span class="cut">${esc(M[id].name)}</span></button>`)]).join("") || `<div class="lab">没找到</div>` : null;
+    return `<div class="scroll"><label class="find">${ic("search")}<input id="q" placeholder="搜索" value="${esc(S.q)}" aria-label="搜索"></label>${found ?? `<button class="row" data-view="shelf" ${a.v === "shelf" ? "data-on" : ""}>${ic("layers")}全部主题</button><button class="row" data-view="archive" ${a.v === "archive" ? "data-on" : ""}>${ic("archive")}已归档</button>
+      <div class="lab">最近</div>${S.recent.map(seen).filter(Boolean).slice(0, 5).map(({ t, b, name }) => `<button class="row" data-two data-bench="${t.id}/${b?.id ?? ""}">${ic("desk", t.hue)}<span class="cut">${esc(name)}<small class="cut">${esc(t.name)}</small></span></button>`).join("")}`}</div>${set}`;
+  }
+  const t = here(), alone = a.open.length === 1 && a.open[0] === "main";
+  return `<div class="scroll"><button class="up" data-view="shelf">${ic("back")}全部主题</button>
+    <button class="row" data-over ${a.open.length ? "" : "data-on"}>${ic("home", t.hue)}总览</button>
+    <button class="row" draggable="true" data-item="main" data-open="main" ${alone ? "data-on" : a.open.includes("main") ? "data-lit" : ""}>${ic("chat", "zirma")}主线${t.unread && !a.open.includes("main") ? `<i class="dot" title="有新的"></i>` : ""}</button>
+    ${lab("笔记", "note")}${t.notes.map((id) => row(id)).join("")}${lab("链接", "link")}${t.links.map((id) => row(id)).join("")}
+    ${S.four ? `${lab("对话", "talk")}${t.talks.map((id) => row(id)).join("")}${lab("自动任务", "auto")}${t.auto ? `<button class="row">${ic("clock", "zirma")}<span class="cut">${t.auto}</span></button>` : ""}` : ""}</div>${set}`;
+}
+
+/* ── The page ── */
+const ask = (w, at) => `<form class="foot" data-ask="${at}"><div class="ask"><svg class="figure" viewBox="0 0 120 120" aria-hidden="true"><path d="${FIGURE}"/></svg><input name="w" placeholder="${w}" aria-label="${w}" autocomplete="off"><i class="ib">${ic("mic")}</i><button class="ib go" aria-label="发送">${ic("go")}</button></div></form>`;
+const folder = (t, old) => `<div class="slot" data-k="${t.hue}"><button class="folder" ${old ? "" : `draggable="true" data-folder="${t.id}" data-theme-go="${t.id}"`}><i class="f-back"></i><i class="f-tab"></i><i class="f-sheet"></i><span class="f-face"><i class="f-front"></i><span class="f-label">${ic(t.icon)}<b class="cut">${esc(t.name)}</b></span></span></button>${old ? `<button class="ib" data-unarchive="${t.id}" title="放回去" aria-label="放回去">${ic("again")}</button>` : `<button class="ib" data-archive="${t.id}" title="归档" aria-label="归档">${ic("archive")}</button>`}</div>`;
+const shelf = () => `<div class="over"><div class="shelf">${S.groups.map((g, at) => `<section data-group="${at}"><h2>${esc(g)}</h2><div class="folders">${T.filter((t) => t.group === at).map((t) => folder(t)).join("")}${at === S.groups.length - 1 ? `<button class="fresh" data-new>${ic("plus")}新主题</button>` : ""}</div></section>`).join("")}<button class="quiet" data-newgroup>${ic("plus")}新分组</button></div></div>`;
+const archive = () => `<div class="over"><div class="shelf"><div class="folders">${S.archived.map((t) => folder(t, true)).join("") || `<p style="color:var(--muted)">还没有归档的</p>`}</div></div></div>`;
+
+const card = (t, open, name, key) => `<button class="card" data-bench="${t.id}/${key}"><span class="thumb">${open.map((id) => `<i>${mark(id)}<span>${esc(M[id].name)}</span></i>`).join("")}</span><b class="cut">${esc(name)}</b></button>`;
+function over(t) {
+  const last = t.last && !t.benches.some((b) => b.open.join() === t.last.join()) ? card(t, t.last, "上次", "") : "";
+  const on = last + t.benches.map((b) => card(t, b.open, b.name, b.id)).join("");
+  return `<div class="over"><div class="in"><i class="face">${ic(t.icon)}</i>${t.why ? `<h1>${esc(t.why)}</h1>` : `<h1 data-none>这件事是为了什么？</h1>`}
+    ${on ? `<h2 class="sec">接着做</h2><div class="goon">${on}</div>` : ""}
+    <div class="two"><div><h2 class="sec">接下来</h2>${t.next.map((n, at) => `<button class="todo" role="checkbox" aria-checked="${!!n.done}" data-tick="${at}"><i>${ic("check")}</i>${esc(n.w)}</button>`).join("")}<form class="todo" data-addnext>${ic("plus")}<input name="w" placeholder="添一件" aria-label="添一件" autocomplete="off"></form></div>
+    <div><h2 class="sec">手边<button class="ib" data-add="hand" title="放一样到手边" aria-label="放一样到手边">${ic("plus")}</button></h2><div class="hands">${t.hand.map((id) => `<button class="hand" data-open="${id}"><i>${mark(id)}</i><span>${esc(M[id].name)}</span></button>`).join("")}</div></div></div></div></div>${ask("跟主线说…", "main")}`;
+}
+
+const CORNERS = `<svg class="corners" aria-hidden="true"><defs><pattern id="y" width="41.569" height="72" patternUnits="userSpaceOnUse"><path fill="none" d="M10.39 6l-3.77-2.18M10.39 6l3.77-2.18M10.39 6v4.35M31.18 42l-3.77-2.18M31.18 42l3.77-2.18M31.18 42v4.35"/></pattern></defs><rect width="100%" height="100%" fill="url(#y)" stroke="none"/></svg>`;
+const turn = (one, at) => { const [k, v, x] = one;
+  if (k === "next") return `<div class="prop">${v.map((w) => `<div class="it"><i class="o"></i>${esc(w)}</div>`).join("")}${x ? `<div class="acts done">${ic("check")}放进了「接下来」</div>` : `<div class="acts"><button class="btn pri" data-takenext="${at}">放进接下来</button><button class="btn" data-drop="${at}">不用</button></div>`}</div>`;
+  if (k === "found") return `<div class="prop">${v.map(([n, s, in_], i) => `<div class="it"><i class="site" data-k="${i ? "orange" : "green"}">${n[0]}</i><span class="cut">${esc(n)}</span>${in_ ? `<span class="done" style="margin-left:auto">${ic("check")}收下了</span>` : `<button class="ib" data-takelink="${at}/${i}" title="收进链接" aria-label="收进链接">${ic("plus")}</button>`}</div>`).join("")}</div>`;
+  return `<div class="${k}">${esc(v)}</div>`; };
+function sheet(t, id, at) {
+  const a = S.at, m = M[id], two = a.open.length > 1, use = a.use ?? 0, tool = (n, w, d = "") => `<button class="ib" ${d} title="${w}" aria-label="${w}">${ic(n)}</button>`;
+  const end = two ? tool("close", "收起", `data-shut="${at}"`) : `${tool("beside", "放在旁边", "data-beside")}${tool("more", "更多")}`;
+  const flip = two ? `<span class="names">${a.open.map((x, i) => `<button class="cut" data-use="${i}" aria-pressed="${i === use}">${esc(M[x].name)}</button>`).join("")}</span>` : "";
+  const talk = m.t === "talk" || m.t === "main";
+  const head = m.t === "link" ? `<span class="web-tools">${tool("back", "后退")}${tool("forward", "前进")}${tool("again", "重新载入")}</span><span class="at"><span class="cut">${m.site}</span></span>${tool("out", "在浏览器里打开")}`
+    : talk ? `<span class="at" style="color:inherit;font-size:.9375rem"><button class="pick" data-talks><span class="cut">${esc(m.name)}</span>${ic("tri")}</button>${m.on ? `<small class="cut" style="color:var(--muted)">${esc(m.on)}</small>` : ""}</span>${m.t === "main" && t.auto && !S.four ? tool("clock", "自动任务", "data-auto") : ""}` : `<span class="at"></span>`;
+  const body = m.t === "link" ? `<div class="web"><i class="clip"></i><i class="big"></i><i></i><i></i><i style="width:64%"></i></div>`
+    : talk ? `<div class="turns">${(m.t === "main" ? t.main : m.turns).map(turn).join("")}</div>` : `<div class="doc"><h2>${esc(m.name)}</h2>${m.body.map((p) => `<p>${esc(p)}</p>`).join("") || ""}</div>`;
+  return `<section class="sheet" data-t="${talk ? "talk" : m.t}" ${two ? `data-use="${at}"` : ""} ${two && at !== use ? "data-off" : ""}>${talk ? CORNERS : ""}<div class="head">${flip}${head}${end}</div>${body}${at === use ? ask(talk ? (m.t === "main" ? "跟主线说…" : "接着说…") : "问这一页…", id) : ""}</section>`;
+}
+
+function draw() {
+  const a = S.at, t = a.v === "theme" ? here() : null, b = t?.benches.find((x) => x.id === a.bench);
+  document.body.dataset.k = t?.hue ?? "violet";
+  $("lead").innerHTML = `<button class="ib" data-rail aria-label="侧栏">${ic("rail")}</button><div class="modes"><i>${ic("layers")}</i><i>${ic("code")}</i><i data-on>${ic("scope")}</i></div>`;
+  $("top").innerHTML = `<button class="ib" data-hist="hist" ${S.hist.length ? "" : "disabled"} aria-label="上一页">${ic("back")}</button><button class="ib" data-hist="fwd" ${S.fwd.length ? "" : "disabled"} aria-label="下一页">${ic("forward")}</button>
+    <span class="name">${t ? ic(t.icon, t.hue) : ic("scope", "violet")}<span class="cut">${t ? esc(t.name) : a.v === "archive" ? "已归档" : "目标"}</span></span>${b ? `<span class="sep">/</span><span class="kept">${ic("desk", t.hue)}<span class="cut">${esc(b.name)}</span></span>`
+      : t && a.open.length > 1 && !a.open.some((id) => M[id].t === "talk") ? `<span class="sep">/</span>${S.naming ? `<form data-name><input name="w" value="${esc(called(a.open))}" aria-label="工作台的名字" autocomplete="off"></form>` : `<button class="kept keep" data-keep>${ic("desk")}留作工作台</button>`}` : ""}
+    <span class="end"><button class="ib" aria-label="更多">${ic("more")}</button><button class="ib" aria-label="Zirma">${ic("panel")}</button></span>`;
+  $("side").innerHTML = side();
+  $("main").innerHTML = a.v === "shelf" ? shelf() + ask("问 Zirma", "any") : a.v === "archive" ? archive() : a.open.length ? `<div class="desk">${a.open.map((id, at) => sheet(t, id, at)).join("")}</div>` : over(t);
+  const is = (x) => `aria-pressed="${x}"`;
+  $("bar").innerHTML = `草图<button data-jump="shelf" ${is(a.v === "shelf")}>书架</button><button data-jump="over" ${is(t && !a.open.length)}>总览</button><button data-jump="main" ${is(a.open?.[0] === "main")}>主线</button><button data-jump="page" ${is(a.open?.length === 1 && a.open[0] !== "main")}>一页</button><button data-jump="two" ${is(a.open?.length === 2 && !b)}>两样并排</button><button data-jump="bench" ${is(!!b)}>工作台</button><button data-new>新主题</button>
+    <span class="gap"></span>侧栏<button data-four="0" ${is(!S.four)}>两组</button><button data-four="1" ${is(S.four)}>四组</button><button data-dark>明 / 暗</button>`;
+  document.querySelectorAll(".turns").forEach((x) => { x.scrollTop = x.scrollHeight; });
+  if (S.naming) { const i = document.querySelector("[data-name] input"); i?.focus(); i?.select(); }
+}
+
+/* ── What a press does ── */
+function go(at, keep = true) { if (keep) { S.hist.push(S.at); S.fwd = []; } S.at = at; S.naming = false; document.querySelector(".toast")?.remove(); delete document.body.dataset.side;
+  if (at.v === "theme") { const t = here(); if (at.open.includes("main")) t.unread = false; if (at.open.length > 1) { if (!at.bench) t.last = at.open; const key = [t.id, at.bench ?? null]; S.recent = [key, ...S.recent.filter((r) => r.join() !== key.join())]; } } draw(); }
+const open = (ids, bench, use) => go({ v: "theme", t: S.at.t, open: ids, bench, use: use ?? ids.length - 1 });
+const beside = (id, left) => { const a = S.at; open(left ? [id, a.open[0]] : [a.open[0], id], undefined, left ? 0 : 1); };
+let tm; const toast = (w) => { document.querySelector(".toast")?.remove(); const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.textContent = w; document.body.append(d); clearTimeout(tm); tm = setTimeout(() => d.remove(), 2200); };
+const pop = (by, html) => { document.querySelector(".pop")?.remove(); const d = document.createElement("div"); d.className = "pop"; d.innerHTML = html; document.body.append(d); const r = by.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight; d.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`; d.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - h - 48))}px`; d.querySelector("input")?.focus(); };
+const picks = (ids, key) => ids.map((id) => `<button class="row" data-${key}="${id}">${mark(id)}<span class="cut">${esc(M[id].name)}</span></button>`).join("");
+let n = 0;
+
+document.addEventListener("click", (e) => {
+  const q = (k) => e.target.closest(`[data-${k}]`), v = (k) => { const x = q(k); return x ? x.getAttribute(`data-${k}`) : undefined; }, old = document.querySelector(".pop"), inPop = old?.contains(e.target), t = S.at.v === "theme" ? here() : null; let x;
+  if (old && !inPop) { old.remove(); }
+  if (q("dark")) { const r = document.documentElement; r.dataset.scheme = r.dataset.scheme === "dark" ? "light" : "dark"; return; }
+  if (q("rail")) { document.body.toggleAttribute("data-side"); return; }
+  if ((x = v("four")) !== undefined) { S.four = x === "1"; if (S.at.v !== "theme") return go({ v: "theme", t: "ml", open: [] }); return draw(); }
+  if ((x = v("jump"))) { const to = (o, b) => go({ v: "theme", t: "ml", open: o, bench: b, use: o.length - 1 }); return x === "shelf" ? go({ v: "shelf" }) : x === "over" ? to([]) : x === "main" ? to(["main"]) : x === "page" ? to(["n2"]) : x === "two" ? to(["l2", "n2"]) : to(["n1", "n2"], "b1"); }
+  if ((x = v("hist"))) { const from = S[x], back = x === "hist" ? S.fwd : S.hist; if (from.length) { back.push(S.at); go(from.pop(), false); } return; }
+  if ((x = v("view"))) { S.q = ""; return go({ v: x }); }
+  if ((x = v("archive"))) { const at = T.findIndex((o) => o.id === x); S.archived.unshift(...T.splice(at, 1)); toast(`「${S.archived[0].name}」归档了`); return draw(); }
+  if ((x = v("unarchive"))) { const at = S.archived.findIndex((o) => o.id === x); T.push(...S.archived.splice(at, 1)); return draw(); }
+  if ((x = v("theme-go"))) { S.q = ""; return go({ v: "theme", t: x, open: [] }); }
+  if ((x = v("bench")) !== undefined && x !== null) { const [tid, bid] = x.split("/"), th = themeOf(tid), b = th.benches.find((o) => o.id === bid), o = b?.open ?? th.last; S.q = ""; return go({ v: "theme", t: tid, open: [...o], bench: b?.id, use: o.length - 1 }); }
+  if ((x = v("far"))) { const [tid, id] = x.split("/"); S.q = ""; return go({ v: "theme", t: tid, open: [id], use: 0 }); }
+  if (q("new")) return pop(q("new"), `<form data-newtheme><input name="w" placeholder="这件事叫什么？" aria-label="这件事叫什么？" autocomplete="off"></form>`);
+  if (q("newgroup")) return pop(q("newgroup"), `<form data-newg><input name="w" placeholder="分组的名字" aria-label="分组的名字" autocomplete="off"></form>`);
+  if (q("over") && !q("group") && q("over").matches(".row")) return go({ v: "theme", t: t.id, open: [] });
+  if ((x = v("fold"))) { S.shut.has(x) ? S.shut.delete(x) : S.shut.add(x); return draw(); }
+  if ((x = v("put"))) { old.remove(); return beside(x); }
+  if ((x = v("tohand"))) { old.remove(); if (!t.hand.includes(x)) t.hand.push(x); return draw(); }
+  if (q("beside")) return pop(q("beside"), `<p>放在旁边</p>${picks(["main", ...every(t)].filter((id) => !S.at.open.includes(id)), "put")}`);
+  if (q("talks")) return pop(q("talks"), `${picks(["main", ...t.talks], "open")}`);
+  if (q("auto")) return pop(q("auto"), `<p>自动任务</p><button class="row">${ic("clock", "zirma")}<span class="cut">${t.auto}</span></button>`);
+  if ((x = v("add"))) { if (x === "hand") return pop(q("add"), `<p>放到手边</p>${picks(every(t).filter((id) => !t.hand.includes(id)), "tohand")}`);
+    if (x === "note") { const id = `x${++n}`; M[id] = { t: "note", name: "新的一页", body: [""] }; t.notes.push(id); return open([id]); }
+    return pop(q("add"), x === "link" ? `<form data-newlink><input name="w" placeholder="贴一个网址" aria-label="贴一个网址" autocomplete="off"></form>` : `<p>跟主线说一声就行</p>`); }
+  if ((x = v("shut")) !== undefined) return open([S.at.open[1 - x]]);
+  if ((x = v("open"))) { old?.remove(); return open([x]); }
+  if (q("keep")) { S.naming = true; return draw(); }
+  if ((x = v("tick")) !== undefined) { t.next[x].done = !t.next[x].done; return draw(); }
+  if ((x = v("takenext"))) { const one = t.main[x]; one[2] = "done"; one[1].forEach((w) => t.next.push({ w })); return draw(); }
+  if ((x = v("drop"))) { t.main.splice(x, 1); return draw(); }
+  if ((x = v("takelink"))) { const [at, i] = x.split("/"), one = t.main[at][1][i]; one[2] = true; const id = `x${++n}`; M[id] = { t: "link", k: +i ? "orange" : "green", ch: one[0][0], name: one[0], site: one[1] }; t.links.push(id); return draw(); }
+  if (!q("ask") && (x = q("use")) && S.at.open?.length > 1 && +x.dataset.use !== (S.at.use ?? 0)) { S.at.use = +x.dataset.use; return draw(); }
+});
+document.addEventListener("input", (e) => { if (e.target.id !== "q") return; S.q = e.target.value; const at = e.target.selectionStart; $("side").innerHTML = side(); const i = $("q"); i.focus(); i.setSelectionRange(at, at); });
+document.addEventListener("submit", (e) => { e.preventDefault(); const f = e.target, w = (new FormData(f).get("w") ?? "").trim(), t = S.at.v === "theme" ? here() : null; if (!w) return; document.querySelector(".pop")?.remove(); const d = f.dataset;
+  if ("addnext" in d) { t.next.push({ w }); draw(); document.querySelector("[data-addnext] input").focus(); return; }
+  if ("name" in d) { const id = `x${++n}`; t.benches.push({ id, name: w, open: [...S.at.open] }); t.last = null; S.recent = S.recent.filter((r) => r.join() !== [t.id, null].join()); S.at = { ...S.at, bench: id }; S.recent.unshift([t.id, id]); S.naming = false; toast("留下了，在总览和「最近」里"); return draw(); }
+  if ("newg" in d) { S.groups.push(w); return draw(); }
+  if ("newlink" in d) { let u; try { u = new URL(/^https?:/.test(w) ? w : `https://${w}`); } catch { return; } const id = `x${++n}`; M[id] = { t: "link", k: "teal", ch: u.hostname[0].toUpperCase(), name: u.hostname, site: u.hostname }; t.links.push(id); return draw(); }
+  if ("newtheme" in d) { const id = `x${++n}`; T.push({ id, name: w, hue: "teal", icon: "bulb", group: S.groups.length - 1, why: "", notes: [], links: [], talks: [], next: [], hand: [], benches: [], last: null, main: [["z", `「${w}」是为了什么？一句话就行。手里已经有的，直接拖进来。`]] }); return go({ v: "theme", t: id, open: ["main"], use: 0 }); }
+  if (d.ask === "any") return toast("草图不接模型");
+  const m = M[d.ask];
+  if (d.ask === "main" || m.t === "main") { const first = !t.why; t.main.push(["me", w]); if (first) { t.why = w; t.main.push(["z", "记下了，写在总览最上面，随时能改。你手里有两样可能用得上："], ["found", [["以前收的一篇入门", "blog.example.com"], ["一份目录", "notes.example.org"]]]); } else t.main.push(["z", "（草图不接模型，这里会是回答。）"]);
+    return S.at.open.includes("main") ? draw() : open(["main"]); }
+  if (m.t === "talk") { m.turns.push(["me", w], ["z", "（草图不接模型，这里会是回答。）"]); return draw(); }
+  const id = `x${++n}`; M[id] = { t: "talk", name: w, on: m.name, turns: [["me", w], ["z", "（草图不接模型，这里会是回答。）"]] }; t.talks.unshift(id); open([d.ask, id]);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { document.querySelector(".pop")?.remove(); delete document.body.dataset.side; if (S.naming) { S.naming = false; draw(); } } });
+
+/* ── What a drag does ── */
+let held = null;
+document.addEventListener("dragstart", (e) => { const i = e.target.closest?.("[data-item]"), f = e.target.closest?.("[data-folder]"); held = i ? { item: i.dataset.item } : f ? { folder: f.dataset.folder } : null; if (held) { e.dataTransfer.setData("text/plain", ""); e.dataTransfer.effectAllowed = "copyMove"; }
+  if (held?.item) setTimeout(() => { if (!held) return; const a = S.at, z = a.open.includes(held.item) ? [] : !a.open.length ? (held.item === "main" ? [] : [["放到手边", "hand"]]) : a.open.length === 1 ? [["放在左边", "left"], ["放在右边", "right"]] : a.open.map((id, at) => [`换下《${M[id].name}》`, at]);
+    if (z.length) $("main").insertAdjacentHTML("beforeend", `<div class="zones">${z.map(([w, to]) => `<div class="zone" data-zone="${to}"><span>${ic(typeof to === "number" ? "swap" : "plus")}${esc(w)}</span></div>`).join("")}</div>`); }); });
+document.addEventListener("dragover", (e) => { document.querySelectorAll("[data-over]:not(.row)").forEach((x) => x.removeAttribute("data-over")); const to = held?.item ? e.target.closest?.(".zone") : held?.folder ? e.target.closest?.("[data-group]") : null; if (to) { e.preventDefault(); to.dataset.over = ""; } });
+document.addEventListener("drop", (e) => { const z = e.target.closest?.(".zone"), g = e.target.closest?.("[data-group]"), h = held; held = null; if (!h) return; e.preventDefault();
+  if (h.folder && g) { themeOf(h.folder).group = +g.dataset.group; return draw(); }
+  if (!z) return; const t = here(), a = S.at, to = z.dataset.zone;
+  if (to === "hand") { if (!t.hand.includes(h.item)) t.hand.push(h.item); return draw(); }
+  if (to === "left" || to === "right") return beside(h.item, to === "left");
+  const now = [...a.open]; now[+to] = h.item; const b = t.benches.find((x) => x.id === a.bench); if (b) b.open = [...now]; open(now, a.bench, +to); });
+document.addEventListener("dragend", () => { held = null; document.querySelector(".zones")?.remove(); document.querySelectorAll("section[data-over]").forEach((x) => x.removeAttribute("data-over")); });
+draw();
+</script>
+</body>
+</html>

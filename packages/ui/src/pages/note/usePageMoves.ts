@@ -14,7 +14,8 @@ export interface PageMoves {
   /** Opens a page this window has just made or moved. */
   openNew(id: string): void;
   /** Opens the page `from` became (moved or renamed, by this window, a yes to a proposal or a tidying): what follows a
-   * page follows it first. */
+   * page follows it first. A sheet of a desk only follows it: it shows the page still, or by now another one the user went
+   * to, which the answer coming late is no reason to leave. */
   openMoved(from: string, to: string): void;
 }
 
@@ -22,19 +23,20 @@ export function usePageMoves({ go, part }: { go(page: string, item?: string): vo
   // On a desk the side and its sheets keep one list (NotesShared): a page moved in the side counts as there for them.
   const known = useRef(part?.shared.known ?? new Map<string, number>());
   const followed = (from: string, to: string) => {
-    if (part?.role === "side") known.current.set(to, Date.now());
+    if (part?.role === "side") know(to);
     if (from === to) return;
-    if (part?.role === "side") part.sheets.moved(from, to);
+    if (part?.role === "side") part.tree.moved(from, to);
     else part?.moved(from, to);
   };
+  const know = (id: string) => known.current.set(id, Date.now());
   const openNew = (id: string) => {
-    known.current.set(id, Date.now());
+    know(id);
     go("note.list", id);
   };
   return {
     isKnown: (id) => Date.now() - (known.current.get(id) ?? 0) < 5000,
     followed,
     openNew,
-    openMoved: (from, to) => { followed(from, to); openNew(to); },
+    openMoved: (from, to) => { followed(from, to); if (part?.role === "sheet") know(to); else openNew(to); },
   };
 }

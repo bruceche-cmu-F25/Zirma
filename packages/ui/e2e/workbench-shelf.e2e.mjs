@@ -1,22 +1,18 @@
-/** The place for long-term things is a folder for each (docs/design/workbench.md §3, §4.3, §7, §16.14; W2). The goals
- * page opens on the folders, under no name of its own, with no sidebar (workbench-side.e2e.mjs
- * looks at it): each drawn as a folder in its colour (a blank tab at the left end
- * of its board; on its front its name and how many pages it holds; no paper showing; what it is for is said when the
- * pointer rests on it), the ones put down on a lower row, faded, and 「新的」 last, which
- * starts a folder from a template. A folder is dragged among the others to where it should stand, and stands there
- * after the page is read again. Where there is a desk a folder opens on its Home (docs/design/desk.md v0.5 §3), in one
- * movement that leaves nothing behind: its pages are the Home's notes, newest first, and the side beside it holds only
- * where to go and the search (§3.6), no list of pages; a page pressed on the Home, or found with the side's search,
- * opens in the notes' editor, on the desk. On a phone, which has no desk, a folder opens on its cover by itself, and
- * there 「摆桌子」 rearranges the bench by hand (the order, which one is the main one, taken off and put back, added),
- * every change written to the cover page; a bench is kept as a template, and templates are deleted and brought back
- * (the cover's arranging is a phone's alone now, so that test runs on a phone only). The notes
+/** The place for long-term things is a folder for each (docs/design/workbench.md §3, §4.3, §7, §16.14; desk.md §17.1).
+ * The goals page opens on the folders, its side beside them (workbench-side.e2e.mjs looks at that, at the groups, and at
+ * putting one away): each drawn as a folder in its colour (a blank tab at the left end of its board; on its front its
+ * name, and its icon once one is chosen; no paper showing; what it is for is said when the pointer rests on it), and
+ * 「新的」 last, which asks a new folder's name. A folder is dragged among the others to where it should stand, and stands
+ * there after the page is read again. A folder opens on its overview (docs/design/desk.md §17.2), in one movement that
+ * leaves nothing behind. Where there is a desk the side beside it holds the way back, the overview and the main thread,
+ * the folder's pages and its links; a page pressed there opens in the notes' editor. On a phone, which has no desk
+ * (workbench-phone.e2e.mjs), a page opens on the notes' own page. The notes
  * list nothing of a thing's folder, while ⌘K and a `[[link]]` still lead to its pages, in the thing's place, and a
  * page of the notes can be put into a thing. Nothing overlaps or leaves the page, in Chinese and English, wide and at
  * 320px. A real home node on a throwaway world; no model is asked.
  * Run with Chrome installed and ZIRMA_UI_DIR pointing at a Vite build. */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { updateSettings } from "@zirma/core";
@@ -28,18 +24,18 @@ import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
   zh: {
-    root: "目标", bench: "工作台", deskRow: "桌上", jots: "速记", picture: "世界观", plan: "计划", now: "近况", all: "全部", restingLabel: "停下的", old: "架子",
-    sentence: "三月前把 Hot 100 刷完，面试时中等题能手写出来", rest: "学日语", loose: "读书笔记", door: "题库", door2: "力扣题库", fresh: "新的事",
-    templates: ["刷题备考", "求职", "空白"], pagesOf: [["世界观", "计划", "题目表"], ["世界观", "计划", "投递表", "简历"], []], table: "题目表",
-    todos: ["刷 5 道滑动窗口", "复盘周赛第三题：为什么超时"], lastToday: "今天做过", paused: "停下", isMain: "主件",
-    saveAs: "存成模板", history: "历史", mine: "我的摆法", shape: "清单 · 链接 · 速记", into: "放进一件事…", inThing: "在「LeetCode」里", put: "放进了「LeetCode」",
+    root: "目标", goal: "目标", bench: "工作台", deskRow: "桌上", picture: "世界观", plan: "计划", now: "近况", all: "全部主题", groups: ["笔记", "链接"], top: ["总览", "主线"], old: "架子",
+    sentence: "三月前把 Hot 100 刷完，面试时中等题能手写出来", rest: "学日语", loose: "读书笔记", door: "题库", fresh: "新的事",
+    table: "题目表",
+    todos: ["刷 5 道滑动窗口", "复盘周赛第三题：为什么超时"], archive: "归档",
+    into: "放进一件事…", inThing: "在「LeetCode」里", put: "放进了「LeetCode」",
   },
   en: {
-    root: "Goals", bench: "Workbench", deskRow: "On the desk", jots: "Quick notes", picture: "Big picture", plan: "Plan", now: "Now", all: "All", restingLabel: "Put down", old: "Shelf",
-    sentence: "Finish the Hot 100 by March and write a medium problem by hand in an interview", rest: "Japanese", loose: "Reading notes", door: "Problems site", door2: "The problem set", fresh: "Something new",
-    templates: ["Exam prep", "Job search", "Blank"], pagesOf: [["Big picture", "Plan", "Problems"], ["Big picture", "Plan", "Applications", "Résumé"], []], table: "Problems",
-    todos: ["Five sliding-window problems", "Go over contest problem three: why it timed out"], lastToday: "Worked on today", paused: "Put down", isMain: "Main",
-    saveAs: "Save as template", history: "History", mine: "My layout", shape: "To-dos · Links · Quick note", into: "Put into a goal…", inThing: "In “LeetCode”", put: "Put into “LeetCode”",
+    root: "Goals", goal: "Goal", bench: "Workbench", deskRow: "On the desk", picture: "Big picture", plan: "Plan", now: "Now", all: "All folders", groups: ["Notes", "Links"], top: ["Overview", "Main thread"], old: "Shelf",
+    sentence: "Finish the Hot 100 by March and write a medium problem by hand in an interview", rest: "Japanese", loose: "Reading notes", door: "Problems site", fresh: "Something new",
+    table: "Problems",
+    todos: ["Five sliding-window problems", "Go over contest problem three: why it timed out"], archive: "Archive",
+    into: "Put into a goal…", inThing: "In “LeetCode”", put: "Put into “LeetCode”",
   },
 };
 const URL_OF_DOOR = "https://leetcode.com/problemset";
@@ -82,8 +78,8 @@ const untidy = (page) => page.evaluate(() => {
 });
 const TIDY = { overlaps: 0, outside: 0, sideways: false };
 
-/** A throwaway world with a thing to work on (from the exam template: two to-dos, a link, the note Zirma keeps), a
- * thing put down, and a page of the notes' own that links to a page of the first; and a page open on it. */
+/** A throwaway world with a thing to work on (a big picture, a plan and a table, two to-dos, a link, the note Zirma keeps), a
+ * thing put away, and a page of the notes' own that links to a page of the first; and a page open on it. */
 async function open(t, locale, width) {
   const browser = await chrome(t);
   const { dataDir, serve } = throwawayWorld(t, "workbench-shelf");
@@ -100,14 +96,16 @@ async function open(t, locale, width) {
     assert.equal(saved.status, 200);
   };
 
-  const thing = (await op("goal.create", { name: "LeetCode", sentence: w.sentence, template: "exam" })).id;
+  const thing = (await op("goal.create", { name: "LeetCode", sentence: w.sentence })).id;
   const folder = `${w.root}/LeetCode`;
+  for (const which of ["picture", "route"]) await op("goal.page", { id: thing, which });
+  await op("note.create", { parent: folder, title: w.table });
   for (const title of w.todos) await op("goal.attach", { id: thing, part: `todo:${(await op("todo.add", { title })).id}` });
-  await write(`${folder}/${w.bench}`, (text) => text.replace("widget: links\n", `widget: links\n- ${w.door} | ${URL_OF_DOOR}\n`));
+  await write(`${folder}/${w.bench}`, (text) => `${text}\n\`\`\`zirma\nwidget: links\n- ${w.door} | ${URL_OF_DOOR}\n\`\`\`\n`);
   // The note Zirma keeps, as a tidying leaves it: it names the page the user stopped in.
   await write((await op("note.create", { parent: folder, title: w.now })).id, () => `---\nzirma-tidied: 2026-12-09T08:00:00.000Z\nstopped: ${folder}/${w.table}\n---\n…\n`);
-  const rest = (await op("goal.create", { name: w.rest, template: "blank" })).id;
-  await op("goal.update", { id: rest, state: "paused" });
+  const rest = (await op("goal.create", { name: w.rest })).id;
+  await op("goal.archive", { id: rest });
   await write((await op("note.create", { parent: null, title: w.loose })).id, () => `[[${w.table}]]\n`);
 
   const context = await browser.newContext({ viewport: { width, height: 900 }, locale: locale === "en" ? "en-US" : "zh-CN" });
@@ -123,122 +121,76 @@ async function open(t, locale, width) {
     names: async (selector) => (await page.locator(selector).allTextContents()).map((name) => name.trim()),
     /** Where the page is: the workspace and what is open in it. */
     address: () => { const hash = new URLSearchParams(new URL(page.url()).hash.slice(1)); return [hash.get("p"), hash.get("item")]; },
-    /** The cover's blocks as the file has them, once it says `wanted`. */
-    async wrote(wanted, path = `${folder}/${w.bench}`) {
-      const blocks = () => [...file(path).matchAll(/```zirma\n([\s\S]*?)\n```/g)].map((block) => block[1]);
-      for (let tries = 0; JSON.stringify(blocks()) !== JSON.stringify(wanted); tries++) {
-        if (tries > 60) assert.deepEqual(blocks(), wanted);
-        await page.waitForTimeout(50);
-      }
-    },
-    /** The names of the Home's notes, all of them (「全部 N」 opened where there are more than show). */
-    async homeNotes() {
-      const block = page.locator(".hm-block[data-block=notes]");
-      await block.waitFor();
-      if (await block.locator(".hm-all[aria-expanded=false]").count()) await block.locator(".hm-all").click();
-      return (await block.locator(".hm-row .hm-name").allTextContents()).map((name) => name.trim());
-    },
-    /** A page's row in the Home's notes, by its title. */
-    noteRow: (title) => page.locator(".hm-block[data-block=notes] .hm-row").filter({ has: page.locator(".hm-name", { hasText: new RegExp(`^${title}$`) }) }),
-    /** The bench as it is drawn: each component's name and place, in the page's order. */
-    placed: () => page.locator(".nt-doc[data-bench] > .nt-widget").evaluateAll((all) => all.filter((one) => one.dataset.place !== "off").map((one) => `${one.dataset.kind} ${one.dataset.place}`)),
+    /** The folder's pages as its side has them (desk.md §17.3). */
+    sidePages: async () => (await page.locator(".gl-tree .nt-node-main").allTextContents()).map((name) => name.trim()),
   };
 }
 
 for (const locale of ["zh", "en"]) {
   for (const width of [1440, 320]) {
-    test(`The folders (${locale}, ${width}px): one for each thing, a new one from each template, a folder open on its bench and pages`, async (t) => {
-      const { page, base, w, broke, root, thing, folder, file, wide, names, address, placed, homeNotes, noteRow } = await open(t, locale, width);
+    test(`The folders (${locale}, ${width}px): one for each thing, new ones, a folder open on its overview and pages`, async (t) => {
+      const { page, base, w, broke, root, thing, folder, file, wide, names, address, sidePages } = await open(t, locale, width);
       await page.goto(`${base}/#p=goal.home`);
-      const upper = ".gl-folders:not([data-resting])";
+      const upper = ".gl-folders";
       await page.locator(`${upper} .gl-folder`).first().waitFor();
 
-      // The thing worked on: a folder with its name on its front and under it how many pages it holds, as many as its
-      // Home lists (not the workbench, nor the goal's own file), and no other words on it; its sentence and one line
-      // from the note Zirma keeps are what it says when the pointer rests on it. The one put down is on the lower
-      // row. The last place of the upper row is 「新的」. Each has a colour of its own.
-      assert.deepEqual(await names(`${upper} .gl-folder-name`), ["LeetCode"]);
-      await page.locator(`${upper} .gl-folder-sub`).waitFor();
-      const count = locale === "zh" ? "4 页" : "4 pages";
-      assert.deepEqual(await names(`${upper} .gl-folder-sub`), [count]);
-      assert.deepEqual(await names(`${upper} .gl-folder`), [`LeetCode${count}`], "its name and that line are all a folder says");
-      await page.waitForFunction((said) => document.querySelector(".gl-folder")?.title.includes(said), w.lastToday);
-      assert.ok((await page.locator(`${upper} .gl-folder`).getAttribute("title")).startsWith(`LeetCode\n${w.sentence}`));
-      assert.deepEqual(await names("[data-resting] .gl-folder-name"), [w.rest]);
+      // The thing worked on: a folder with its name under it, and no other word or mark;
+      // its sentence is what it says when the pointer rests on it. The one put away is not here. The last place is
+      // 「新的」.
+      assert.deepEqual(await names(`${upper} .gl-folder`), ["LeetCode"], "its name is all a folder says");
+      assert.equal(await page.locator(`${upper} .gl-f-face svg`).count(), 0);
+      assert.equal(await page.locator(`${upper} .gl-f-open`).getAttribute("title"), `LeetCode\n${w.sentence}`);
       assert.equal(await page.locator(`${upper} > *`).last().evaluate((last) => last.classList.contains("gl-folder-new")), true);
-      const hues = await page.locator(".gl-folder[data-k]").evaluateAll((all) => all.map((one) => one.dataset.k));
-      assert.equal(new Set(hues).size, 2, hues.join(", "));
-      // Each is drawn as a folder and nothing more: a board with a blank tab at its left end, and a front that
-      // leans toward the reader, so it is wider than the board, with the name on it. No paper shows: the sheet that
-      // grows into the workbench lies behind the front. The one put down is the same size.
+      // Each is drawn as a small folder: a board, a sheet of paper with its top edge in sight, and a front as wide as the
+      // board that covers the rest of both; the name is under it, not on it.
       // (Measured once the folders have shut: they stand open for a moment when the page first opens on them.)
       assert.ok(await page.evaluate(() => document.getAnimations().length) > 0, "the folders shut as the page opens");
       await page.waitForFunction(() => document.getAnimations().length === 0);
       const shape = await page.locator(`${upper} .gl-folder`).first().evaluate((one) => {
-        const box = (selector) => one.querySelector(selector).getBoundingClientRect();
-        const back = box(".gl-f-back"), sheet = box(".gl-f-sheet"), front = box(".gl-f-front"), tab = box(".gl-f-tab"), name = box(".gl-folder-name");
+        const box = (selector) => one.querySelector(selector).getBoundingClientRect(), near = (a, b) => Math.abs(a - b) <= 1;
+        const art = box(".gl-f-art"), back = box(".gl-f-back"), sheet = box(".gl-f-sheet"), front = box(".gl-f-front"), name = box(".gl-folder-name");
         return {
-          tab: tab.bottom >= back.top && tab.top < back.top - 12 && Math.abs(tab.left - back.left) <= 1 && tab.right < back.left + back.width * 0.6 && one.querySelector(".gl-f-tab").textContent === "",
-          front: front.left < back.left - 2 && front.right > back.right + 2 && front.top > back.top + 8,
-          name: name.left >= front.left && name.right <= front.right && name.top > front.top && name.bottom < front.bottom,
-          hidden: sheet.top >= front.top && sheet.bottom <= front.bottom && sheet.left > front.left && sheet.right < front.right,
+          back: ["left", "right", "top", "bottom"].every((side) => near(back[side], art[side])),
+          front: near(front.left, back.left) && near(front.right, back.right) && near(front.bottom, back.bottom) && front.top > back.top + back.height / 5,
+          sheet: sheet.left > front.left && sheet.right < front.right && sheet.top > back.top + 8 && sheet.top < front.top - 3 && sheet.bottom < front.bottom,
+          name: name.top > art.bottom && near((name.left + name.right) / 2, (art.left + art.right) / 2),
+          small: art.width <= 121,
         };
       });
-      assert.deepEqual(shape, { tab: true, front: true, name: true, hidden: true });
-      const tall = (selector) => page.locator(selector).first().evaluate((one) => one.getBoundingClientRect().height);
-      assert.ok(Math.abs(await tall("[data-resting] .gl-folder") - await tall(`${upper} .gl-folder`)) <= 1, "one put down is the same folder, only faded");
-      // The place for a new one is a folder's outline: as tall as a folder, a tab at the left of its board, dashed.
-      assert.ok(Math.abs(await tall(".gl-folder-new") - await tall(`${upper} .gl-folder`)) <= 1, "the place for a new one is a folder's size");
-      const outline = await page.locator(".gl-folder-new").evaluate((one) => {
-        const tab = one.querySelector(".gl-fn-tab").getBoundingClientRect(), body = one.querySelector(".gl-fn-body").getBoundingClientRect();
-        return { tab: tab.bottom >= body.top && tab.top < body.top - 12 && Math.abs(tab.left - body.left) <= 1 && tab.right < body.left + body.width * 0.6,
-          dashed: getComputedStyle(one.querySelector(".gl-fn-body")).borderTopStyle === "dashed" && getComputedStyle(one.querySelector(".gl-fn-tab")).borderTopStyle === "dashed" };
-      });
-      assert.deepEqual(outline, { tab: true, dashed: true });
+      assert.deepEqual(shape, { back: true, front: true, sheet: true, name: true, small: true });
+      // The place for a new one is a folder's outline, as large as a folder, dashed.
+      const sizes = await page.evaluate(() => [".gl-folder", ".gl-folder-new"].map((one) => { const art = document.querySelector(`${one} .gl-f-back`).getBoundingClientRect(); return [Math.round(art.width), Math.round(art.height)]; }));
+      assert.deepEqual(sizes[1], sizes[0], "the place for a new one is a folder's size");
+      assert.deepEqual(await page.locator(".gl-folder-new .gl-f-back path").evaluate((one) => [getComputedStyle(one).fill, getComputedStyle(one).strokeDasharray]), ["none", "4px, 4px"]);
       // The page has no name of its own for them: the old word is nowhere on it.
       assert.equal(await page.getByText(w.old, { exact: true }).count(), 0);
-      // Only the open folder has a sidebar. The workspace switch remains available on the shelf.
+      // The sidebar is there, as on every page, and can be folded; the search is in it.
       const sidebar = () => page.locator(".sidebar[data-visible]").count();
       if (wide) {
-        assert.equal(await sidebar(), 0);
-        assert.equal(await page.locator(".gl-search").count(), 1);
-        assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 0);
+        assert.equal(await sidebar(), 1);
+        assert.equal(await page.locator(".gl-nav input").count(), 1);
+        assert.equal(await page.locator(".topbar-lead > .icon-btn").count(), 1);
       }
       assert.deepEqual(await untidy(page), TIDY);
 
-      // A new folder from each template: named in a card over the page, it opens with the template's pages in its
-      // folder: on its Home, which lists them among its notes, where there is a desk; on a phone, on the bench the
-      // template lays out.
-      for (const [index, template] of w.templates.entries()) {
+      // New folders: named in a card over the page, each opens on its overview, with nothing in it but the goal's own
+      // page and its cover, which no list shows.
+      const fresh = (n) => `${w.fresh} ${n}`;
+      for (const n of [1, 2, 3]) {
         await page.locator(".gl-folder-new").click();
         const card = page.locator(".gl-card");
-        await card.locator("input").first().fill(`${w.fresh} ${index + 1}`);
-        assert.deepEqual(await card.locator(".gl-tpl-pick b").allTextContents(), w.templates);
-        // Nothing laid out unasked (desk.md v0.7 §3.3): the template that starts with no pages is the one picked.
-        assert.deepEqual(await card.locator(".gl-tpl-pick[aria-checked=true] b").allTextContents(), [w.templates.at(-1)]);
-        await card.locator(".gl-tpl-pick", { hasText: template }).click();
-        assert.equal(await card.locator(".gl-tpl-pick", { hasText: template }).getAttribute("aria-checked"), "true");
-        if (index === 0) assert.deepEqual(await untidy(page), TIDY);
+        await card.locator("input").fill(fresh(n));
+        if (n === 1) assert.deepEqual(await untidy(page), TIDY);
         await card.locator("button[type=submit]").click();
-        if (wide) {
-          // The Home: the template's pages among its notes, the cover not; no component of the cover is drawn.
-          await page.locator(".hm-head h1", { hasText: `${w.fresh} ${index + 1}` }).waitFor();
-          // (The pages are listed once the notes have been read again with the new folder in them.)
-          let listed = await homeNotes();
-          for (let tries = 0; tries < 60 && !w.pagesOf[index].every((title) => listed.includes(title)); tries++) { await page.waitForTimeout(50); listed = await homeNotes(); }
-          for (const title of w.pagesOf[index]) assert.ok(listed.includes(title), `${title} in ${listed.join(", ")}`);
-          assert.ok(!listed.includes(w.bench), listed.join(", "));
-          assert.equal(await page.locator(".nt-doc[data-bench], .bw").count(), 0);
-        } else {
-          // By itself (a phone) a cover has its main component.
-          await page.locator(".nt-doc[data-bench] .bw").first().waitFor();
-          assert.deepEqual(await placed(), index === 2 ? ["note main"] : ["todos main", "links small", "note small"]);
-        }
-        for (const title of [w.bench, ...w.pagesOf[index]]) assert.ok(existsSync(join(root, `${w.root}/${w.fresh} ${index + 1}/${title}.md`)), title);
-        // Back to the folders: the row over the folder's pages, or the address where there is no side.
-        if (wide) await page.locator(".gl-fback").click();
+        await page.locator(wide ? ".gl-top h1" : ".dk-chip b", { hasText: fresh(n) }).waitFor();
+        await page.locator(".ov").waitFor();
+        assert.deepEqual(readdirSync(join(root, `${w.root}/${fresh(n)}`)).sort(), [`${w.goal}.md`, `${w.bench}.md`].sort());
+        assert.equal(await page.locator(".ov-card, .ov-hand, .ov-todo-name").count(), 0);
+        if (wide) assert.deepEqual(await sidePages(), []);
+        // Back to the folders: the way back in the side, or the address where there is no side.
+        if (wide) await page.locator(".gl-back").click();
         else await page.goto(`${base}/#p=goal.home`);
-        await page.locator(`${upper} .gl-folder-name`, { hasText: `${w.fresh} ${index + 1}` }).waitFor();
+        await page.locator(`${upper} .gl-folder-name`, { hasText: fresh(n) }).waitFor();
       }
       assert.equal(await page.locator(`${upper} .gl-folder-name`).count(), 4);
       // The papers settled in once, when the folders first came into view: not again each time they are come back to.
@@ -247,7 +199,6 @@ for (const locale of ["zh", "en"]) {
 
       // A folder is dragged among the others: the last one to the first place. The others make room, it stands
       // there, nothing opens, and the order is the same after the page is read again.
-      const fresh = (n) => `${w.fresh} ${n}`;
       assert.deepEqual(await names(`${upper} .gl-folder-name`), ["LeetCode", fresh(1), fresh(2), fresh(3)]);
       const middle = async (name) => { const box = await page.locator(`${upper} .gl-folder`, { hasText: name }).boundingBox(); return [box.x + box.width / 2, box.y + box.height * 0.7]; };
       // (Once the way back out of the last folder has run its course: the page takes no press while it moves.)
@@ -256,203 +207,83 @@ for (const locale of ["zh", "en"]) {
       await page.mouse.move(fromX, fromY);
       await page.mouse.down();
       await page.mouse.move(fromX - 20, fromY - 4, { steps: 3 });
-      assert.equal(await page.locator(".gl-folder[data-dragging]").count(), 1);
+      assert.equal(await page.locator(".gl-held").count(), 1);
       await page.mouse.move(toX, toY, { steps: 8 });
       await page.mouse.up();
       const moved = [fresh(3), "LeetCode", fresh(1), fresh(2)];
-      await page.waitForFunction((want) => [...document.querySelectorAll(".gl-folders:not([data-resting]) .gl-folder-name")].map((one) => one.textContent).join("|") === want && !document.querySelector("[data-dragging], [data-sorting]"), moved.join("|"));
+      await page.waitForFunction((want) => [...document.querySelectorAll(".gl-shelf .gl-folder-name")].map((one) => one.textContent).join("|") === want && !document.querySelector(".gl-held, [data-sorting]"), moved.join("|"));
       assert.deepEqual(address(), ["goal.home", null], "letting go opens nothing");
-      assert.equal(await page.locator(".gl-folder").evaluateAll((all) => all.filter((one) => one.style.translate).length), 0);
       await page.reload();
       await page.locator(`${upper} .gl-folder`).first().waitFor();
       assert.deepEqual(await names(`${upper} .gl-folder-name`), moved);
       assert.deepEqual(await untidy(page), TIDY);
 
-      // A folder open: its Home (its workbench on a phone). Going in is one movement (a view transition from the sheet
+      // A folder open: its overview. Going in is one movement (a view transition from the sheet
       // in the folder to what it opens on), which leaves no mark behind it.
       await page.evaluate(() => { window.moved = []; const real = document.startViewTransition.bind(document); document.startViewTransition = (work) => { window.moved.push(document.documentElement.dataset.folder); return real(work); }; });
       await page.locator(`${upper} .gl-folder`, { hasText: "LeetCode" }).click();
-      await page.locator(wide ? ".hm-block[data-block=notes] .hm-row" : ".nt-doc[data-bench] .bw-todo").first().waitFor();
+      await page.locator(".ov-todo").first().waitFor();
       assert.deepEqual(address(), ["goal.home", thing]);
       await page.waitForFunction(() => !document.documentElement.dataset.folder);
       assert.deepEqual(await page.evaluate(() => window.moved), ["open"]);
       assert.deepEqual(await untidy(page), TIDY);
-      // In the folder's colour: its head at the left of its pages and its Home; over the bench, on a tab, where there is
-      // no side.
-      assert.equal(await page.locator(wide ? ".hm" : ".gl-objb").getAttribute("data-k"), await page.locator(".gl-fhead").getAttribute("data-k"));
-      assert.equal(await page.locator(".gl-objb").count(), wide ? 0 : 1);
+      // In the folder's colour: its own icon, on the overview and in the bar, and nothing else of the page.
+      if (wide) assert.equal(await page.locator(".ov-face").getAttribute("data-k"), await page.locator(".gl-top .topbar-title .gl-mark").getAttribute("data-k"));
       if (wide) {
-        // Open, the sidebar has gone into the folder, and no longer lists the things: the way back, whose folder it
-        // is, the search and the rows to the Home and the Desk, then the folder's pages as a tree (desk.md v0.6 §3.6).
+        // Open, the sidebar has gone into the folder, and no longer lists the things: the way back, the overview and the
+        // main thread, its notes and its links (desk.md §17.3).
         assert.equal(await sidebar(), 1);
-        assert.equal(await page.locator(".side-host > .gl-side").count(), 0);
-        assert.deepEqual([await page.locator(".gl-fback").textContent(), await page.locator(".gl-fname b").textContent()], [w.all, "LeetCode"]);
-        assert.equal(await page.locator(".nt-side .nt-find input").count(), 1);
-        assert.deepEqual(await page.locator(".nt-side .gl-place[data-place]").evaluateAll((all) => all.map((one) => one.dataset.place)), ["home", "desk"]);
-        assert.equal(await page.locator(".nt-side .dk-side-row").count(), 0);
-        // The folder's pages are the Home's notes, the cover not among them; the side lists the same pages.
-        assert.deepEqual((await homeNotes()).sort(), [w.picture, w.plan, w.table, w.now].sort());
-        assert.deepEqual((await page.locator(".nt-side [role=treeitem] .nt-name").allTextContents()).sort(), [w.picture, w.plan, w.table, w.now].sort(), "the folder's pages in the side");
-        await noteRow(w.plan).click();
+        assert.equal(await page.locator(".side-host input").count(), 0);
+        assert.deepEqual([await page.locator(".gl-back").textContent(), await page.locator(".gl-group-name").allTextContents(), await page.locator(".gl-row .nt-name").allTextContents()], [w.all, w.groups, [...w.top, w.door]]);
+        assert.deepEqual((await sidePages()).sort(), [w.picture, w.plan, w.table, w.now].sort(), "the folder's pages, the cover not among them");
+        await page.locator(".gl-tree .nt-node-main", { hasText: w.plan }).click();
       } else await page.goto(`${base}/#p=goal.home&item=${thing}/p/${encodeURIComponent(w.plan)}`);
-      // A page opens in the notes' editor, in the thing's place. With a desk it is a sheet in the middle and the bench
-      // is its row in the side (workbench.md §16.5); without one, one step above it is the bench.
+      // A page opens in the notes' editor, in the thing's place. With a desk it is a sheet in its middle; without one,
+      // one step above it is the overview.
       await page.locator(".notes[data-scope] .nt-title").waitFor();
       assert.equal(await page.locator(".nt-title").inputValue(), w.plan);
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
       assert.deepEqual(await untidy(page), TIDY);
       if (wide) {
-        // The side's row to the Home leads back to the thing's own.
-        await page.locator(".gl-place").first().click();
+        assert.deepEqual(await names(".gl-tree .nt-node[data-current] .nt-node-main"), [w.plan]);
+        await page.locator(".gl-nav button", { hasText: w.top[0] }).click();
       } else await page.locator(".nt-crumb button").first().click();
-      await page.locator(wide ? ".hm-block[data-block=notes] .hm-row" : ".nt-doc[data-bench] .bw-todo").first().waitFor();
+      await page.locator(".ov-todo").first().waitFor();
       assert.deepEqual(address(), ["goal.home", thing]);
       if (wide) {
-        // A page found with the side's search: Enter opens the first page whose name has the words, on the desk.
-        await page.locator(".nt-side .nt-find input").fill(w.table);
-        await page.locator(".nt-side .nt-find input").press("Enter");
-        await page.locator(".gl-preview [data-half=main]", { hasText: w.plan }).click();
-        await page.waitForFunction((want) => document.querySelector(".notes[data-scope] .nt-title")?.value === want, w.table);
-        assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.table}`]);
-        await page.locator(".gl-place").first().click();
-        await page.locator(".hm-block[data-block=notes] .hm-row").first().waitFor();
+        // Left on the overview: what was out is there to go back to.
+        await page.locator(".ov-card").first().click();
+        await page.locator(".dk-sheet .nt-title").waitFor();
+        assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
       }
 
-      // Put down, in the thing's card: it is on the lower row, and its file says so. Leaving the folder by the row
-      // over its pages is the same movement back, into the folder it came out of.
-      await page.locator(wide ? ".gl-settings" : ".gl-objb").click();
-      await page.locator(".gl-card .chip", { hasText: w.paused }).click();
-      assert.deepEqual(await untidy(page), TIDY);
-      await page.locator(".gl-card button[type=submit]").click();
-      await page.locator(".gl-card").waitFor({ state: "detached" });
+      // Out by the way back: the same movement back, into the folder it came out of.
       if (wide) {
-        await page.locator(".gl-fback").click();
-        await page.locator("[data-resting] .gl-folder-name", { hasText: "LeetCode" }).waitFor();
+        await page.locator(".gl-nav .gl-row button").first().click();
+        await page.locator(".ov").waitFor();
+        await page.locator(".gl-back").click();
+        await page.locator(`${upper} .gl-folder-name`, { hasText: "LeetCode" }).waitFor();
         await page.waitForFunction(() => !document.documentElement.dataset.folder);
         assert.deepEqual(await page.evaluate(() => window.moved), ["open", "close"]);
         assert.equal(await page.locator(".gl-folder[data-moving]").count(), 0);
         assert.deepEqual(address(), ["goal.home", null]);
-        assert.equal(await sidebar(), 0, "back out to the full shelf");
-      } else await page.goto(`${base}/#p=goal.home`);
-      await page.locator("[data-resting] .gl-folder-name", { hasText: "LeetCode" }).waitFor();
-      assert.match(file(`${folder}/${locale === "zh" ? "目标" : "Goal"}`), /^state: paused$/m);
-      assert.deepEqual(broke, []);
-    });
-
-    // The cover's arranging is a phone's alone: where there is a desk the folder opens on its Home, which arranges
-    // nothing (desk.md v0.5 §3.1).
-    if (width < 700) test(`Arranging a bench (${locale}, ${width}px): the order, which one is the main one, taken off and put back, added; kept as a template`, async (t) => {
-      const { page, base, w, broke, thing, names, wrote, placed } = await open(t, locale, width);
-      const todos = "widget: todos", links = `widget: links\n- ${w.door} | ${URL_OF_DOOR}`, note = `widget: note\npage: ${w.jots}`;
-      await page.goto(`${base}/#p=goal.home&item=${thing}`);
-      const desk = page.locator(".nt-doc[data-bench]");
-      await desk.locator(".bw-todo").first().waitFor();
-      await wrote([`${todos}\nsize: main`, links, note]);
-      /** What is done to the cover less often: behind the ··· over the cover. */
-      const tools = ".gl-bench-tools";
-
-      // 「摆桌子」: each component shows what can be done to it, and under the bench is what can be put on.
-      await page.locator(".bench-arrange").click();
-      await page.locator(".bench-tray").waitFor();
-      assert.equal(await page.locator(".bench-tray .chip").count(), 3);
+        assert.deepEqual([await sidebar(), await page.locator(".gl-nav input").count()], [1, 1], "the shelf's side again");
+        await page.goto(`${base}/#p=goal.home&item=${thing}`);
+      }
+      // Put away, in the thing's card: it leaves the shelf, and its file says so.
+      await page.locator(wide ? ".gl-settings" : ".dk-chip").click();
+      await page.locator(".gl-card .gl-put", { hasText: w.archive }).waitFor();
       assert.deepEqual(await untidy(page), TIDY);
-      const main = todos, last = `${note}\nsize: main`;
-      assert.equal(await desk.locator(".bw[data-kind=todos] .bw-tag").textContent(), w.isMain);
-      // Another made the main one: it says so in the page, and the one that was no longer does.
-      await desk.locator(".bw[data-kind=note] .bw-lite").click();
-      await wrote([todos, links, `${note}\nsize: main`]);
-      assert.deepEqual(await placed(), ["todos small", "links small", "note main"]);
-      // The order among the small ones: one place up.
-      await desk.locator(".bw[data-kind=links] .bw-tool").nth(0).click();
-      await wrote([links, main, last]);
-      assert.deepEqual(await placed(), ["links small", "todos small", "note main"]);
-      assert.deepEqual(await untidy(page), TIDY);
-      const lastPlace = "note main";
-
-      // Taken off: its rows stay in the page, and it waits under the bench to be put back as it was.
-      await desk.locator(".bw[data-kind=links] .bw-tools .bw-tool").last().click();
-      await wrote([`widget: links\nhidden: yes\n- ${w.door} | ${URL_OF_DOOR}`, main, last]);
-      assert.deepEqual(await placed(), ["todos small", lastPlace]);
-      assert.equal(await page.locator(".bench-tray .chip").count(), 4);
-      await page.locator(".bench-tray .chip").first().click();
-      await wrote([links, main, last]);
-      assert.deepEqual(await placed(), ["links small", "todos small", lastPlace]);
-      // One added from the row under the bench is a new block of the page; taken off with nothing of its own, it is
-      // gone from the page, and the line at the foot brings it back. What is put on are the kinds drawn now: no doors.
-      assert.deepEqual(await names(".bench-tray .chip"), [w.shape.split(" · ")[0], w.shape.split(" · ")[1], w.shape.split(" · ")[2]]);
-      await page.locator(".bench-tray .chip").nth(1).click();
-      await wrote([links, main, last, "widget: links"]);
-      await desk.locator(".bw[data-kind=links]").last().locator(".bw-tools .bw-tool").last().click();
-      await wrote([links, main, last]);
-      await page.locator(".tell button").first().click();
-      await wrote([links, main, last, "widget: links"]);
-      await desk.locator(".bw[data-kind=links]").last().locator(".bw-tools .bw-tool").last().click();
-      await wrote([links, main, last]);
-
-      // Held by its handle and dropped on the lower half of another small one, it goes after it.
-      const under = await desk.locator(".bw[data-kind=todos]").boundingBox();
-      // (Let go near its left edge: the line at the foot, which still says what was just taken off, lies over its middle.)
-      await desk.locator(".bw[data-kind=links] .bw-grip").dragTo(desk.locator(".bw[data-kind=todos]"), { targetPosition: { x: 24, y: under.height - 8 } });
-      await wrote([main, links, last]);
-      assert.deepEqual(await placed(), ["todos small", "links small", lastPlace]);
-
-      // 「摆好了」: the bench is used again; a link leads out.
-      await page.locator(".gl-bench-tools .nt-pri").click();
-      await page.locator(".bench-tray").waitFor({ state: "detached" });
-      assert.equal(await desk.locator("a.bw-link-go").getAttribute("href"), URL_OF_DOOR);
-      assert.equal(await desk.locator(".bw-tools, .bw-grip, .bw-tag").count(), 0);
-      assert.deepEqual(await untidy(page), TIDY);
-
-      // The cover has a history, behind ···: what was done to the bench is there to take back.
-      await page.locator(`${tools} .nt-ib`).click();
-      await page.locator(".nt-menu button", { hasText: w.history }).click();
-      await page.locator(".nt-history .nt-entry").first().waitFor();
-      assert.ok(await page.locator(".nt-history .nt-entry").count() >= 2);
-      await page.locator(".nt-history-head .nt-ib").click();
-      await page.locator(".nt-history").waitFor({ state: "detached" });
-
-      // 「存成模板」: how the bench is laid out, under a name, without what is on it.
-      await page.locator(`${tools} .nt-ib`).click();
-      await page.locator(".nt-menu button", { hasText: w.saveAs }).click();
-      await page.locator(".gl-card input").fill(w.mine);
-      assert.deepEqual(await untidy(page), TIDY);
-      await page.locator(".gl-card button[type=submit]").click();
-      await page.locator(".gl-card").waitFor({ state: "detached" });
-      await page.goto(`${base}/#p=goal.home&item=new`);
-      const fresh = page.locator(".gl-card");
-      await fresh.locator(".gl-tpl-pick", { hasText: w.mine }).waitFor();
-      assert.deepEqual(await fresh.locator(".gl-tpl-pick b").allTextContents(), [...w.templates, w.mine]);
-      assert.match(await fresh.locator(".gl-tpl-pick", { hasText: w.mine }).locator("small").textContent(), new RegExp(`^${w.shape}`));
-      assert.deepEqual(await untidy(page), TIDY);
-      // A folder from it: laid out the same way, with no link of the other's.
-      await fresh.locator("input").first().fill(w.fresh);
-      await fresh.locator(".gl-tpl-pick", { hasText: w.mine }).click();
-      await fresh.locator("button[type=submit]").click();
-      await page.locator(".nt-doc[data-bench] .bw[data-kind=note]").waitFor();
-      assert.deepEqual(await placed(), ["todos small", "links small", lastPlace]);
-      assert.equal(await page.locator(".bw-link").count(), 0);
-
-      // Templates are the user's: one deleted (the line at the foot brings it back), and the first ones restored.
-      await page.goto(`${base}/#p=goal.home&item=new`);
-      await fresh.locator(".gl-tpl-pick", { hasText: w.mine }).waitFor();
-      await fresh.locator(".gl-tpl", { hasText: w.templates[0] }).locator(".nt-ib").click();
-      await page.waitForFunction(() => document.querySelectorAll(".gl-tpl").length === 3);
-      assert.deepEqual(await names(".gl-card .gl-tpl-pick b"), [w.templates[1], w.templates[2], w.mine]);
-      await page.locator(".tell button").first().click();
-      await page.waitForFunction(() => document.querySelectorAll(".gl-tpl").length === 4);
-      await fresh.locator(".gl-tpl", { hasText: w.mine }).locator(".nt-ib").click();
-      await page.waitForFunction(() => document.querySelectorAll(".gl-tpl").length === 3);
-      await fresh.locator(".gl-tpl", { hasText: w.templates[2] }).locator(".nt-ib").click();
-      await page.waitForFunction(() => document.querySelectorAll(".gl-tpl").length === 2);
-      await fresh.locator(".gl-remove").click();
-      await page.waitForFunction(() => document.querySelectorAll(".gl-tpl").length === 3);
-      assert.deepEqual(await names(".gl-card .gl-tpl-pick b"), w.templates);
-      assert.equal(await fresh.locator(".gl-remove").count(), 0);
+      await page.locator(".gl-card .gl-put").click();
+      await page.waitForFunction((want) => [...document.querySelectorAll(".gl-shelf .gl-folder-name")].map((one) => one.textContent).join("|") === want, moved.filter((name) => name !== "LeetCode").join("|"));
+      assert.match(file(`${folder}/${w.goal}`), /^state: archived$/m);
       assert.deepEqual(broke, []);
     });
 
     test(`A thing's pages and the notes (${locale}, ${width}px): not listed there; found by ⌘K and by a link, in the thing's place; a page put into a thing`, async (t) => {
       const { page, base, w, broke, root, thing, folder, wide, names, address } = await open(t, locale, width);
+      /** The name of the page in use: on a desk another may be out beside it. */
+      const title = page.locator(wide ? ".dk-sheet[data-use] .nt-title" : ".notes[data-scope] .nt-title");
       // The notes list their own page and nothing of the things: not in Recent, not in the tree.
       await page.goto(`${base}/#p=note.list`);
       await page.locator(".nt-recent .nt-row-name", { hasText: w.loose }).waitFor();
@@ -468,14 +299,16 @@ for (const locale of ["zh", "en"]) {
       await page.keyboard.press("ControlOrMeta+k");
       await page.locator(".pal input").fill(w.table);
       await page.locator(".pal [role=option][data-kind=note]", { hasText: w.table }).first().click();
-      await page.locator(".notes[data-scope] .nt-title").waitFor();
-      assert.equal(await page.locator(".nt-title").inputValue(), w.table);
+      await title.waitFor();
+      assert.equal(await title.inputValue(), w.table);
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.table}`]);
       await page.keyboard.press("ControlOrMeta+k");
       await page.locator(wide ? ".gl-finder input" : ".pal input").fill(w.bench);
       // (What the notes find comes a moment after the words: the thing's other pages would be there by then.)
       await page.waitForTimeout(400);
-      assert.equal(await page.locator(wide ? ".gl-finder .gl-side-row" : ".pal [role=option][data-kind=note]", { hasText: w.bench }).count(), 0);
+      // (A workbench with no name of its own is called that too, and is found as the workbench it is; and with nothing
+      // found, a new theme can be made by that name.)
+      assert.equal(await page.locator(wide ? '.gl-finder .gl-row:not(:has([data-icon="desk"], [data-icon="plus"]))' : ".pal [role=option][data-kind=note]", { hasText: w.bench }).count(), 0);
       await page.keyboard.press("Escape");
 
       // A link on a page of the notes to a thing's page still leads there.
@@ -484,7 +317,7 @@ for (const locale of ["zh", "en"]) {
       await link.waitFor();
       assert.equal(await link.evaluate((one) => one.classList.contains("nt-missing")), false);
       await link.click();
-      await page.locator(".notes[data-scope] .nt-title").waitFor();
+      await title.waitFor();
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.table}`]);
 
       // A thing's page opened in the notes all the same, by its address: one line says where it is and leads there.
@@ -493,7 +326,7 @@ for (const locale of ["zh", "en"]) {
       assert.equal(await page.locator(".nt-desk-of span").textContent(), w.inThing);
       assert.deepEqual(await untidy(page), TIDY);
       await page.locator(".nt-desk-of button").click();
-      await page.locator(".notes[data-scope] .nt-title").waitFor();
+      await title.waitFor();
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.plan}`]);
 
       // 「放进一件事」: a page of the notes moves into the thing's folder and is open there; the line at the foot puts
@@ -504,7 +337,7 @@ for (const locale of ["zh", "en"]) {
       await page.locator(".nt-menu [role=menuitem]", { hasText: w.into }).click();
       assert.deepEqual(await names(".nt-move-list button"), ["LeetCode"]);
       await page.locator(".nt-move-list button", { hasText: "LeetCode" }).click();
-      await page.locator(".notes[data-scope] .nt-title").waitFor();
+      await title.waitFor();
       assert.deepEqual(address(), ["goal.home", `${thing}/p/${w.loose}`]);
       assert.ok(existsSync(join(root, `${folder}/${w.loose}.md`)) && !existsSync(join(root, `${w.loose}.md`)));
       assert.ok((await page.locator(".tell").textContent()).includes(w.put));
@@ -524,6 +357,7 @@ test("The seven theme swatches preview both folder surfaces and the chosen colou
   await page.locator(".gl-settings").click();
   const choices = page.locator(".gl-hue");
   await choices.first().waitFor();
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "folder-colours.png") });
   assert.equal(await choices.count(), 7);
   const choice = page.locator('.gl-hue[aria-pressed="false"]').first();
   const hue = await choice.getAttribute("data-k");
@@ -533,11 +367,11 @@ test("The seven theme swatches preview both folder surfaces and the chosen colou
   assert.notEqual(light[0], light[1]);
   await choice.click();
   await page.locator(".gl-card button[type=submit]").click();
-  await page.locator(`.gl-fhead[data-k="${hue}"]`).waitFor();
-  await page.locator(".gl-fback").click();
-  const folder = page.locator(`.gl-folder[data-id="${thing}"][data-k="${hue}"]`);
+  await page.locator(`.ov-face[data-k="${hue}"]`).waitFor();
+  await page.locator(".gl-back").click();
+  const folder = page.locator(`.gl-shelf .gl-folder[data-id="${thing}"][data-k="${hue}"]`);
   const surfaces = () => folder.evaluate(el =>
-    [".gl-f-front", ".gl-f-back"].map(part => getComputedStyle(el.querySelector(part)).backgroundColor));
+    [getComputedStyle(el.querySelector(".gl-f-front")).backgroundColor, getComputedStyle(el.querySelector(".gl-f-back path")).fill]);
   await folder.waitFor();
   await page.waitForFunction(() => !document.documentElement.dataset.folder);
   assert.deepEqual(await surfaces(), light);

@@ -1,20 +1,19 @@
-/** A goal's desk as Zirma reads it (docs/design/workbench.md §16.6; D1): which thing it is, what stands on its
- * workbench (the components of its cover page, in the order they stand, each with what it holds now), the pages in
- * its folder, and the page the user has open there when the question was asked from the desk. Nothing here writes,
- * and nothing is kept: the desk is read from the cover page, the folder, the todo list and the saved links as they
+/** A goal as Zirma finds it when the user asks from there (docs/design/workbench.md §16.6; desk.md §17): what is next
+ * (its to-dos), what the user keeps at hand, its links and the pages it has from elsewhere, its workbenches with the two
+ * things each holds, the pages in its folder, and what the user has open when the question was asked from there. Nothing
+ * here writes, and nothing is kept: it is read from the cover page, the folder, the todo list and the saved links as they
  * are now.
  *
  * The goals module does not import the modules those belong to: the code that puts the home node together hands it
- * the little it reads of each (`GoalTodos`, `GoalLinks`).
- *
- * A component this version does not know how to read is still named, so Zirma can say it is there. */
+ * the little it reads of each (`GoalTodos`, `GoalLinks`). */
 import { readdirSync, type Dirent } from "node:fs";
 import { actingTurn, Refused, type World } from "@zirma/module-kit";
 import type { Library } from "@zirma/module-notes";
-import { kindNow, layoutBench, linksOf, parsePage, propOf, widgetOf, type Widget } from "@zirma/module-notes/markdown";
+import { kindNow, linksOf, parsePage, widgetOf } from "@zirma/module-notes/markdown";
+import { thingsOf, titleOf } from "./bench-page.ts";
 import { findPage, listGoals, pageIds } from "./domain.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
-import type { GoalHands, GoalSummary } from "./types.ts";
+import { MAIN_CHAT, type BenchItem, type GoalHands, type GoalSummary } from "./types.ts";
 
 /** What the Mac app's browser pane shows, as the goals read it: on a desk it is the web page out in the middle
  * (docs/design/workbench.md §16.4 网页). The home node hands the way to it in (GoalsOptions.browser); the goals do not
@@ -38,22 +37,25 @@ export interface LinkLike { url: string; title: string; state: string }
 /** The saved links as the goals read them. */
 export type GoalLinks = (world: World) => readonly LinkLike[];
 
-export interface DeskPiece {
-  /** The component's name: `todos`, `links`, `note`, … (a `doors` block of before is `links`). */
-  kind: string;
-  /** Where it stands: the main one, the strip, one of the small ones, or taken off and kept in the page. */
-  at: "main" | "strip" | "small" | "off";
-  /** What it holds now, a line each; none for one this version does not read. */
-  holds: string[];
-}
-
 export interface GoalDesk {
   goal: GoalSummary;
-  /** The page open on the desk, when the question was asked from this goal's desk; null otherwise. */
+  /** The page the question was asked with, when it was asked from this goal: the page in use; the cover's from its
+   * overview or its main thread; the goal's own file while something else is in use (a web page, another conversation).
+   * Null when it was asked from anywhere else. */
   open: string | null;
-  /** The cover page; null while the folder has none. */
-  bench: string | null;
-  pieces: DeskPiece[];
+  /** The cover's page; null while the folder has none. */
+  overview: string | null;
+  /** Its open to-dos, a line each: the user's, then those that wait on someone. */
+  next: string[];
+  /** What the user keeps at hand. */
+  hand: string[];
+  /** Its web pages, and conversations begun elsewhere, in the user's order; then what Zirma found and the user has not
+   * taken yet. */
+  links: string[];
+  /** Pages of the notes it has from outside its folder. */
+  borrowed: string[];
+  /** Its workbenches still in use, each with the two things it holds, the left one first. */
+  benches: { name: string; holds: string[] }[];
   /** The folder's other pages, by path; the goal's own file, its cover and the note Zirma keeps are not among them. */
   pages: string[];
   /** How many pages the folder has beyond the ones listed. */
@@ -93,24 +95,13 @@ const todoLines = (hands: GoalHands): string[] => [
 
 const LOOKED: Record<string, string> = { unread: "not looked at yet", seen: "looked at", todo: "to act on" };
 
-/** A thing's links, a line each: its name, where it leads, whether it is kept at the top, and what Links says of it
- * (looked at or not) when it is saved there. One Zirma found that the user has not kept yet says so. */
-function linkLines(widget: Widget, folder: string, saved: () => ReadonlyMap<string, LinkLike>): string[] {
-  return linksOf(widget).map(({ link }) => {
-    if (link.to.kind === "page") return `${link.name || link.to.target} → [page:${link.to.target.includes("/") ? link.to.target : `${folder}/${link.to.target}`}]`;
-    if (link.to.kind === "chat") return `${link.name || "a conversation"} → zirma://chat/${link.to.id}`;
-    const known = saved().get(link.to.url);
-    const marks = [link.found !== undefined ? `found by you, not kept yet${link.found ? `: ${link.found}` : ""}` : null, link.pin ? "kept at the top" : null, known ? LOOKED[known.state] ?? null : null].filter(Boolean);
-    return `${link.name || known?.title || link.to.url} → ${link.to.url}${marks.length ? ` (${marks.join("; ")})` : ""}`;
-  });
-}
-
-/** What one component holds now. `folder`: the goal's, where a page it names is looked for. */
-function holdsOf(widget: Widget, folder: string, hands: () => GoalHands, saved: () => ReadonlyMap<string, LinkLike>): string[] {
-  if (widget.kind === "todos") return todoLines(hands());
-  if (kindNow(widget.kind) === "links") return linkLines(widget, folder, saved);
-  if (widget.kind === "note") { const page = propOf(widget, "page"); return page ? [`what is jotted here goes to [page:${page.includes("/") ? page : `${folder}/${page}`}]`] : []; }
-  return [];
+/** One thing of a list, as a line: its name and where it leads, and what Links says of a web page saved there. */
+function lineOf(item: BenchItem, saved: () => ReadonlyMap<string, LinkLike>, found?: string): string {
+  if (item.kind === "page") return `${item.name || titleOf(item.page)} → [page:${item.page}]`;
+  if (item.kind === "chat") return item.id === MAIN_CHAT ? "the main thread" : `${item.name || "a conversation"} → zirma://chat/${item.id}`;
+  const known = saved().get(item.url);
+  const marks = [found !== undefined ? `found by you, not kept yet${found ? `: ${found}` : ""}` : null, known ? LOOKED[known.state] ?? null : null].filter(Boolean);
+  return `${item.name || known?.title || item.url} → ${item.url}${marks.length ? ` (${marks.join("; ")})` : ""}`;
 }
 
 /** A goal's desk, read now. `ref`: the goal's id or a distinctive part of its name; left out, the goal whose desk the
@@ -121,52 +112,51 @@ export function deskOf(world: World, deps: { library: Library; todos?: GoalTodos
   if (!goal) throw new Refused("invalid", "Say which goal: the user is not asking from a goal's desk");
   const cover = findPage(deps.library, goal.folder, "bench");
   const widgets = cover ? parsePage(cover.text).blocks.map((source) => widgetOf(source.block)) : [];
-  const places = layoutBench(widgets).places;
-  let read: GoalHands | null = null;
-  const hands = () => (read ??= handsOf(world, deps.todos, goal.id));
   let links: Map<string, LinkLike> | null = null;
   const saved = () => (links ??= new Map((deps.links?.(world) ?? []).map((one) => [one.url, one])));
-  const pieces = widgets.flatMap((widget, index): DeskPiece[] => {
-    const at = places[index].at;
-    return widget && at !== "words" ? [{ kind: kindNow(widget.kind), at, holds: at === "off" ? [] : holdsOf(widget, goal.folder, hands, saved) }] : [];
-  });
+  const { kept, hand } = cover ? thingsOf(deps.library, goal.folder, cover.text) : { kept: [], hand: [] };
+  const found = widgets.flatMap((widget) => (widget && kindNow(widget.kind) === "links" ? linksOf(widget) : []))
+    .flatMap(({ link }) => (link.found !== undefined && link.to.kind === "web" ? [lineOf({ ...link.to, name: link.name }, saved, link.found)] : []));
+  const line = (item: BenchItem) => lineOf(item, saved);
   // Not listed as pages: the goal's own file, its cover, and the note Zirma keeps there (each under either name); and
   // its workbenches, which say what is on them and hold no words.
   const own = new Set([...pageIds(goal.folder, "goal"), ...pageIds(goal.folder, "bench"), ...pageIds(goal.folder, "now"), ...goal.benches.map((bench) => bench.page)]);
   const all = pagesUnder(deps.library, goal.folder).filter((id) => !own.has(id));
   return {
-    goal, bench: cover?.id ?? null, pieces,
+    goal, overview: cover?.id ?? null,
+    next: todoLines(handsOf(world, deps.todos, goal.id)),
+    hand: hand.map(line),
+    links: [...kept.filter((item) => item.kind !== "page").map(line), ...found],
+    borrowed: kept.filter((item) => item.kind === "page").map(line),
+    benches: goal.benches.filter((bench) => !bench.archived).map((bench) => ({ name: bench.name || titleOf(bench.page), holds: bench.items.map(line) })),
     open: here && here.goal.id === goal.id ? here.open : null,
     pages: all.slice(0, DESK_PAGES), more: Math.max(0, all.length - DESK_PAGES),
   };
 }
 
-const AT = { main: "the main one", strip: "the strip", small: "small", off: "taken off, kept in the page" } as const;
-const titleOf = (page: string) => page.slice(page.lastIndexOf("/") + 1);
-
-/** The web page out on the desk, as goal_desk says it: where it is, and whether the user lets Zirma read it. */
+/** The web page out in the goal, as goal_desk says it: where it is, and whether the user lets Zirma read it. */
 export interface DeskWeb { url: string; title: string; readable: boolean }
 
-/** The desk as a model reads it. Pages are named as the notes' tools take them. */
+/** The goal as a model reads it. Pages are named as the notes' tools take them. */
 export function formatDesk(desk: GoalDesk, web: DeskWeb | null = null): string {
   const { goal } = desk;
-  const lines = [`${goal.name} (${goal.id}): ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}${goal.state === "active" ? "" : ` (${goal.state === "paused" ? "put down for now" : "done"})`}`];
-  // A web page in use leaves the address naming no page (the cover stands for none), so the web page is the one in use.
-  const webInUse = !!web && desk.open === desk.bench;
-  if (desk.open && !webInUse) lines.push(desk.open === desk.bench ? "Open on the desk now: the workbench itself." : `Open on the desk now: ${titleOf(desk.open)} [page:${desk.open}]`);
+  const lines = [`${goal.name} (${goal.id}): ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}${goal.state === "active" ? "" : " (put away by the user)"}`];
+  // With a web page in use, or a conversation of its own, no page is: the question then names the goal's own file.
+  const none = desk.open === goal.page, webInUse = !!web && none;
+  if (desk.open && desk.open === desk.overview) lines.push("The user is on its overview or in its main thread.");
+  else if (desk.open && !none) lines.push(`Open now: ${titleOf(desk.open)} [page:${desk.open}]`);
+  else if (none && !web) lines.push("The user is there, with none of its pages in use.");
   if (web) {
     const page = `${web.title ? `"${web.title}" ` : ""}${web.url}`;
-    lines.push(`${webInUse ? "In use in the middle of the desk now: a web page" : "Out in the middle beside it: a web page"}, ${page}. ${web.readable ? "The user lets you read this site on this desk: goal_web reads it." : "The user has not let you read this site on this desk; if they want you to, they press 「让 Zirma 看」 on the page's bar."}`);
+    lines.push(`${webInUse ? "In use now: a web page" : "Out beside it: a web page"}, ${page}. ${web.readable ? "The user lets you read this site for this goal: goal_web reads it." : "The user has not let you read this site for this goal; if they want you to, they press 「让 Zirma 看」 on the page's bar."}`);
   }
-  if (!desk.bench) lines.push("The folder has no workbench page yet.");
-  else if (!desk.pieces.length) lines.push(`The workbench [page:${desk.bench}] has nothing on it.`);
-  else {
-    lines.push(`On the workbench [page:${desk.bench}], in the order they stand:`);
-    for (const piece of desk.pieces) {
-      lines.push(`- ${piece.kind} (${AT[piece.at]})${piece.at === "off" ? "" : piece.kind === "todos" ? `: ${piece.holds.length} open` : piece.holds.length || piece.kind === "links" ? `: ${piece.holds.length}` : ""}`);
-      lines.push(...piece.holds.map((line) => `  - ${line}`));
-    }
-  }
+  const list = (name: string, holds: readonly string[]) => { if (holds.length) lines.push(`${name}:`, ...holds.map((one) => `  - ${one}`)); };
+  if (desk.next.length) list("Next, its open to-dos", desk.next);
+  else lines.push("No open to-dos on it.");
+  list("Kept at hand by the user", desk.hand);
+  list("Its links, in the user's order", desk.links);
+  list("Pages it has from elsewhere in the notes", desk.borrowed);
+  list("Its workbenches, each a name the user gave two things side by side, the left one first", desk.benches.map((bench) => `${bench.name}: ${bench.holds.join("; ") || "nothing yet"}`));
   lines.push(desk.pages.length
     ? `Pages in the folder (${desk.pages.length + desk.more}): ${desk.pages.map((page) => `${titleOf(page)} [page:${page}]`).join("; ")}${desk.more ? `; and ${desk.more} more` : ""}`
     : "No other pages in the folder.");

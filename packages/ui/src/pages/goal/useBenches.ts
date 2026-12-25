@@ -1,24 +1,24 @@
-/** A goal's desks (benchBook.ts) in the page: the list as it is now, and what was done to it here sent to the home node. */
+/** A goal's workbenches and lists (benchBook.ts) in the page: as they are now, and what was done to them here sent to the
+ * home node. */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { GoalBench } from "@zirma/module-goals/types";
 import { useClient } from "../../client.tsx";
 import { useTell } from "../../shell/Tell.tsx";
-import { booksVersion, deskBook, listed, onBooks, type GoalBenches } from "./benchBook.ts";
+import { benchesNow, booksVersion, listed, nextOwed, onBooks, type Bench, type GoalBenches } from "./benchBook.ts";
 import { sendOwed } from "./benchSend.ts";
-import type { Desks } from "./desks.ts";
 
 export const useBooksVersion = (): number => useSyncExternalStore(onBooks, booksVersion);
 
-export function useDeskBook(goal: GoalBenches): Desks {
+export function useBenches(goal: GoalBenches): readonly Bench[] {
   const version = useBooksVersion();
-  return useMemo(() => deskBook(goal), [goal, version]);
+  return useMemo(() => benchesNow(goal), [goal, version]);
 }
 
 /** Tried again after this long when it did not go through. */
 const AGAIN_MS = 8000;
 
-/** What was done to the goals' desks on this device, sent: when it is done, when the goals change, and again after a
- * while when it did not go through. A failure is said once a goal, not each time. */
+/** What was done to the goals' workbenches and lists on this device, sent: when it is done, when the goals change, and
+ * again after a while when it did not go through: which is said once, until all has. A change let go of is said each time. */
 export function useBenchesSent(goals: readonly GoalBenches[]): void {
   const api = useClient();
   const tell = useTell();
@@ -29,9 +29,13 @@ export function useBenchesSent(goals: readonly GoalBenches[]): void {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     for (const { id } of goals) {
-      const failed = (error: unknown) => { if (!said.has(id)) { said.add(id); tell.failed(error); } };
+      const failed = (error: unknown, letGo: boolean) => {
+        if (!letGo && said.has(id)) return;
+        if (!letGo) said.add(id);
+        tell.failed(error);
+      };
       void sendOwed(id, async (op, input) => ((await api.op(op, input)).result ?? {}) as { benches?: GoalBench[] }, failed)
-        .then((later) => { if (later) timer ??= setTimeout(() => setAgain((n) => n + 1), AGAIN_MS); });
+        .then((later) => { if (!nextOwed(id)) said.delete(id); if (later) timer ??= setTimeout(() => setAgain((n) => n + 1), AGAIN_MS); });
     }
     return () => clearTimeout(timer);
   }, [goals, version, again, api, tell, said]);

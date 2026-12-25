@@ -48,7 +48,7 @@ export function placeOf(view: EditorView, scroller: HTMLElement, caret: boolean)
     if (!dom?.getBoundingClientRect) continue;
     const box = dom.getBoundingClientRect();
     if (box.bottom > edge || index === blocks.length - 1) {
-      top = { block: index, print: nodePrint(blocks[index].node), dy: Math.round(edge - box.top) };
+      top = { block: index, print: nodePrint(blocks[index].node), dy: Math.round((edge - box.top) * 10) / 10 };
       break;
     }
   }
@@ -65,7 +65,8 @@ export function goTo(view: EditorView, scroller: HTMLElement, place: NotePlace):
   const top = find(view.state.doc, place.top);
   const dom = top ? view.nodeDOM(top.pos) as HTMLElement | null : null;
   if (!dom?.getBoundingClientRect) return false;
-  scroller.scrollTop += dom.getBoundingClientRect().top - scroller.getBoundingClientRect().top + Math.max(place.top.dy, 0);
+  // Less than nothing: the block stood below the edge, with the page's title or a gap above it.
+  scroller.scrollTop += dom.getBoundingClientRect().top - scroller.getBoundingClientRect().top + place.top.dy;
   if (place.caret) {
     const block = find(view.state.doc, place.caret);
     if (block) {
