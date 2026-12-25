@@ -140,7 +140,7 @@ retryAt(world, { module, job, subject? }): number | null
 - 下一次到点时，模块看单子结了没有，结了才收尾：放走试过的链接，记事件，页面上那一行。
 - 升级时，正在跑的那次接成开着的单子，那次运行已经顺利结束的直接算做完（`carryTicket` 多了 `completes`）；崩溃留下、没收尾的那次，算没做成。
 - 归档的记录跟着单子清（J1 的规矩）：30 天后删，最新的一次留着。以前一直留着。
-- 模块不再用的接口删了：`JobClock.runState`、`JobRun.failed`；module-kit 不再给模块 `runState`、`isRunUnfinished`。守护测试（`module-types.test.ts`）锁住两件事：`modules/*/src` 里不问运行到哪了，模块的表里不记运行的 id。例外有两种：「这一行是哪次运行写的」（笔记的 `note_history`、`note_marks`），和目标模式的整理（在 `feat/goals` 上改，见 [goals-branch.md](goals-branch.md)）。
+- 模块不再用的接口删了：`JobClock.runState`、`JobRun.failed`；module-kit 不再给模块 `runState`、`isRunUnfinished`。守护测试（`module-types.test.ts`）锁住两件事：`modules/*/src` 里不问运行到哪了，模块的表里不记运行的 id。例外只有一种：「这一行是哪次运行写的」（笔记的 `note_history`、`note_marks`）。
 
 ### 3.5 不变的
 
@@ -186,7 +186,7 @@ retryAt(world, { module, job, subject? }): number | null
 ## 8. 不在本文
 
 - 自动化（automations）的运行和重试。它们有自己的一套（`automation-retries.ts`），是你定的任务，不是模块的差事。以后可以看能不能用同一个 `retryAt`。
-- 目标模式的 `goal_tidy` 表（`modules/goals/src/migrations.ts`），在 `feat/goals` 上，现在没有代码用它。
+- 目标模式的收拾（`modules/goals/src/tidy.ts`）在 `feat/goals` 上，2026-12-24 同步主线时也改成记在差事单上了（迁移 `goal:6`）：`goal_tidy` 不再记运行，每次给了它什么记在 `goal_tidy_given`，跟着单子清；读到日志的哪里，从最新做完的那张单子读。
 - 运行要不要在后台差事里问你：[unattended-rules.md](unattended-rules.md) 已经定了。
 
 ## 9. 本文替你定了的

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { addProject, offeredTools, startSession, submitRun, trustProject, type EngineRequest, type TurnFacts, type TurnPlace } from "@zirma/core";
 import { calendarModule } from "@zirma/module-calendar";
-import { goalsModule } from "@zirma/module-goals";
+import { createGoalsModule } from "@zirma/module-goals";
 import { linksModule } from "@zirma/module-links";
 import { mailModule } from "@zirma/module-mail";
 import { createNotesModule } from "@zirma/module-notes";
@@ -187,7 +187,8 @@ test("a development session's instructions end with its project and folder, and 
 
 test("the engine adapter names none of the modules' tools: what is said about them is written by the server", (t) => {
   const dataDir = mkdtempSync(join(tmpdir(), "zirma-turn-tools-"));
-  const modules = [todoModule, calendarModule, mailModule, linksModule, createNotesModule({ defaultRoot: join(dataDir, "notes") }), goalsModule];
+  const notes = createNotesModule({ defaultRoot: join(dataDir, "notes") });
+  const modules = [todoModule, calendarModule, mailModule, linksModule, notes, createGoalsModule({ notes })];
   const home = openHome({ dataDir, engine: { submit: async () => ({ reply: "ok" }) }, modules });
   t.after(() => { home.close(); rmSync(dataDir, { recursive: true, force: true }); });
   // Every tool any run can be given, the web's included: the names a module or the server owns. A one-word name

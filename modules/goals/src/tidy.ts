@@ -21,8 +21,8 @@
  *
  * The note is Zirma's, in the user's folder: they can change it, and the next tidy starts from their version. */
 import {
-  ASSISTANT_ACTOR, actingRun, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, listAutomations, localDate, localStamp, partsOf, recordDomainEvent, Refused, Type,
-  type CoreEvent, type JobClock, type JobRun, type ModuleTool, type World,
+  ASSISTANT_ACTOR, automationName, conversationsAbout, defineTool, eventsAbout, latestEventSeq, latestTicket, listAutomations, localDate, localStamp, partsOf, recordDomainEvent, Refused, retryAt, ticketOf, Type,
+  type CoreEvent, type JobClock, type JobRun, type JobTicket, type ModuleTool, type World,
 } from "@zirma/module-kit";
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
@@ -32,8 +32,9 @@ import type { GoalHands, GoalSummary } from "./types.ts";
 
 /** How long a goal must be left alone after something was recorded about it before its desk is tidied. */
 export const TIDY_QUIET_MS = 5 * 60_000;
-/** How long after a tidy failed before the next is tried. */
-const RETRY_MS = 30 * 60_000;
+/** How long a goal is passed over after looking at it went wrong. (After a tidy that did not come off, its job ticket
+ * says when the next may begin: core `retryAt`.) */
+const PASSED_OVER_MS = 30 * 60_000;
 /** A new day begins for the desks at this hour of the user's clock, not at midnight while they may still be up. */
 const DAY_FROM_HOUR = 4;
 /** The most tidies of one goal that begin in a day, the user's own asking aside. */
@@ -56,30 +57,46 @@ const clip = (text: string, most: number) => (text.length > most ? `${text.slice
 /** What a line of a note may name as a source, and how the note shows it. */
 type Tags = Record<string, string>;
 interface Offered { tags: Tags; next: { ref: string; title: string } | null; stopped: string | null }
+
+/** What the module keeps of a goal's tidies. How a tidy stands is its job ticket's to say (core job-tickets.ts,
+ * docs/design/job-runs.md), and so is which was the last to come off. */
 export interface TidyBooks {
-  goal: string; seq: number; at: string | null; day: string | null; runs: number;
-  run: string | null; runSeq: number | null; runAt: string | null;
-  failed: string | null; asked: string | null; noteFp: string | null;
-  /** What the run under way was given to cite. */
-  offered: Offered | null;
+  goal: string;
+  /** How far in the log the last tidy that came off had read, and when it began. */
+  seq: number; at: string | null;
+  /** The user's day a tidy last began, and how many began that day. */
+  day: string | null; runs: number;
+  /** When looking at the goal last went wrong, before there was a run. */
+  failed: string | null;
+  asked: string | null; noteFp: string | null;
   /** What the last note said was next, and where the user had stopped. */
   noted: { next: string | null; stopped: string | null } | null;
 }
 
+/** The job, as its tickets know it; each is for one goal (`subject`). */
+const TIDY = { module: "goal", job: "tidy" } as const;
+
+const json = <T>(value: unknown): T | null => { try { return value ? JSON.parse(value as string) as T : null; } catch { return null; } };
+
+/** What a tidy was given, kept with its ticket: how far in the log it read, when it began, and what it may cite. */
+function givenTo(world: World, ticket: JobTicket | null): { seq: number; at: string; offered: Offered | null } | null {
+  const row = ticket ? world.db.prepare("SELECT seq, at, offered FROM goal_tidy_given WHERE ticket = ?").get(ticket.id) : undefined;
+  return row ? { seq: row.seq as number, at: row.at as string, offered: json<Offered>(row.offered) } : null;
+}
+
 export function tidyBooks(world: World, goal: string): TidyBooks {
   const row = world.db.prepare("SELECT * FROM goal_tidy WHERE goal = ?").get(goal);
-  const json = <T>(value: unknown): T | null => { try { return value ? JSON.parse(value as string) as T : null; } catch { return null; } };
+  const last = givenTo(world, latestTicket(world, { ...TIDY, subject: goal, state: "done" }));
   return {
-    goal, seq: (row?.seq as number | undefined) ?? 0, at: (row?.at as string | null) ?? null, day: (row?.day as string | null) ?? null, runs: (row?.runs as number | undefined) ?? 0,
-    run: (row?.run as string | null) ?? null, runSeq: (row?.run_seq as number | null) ?? null, runAt: (row?.run_at as string | null) ?? null,
+    goal, seq: last?.seq ?? 0, at: last?.at ?? null, day: (row?.day as string | null) ?? null, runs: (row?.runs as number | undefined) ?? 0,
     failed: (row?.failed as string | null) ?? null, asked: (row?.asked as string | null) ?? null, noteFp: (row?.note_fp as string | null) ?? null,
-    offered: json<Offered>(row?.offered), noted: json<TidyBooks["noted"] & object>(row?.noted),
+    noted: json<TidyBooks["noted"] & object>(row?.noted),
   };
 }
+
 function keep(world: World, books: TidyBooks): void {
-  world.db.prepare(`INSERT OR REPLACE INTO goal_tidy (goal, seq, at, day, runs, run, run_seq, run_at, failed, asked, note_fp, offered, noted)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(books.goal, books.seq, books.at, books.day, books.runs, books.run, books.runSeq, books.runAt, books.failed, books.asked, books.noteFp,
-    books.offered ? JSON.stringify(books.offered) : null, books.noted ? JSON.stringify(books.noted) : null);
+  world.db.prepare("INSERT OR REPLACE INTO goal_tidy (goal, day, runs, failed, asked, note_fp, noted) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(books.goal, books.day, books.runs, books.failed, books.asked, books.noteFp, books.noted ? JSON.stringify(books.noted) : null);
 }
 
 /** The user (or Zirma, on their word) asks for a goal's desk to be tidied now: the clock's next look takes it. */
@@ -260,23 +277,12 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
 
 // ---- when ----------------------------------------------------------------------------------------------------------
 
-/** Ends the books of a run that is over: a finished one has read the log up to where it began. */
-function settle(world: World, clock: JobClock, books: TidyBooks): TidyBooks {
-  if (!books.run) return books;
-  const state = clock.runState(books.run);
-  if (state === "unfinished") return books;
-  const after: TidyBooks = state === "completed"
-    ? { ...books, seq: books.runSeq ?? books.seq, at: books.runAt ?? books.at, failed: null, run: null, runSeq: null, runAt: null, offered: null }
-    : { ...books, failed: utcIso(clock.now), run: null, runSeq: null, runAt: null, offered: null };
-  world.tx(() => keep(world, after));
-  return after;
-}
-
 function dueWhy(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary, books: TidyBooks): Why | null {
   if (books.asked) return "asked";
   const today = localDate(new Date(clock.now));
   if (books.day === today && books.runs >= TIDIES_A_DAY) return null;
-  if (books.failed && clock.now - Date.parse(books.failed) < RETRY_MS) return null;
+  if (books.failed && clock.now - Date.parse(books.failed) < PASSED_OVER_MS) return null;
+  if (clock.now < (retryAt(world, { ...TIDY, subject: goal.id }) ?? 0)) return null;
   // The log is asked first. This is asked of every goal every half minute, and nearly always nothing has happened:
   // then none of the goal's files is opened.
   const pages = goalPages(world, goal.id);
@@ -297,9 +303,10 @@ function dueWhy(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary
 
 /** The run that tidies one goal's desk, when one is due now. */
 function dueOf(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary): JobRun | null {
-  const books = settle(world, clock, tidyBooks(world, goal.id));
+  if (latestTicket(world, { ...TIDY, subject: goal.id })?.state === "open") return null;
+  const books = tidyBooks(world, goal.id);
   // Put away, it is left alone unless the user asks: what happens to it meanwhile is news once it is back.
-  if (books.run || (goal.state === "archived" && !books.asked)) return null;
+  if (goal.state === "archived" && !books.asked) return null;
   const why = dueWhy(world, clock, deps, goal, books);
   if (!why) return null;
   const given = material(world, deps, goal, books, clock.now, why);
@@ -309,11 +316,11 @@ function dueOf(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary)
     subject: goal.id,
     goal: given.request,
     title: deps.lang === "zh" ? `收拾：${goal.name}` : `Tidying: ${goal.name}`,
-    started: (runId) => {
-      world.tx(() => keep(world, {
-        ...tidyBooks(world, goal.id), run: runId, runSeq: given.seq, runAt: utcIso(clock.now), asked: null, offered: given.offered,
-        day: today, runs: books.day === today ? books.runs + 1 : 1,
-      }));
+    started: (_run, ticket) => {
+      world.tx((db) => {
+        db.prepare("INSERT INTO goal_tidy_given (ticket, seq, at, offered) VALUES (?, ?, ?, ?)").run(ticket, given.seq, utcIso(clock.now), JSON.stringify(given.offered));
+        keep(world, { ...tidyBooks(world, goal.id), failed: null, asked: null, day: today, runs: books.day === today ? books.runs + 1 : 1 });
+      });
     },
   };
 }
@@ -387,8 +394,7 @@ export function noteProblems(lang: Lang, input: NoteInput, offered: Offered): st
 }
 
 /** Writes the note as Zirma's change to its page (made if the goal has none), and notes what it said. */
-function writeNote(world: World, notes: NotesPages, library: Library, lang: Lang, goal: GoalSummary, folder: string, input: NoteInput, books: TidyBooks, now: number): { page: string } | { error: string } {
-  const offered = books.offered!;
+function writeNote(world: World, notes: NotesPages, library: Library, lang: Lang, goal: GoalSummary, folder: string, input: NoteInput, offered: Offered, now: number): { page: string } | { error: string } {
   // The piece is named by rule; a line about it rests on it whether or not the model said so.
   const next = input.next && offered.next && !input.next.sources.includes(offered.next.ref) ? { ...input.next, sources: [offered.next.ref, ...input.next.sources] } : input.next;
   const text = composeNote(lang, { ...input, next }, offered, utcIso(now));
@@ -449,12 +455,11 @@ const Line = Type.Object({
 
 /** The tools of the tidy job: both act on the goal of the run that calls them, and on nothing else. */
 export function tidyTools(deps: (world: World) => TidyDeps): ModuleTool[] {
-  const mine = (world: World): { goal: GoalSummary; books: TidyBooks; folder: string } | null => {
-    const run = actingRun();
-    const row = run ? world.db.prepare("SELECT goal FROM goal_tidy WHERE run = ?").get(run) : undefined;
-    const goal = row ? listGoals(world).find((one) => one.id === row.goal) : undefined;
-    if (!goal) return null;
-    return { goal, books: tidyBooks(world, goal.id), folder: goalPages(world, goal.id).folder };
+  /** The goal of the run that is acting, while its ticket is open: what it may read, write and cite. */
+  const mine = (world: World): { goal: GoalSummary; offered: Offered; folder: string } | null => {
+    const ticket = ticketOf(world, TIDY), offered = givenTo(world, ticket)?.offered;
+    const goal = offered ? listGoals(world).find((one) => one.id === ticket!.subject) : undefined;
+    return goal && offered ? { goal, offered, folder: goalPages(world, goal.id).folder } : null;
   };
   const NOT_HERE = "This run is not tidying a goal.";
   return [
@@ -481,11 +486,11 @@ export function tidyTools(deps: (world: World) => TidyDeps): ModuleTool[] {
       }),
       execute(world, params) {
         const here = mine(world);
-        if (!here?.books.offered) return NOT_HERE;
+        if (!here) return NOT_HERE;
         const { lang, library, notes } = deps(world);
-        const problems = noteProblems(lang, params, here.books.offered);
+        const problems = noteProblems(lang, params, here.offered);
         if (problems.length) return `Not written:\n${problems.map((problem) => `- ${problem}`).join("\n")}`;
-        const wrote = writeNote(world, notes, library, lang, here.goal, here.folder, params, here.books, Date.now());
+        const wrote = writeNote(world, notes, library, lang, here.goal, here.folder, params, here.offered, Date.now());
         return "error" in wrote ? wrote.error : `Written: ${wrote.page}.`;
       },
     }),

@@ -12,9 +12,9 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { createAutomation, getRun, updateSettings, withCoreContext, type World } from "@zirma/core";
+import { createAutomation, getRun, latestTicket, updateSettings, withCoreContext, type World } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
-import { attachPart, createGoal, createGoalsModule, goalDetail, tidyBooks } from "@zirma/module-goals";
+import { attachPart, createGoal, createGoalsModule, goalDetail } from "@zirma/module-goals";
 import { createNotesModule, createPage, savePage, type Library } from "@zirma/module-notes";
 import { addTodo, completeTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { openHome } from "@zirma/server";
@@ -143,7 +143,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
 
     // The home node's own clock asks the job; with the goal left alone, the tidy is due.
     const begun = tickModuleJobs(home, Date.now() + 1000);
-    const runId = begun.find((one) => one.job === "goal-tidy")?.runId ?? tidyBooks(world, goal).run;
+    const runId = begun.find((one) => one.job === "goal-tidy")?.runId ?? latestTicket(world, { module: "goal", job: "tidy", subject: goal })?.run;
     if (!runId) throw new Error(`no tidy was started (${logs.slice(-2).join(" | ")})`);
     outcome.request = getRun(world, runId).run.goal;
     for (const deadline = Date.now() + 240_000; ;) {

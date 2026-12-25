@@ -71,9 +71,8 @@ test("modules never query the core's tables", () => {
 });
 
 /** Columns of a module's tables that name a run and are not about how a job stands: which run wrote a line, shown with
- * its conversation as where the line came from. And goal mode's tidying, which moves onto a job ticket on feat/goals
- * before goal mode is merged back (docs/design/goals-branch.md). */
-const NOT_A_JOB = new Set(["note_history.run_id", "note_marks.run_id", "goal_tidy.run"]);
+ * its conversation as where the line came from. */
+const NOT_A_JOB = new Set(["note_history.run_id", "note_marks.run_id"]);
 
 /** How a module's background job stands is its job ticket's to say (docs/design/job-runs.md): a module never asks how
  * a run stands, nor keeps a run's id to ask it later. */

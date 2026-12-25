@@ -404,6 +404,8 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         instructions: (world) => tidyInstructions(lang(world)),
         tools: tidyTools(tidy),
         due: (world, clock) => tidyDue(world, clock, tidy(world)),
+        // When the last note still holds, a tidy rightly writes none.
+        doneWhenCompleted: true,
       },
     },
     snapshot,

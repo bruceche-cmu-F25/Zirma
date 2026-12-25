@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CORE_MIGRATIONS, listEvents, localDate, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
-import { invokeOp, jobProfiles, runQuery, type JobClock, type JobRun } from "@zirma/module-kit";
+import { CORE_MIGRATIONS, finishRun, latestTicket, listEvents, localDate, openTicket, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
+import { invokeOp, jobProfiles, runQuery, type JobRun } from "@zirma/module-kit";
 import { createNotesModule, createPage, listHistory, savePage } from "@zirma/module-notes";
 import { addTodo, completeTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { createGoalsModule, indexGoals, tidyBooks, type GoalDetail } from "../src/index.ts";
@@ -50,17 +50,16 @@ function setup(locale: "zh" | "en" = "en") {
     if (!read) createPage(world, library, { parent: page.slice(0, page.lastIndexOf("/")), title: page.slice(page.lastIndexOf("/") + 1), text });
     else assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text }).ok);
   };
-  const states = new Map<string, "unfinished" | "completed" | "failed" | "gone">();
-  const clock = (now: number): JobClock => ({ now, runState: (run) => states.get(run) ?? "gone" });
-  const due = (now: number): JobRun | null => module.jobs!.tidy.due!(world, clock(now));
+  const due = (now: number): JobRun | null => module.jobs!.tidy.due!(world, { now });
   /** A run as the home node starts one for a due job, taken up by the executor (it holds the run's lease). */
   const start = (job: JobRun): string => {
     const id = submitRun(world, { requestId: job.requestId, goal: job.goal, profile: "goal-tidy" }).run.id;
     world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + HOUR).toISOString(), id);
-    states.set(id, "unfinished");
-    job.started(id, `ticket-${id}`);
+    world.tx(() => job.started(id, openTicket(world, { module: "goal", job: "tidy", subject: job.subject ?? null, run: id, completes: module.jobs!.tidy.doneWhenCompleted }).id));
     return id;
   };
+  /** The run stops, and its ticket is settled with it. */
+  const stop = (run: string, status: "completed" | "failed") => finishRun(world, run, "test", { status });
   const tools = jobProfiles(world, [module])["goal-tidy"].tools;
   const call = (run: string, name: string, params: Record<string, unknown>) =>
     withCoreContext({ actor: "alfred", run: { id: run, owner: "test" } }, () => tools.find((one) => one.name === name)!.execute(params, new AbortController().signal)) as string;
@@ -69,11 +68,11 @@ function setup(locale: "zh" | "en" = "en") {
     op("goal.attach", { id: on, part: `todo:${id}` });
     return id;
   };
-  return { root, world, module, notes, library, op, goal, detail, file, write, states, due, start, call, todo, tools, reads: () => reads };
+  return { root, world, module, notes, library, op, goal, detail, file, write, due, start, stop, call, todo, tools, reads: () => reads };
 }
 
 test("with nothing recorded since the last tidy, no run is started", () => {
-  const { goal, due, start, states } = setup();
+  const { goal, due, start, stop } = setup();
   goal("Train a small model on my own");
   const now = Date.now();
   assert.equal(due(now), null, "the goal was only just made: it is left alone first");
@@ -84,18 +83,18 @@ test("with nothing recorded since the last tidy, no run is started", () => {
 
   const run = start(first);
   assert.equal(due(now + 7 * MINUTE), null, "one tidy of a goal at a time");
-  states.set(run, "completed");
+  stop(run, "completed");
   assert.equal(due(now + 8 * MINUTE), null, "it read everything; nothing has been recorded since");
   assert.equal(due(now + 3 * HOUR), null);
 });
 
 test("the request says what the user did, tagged, and names the next piece by rule", () => {
-  const { world, goal, detail, write, due, start, states, todo } = setup();
+  const { world, goal, detail, write, due, start, stop, todo } = setup();
   const ml = goal("Train a small model on my own");
   const folder = detail(ml).pages.folder;
   const base = Date.now();
   const first = start(due(base + 6 * MINUTE)!);
-  states.set(first, "completed");
+  stop(first, "completed");
 
   const done = todo("Finish chapter 2", ml);
   const exercises = todo("Chapter 3 exercises", ml);
@@ -126,7 +125,7 @@ test("the request says what the user did, tagged, and names the next piece by ru
 });
 
 test("the note is written in its shape, as Zirma's, and is not news to the next look", () => {
-  const { world, goal, detail, write, due, start, states, call, todo, file } = setup();
+  const { world, goal, detail, write, due, start, stop, call, todo, file } = setup();
   const ml = goal("Train a small model on my own");
   const folder = detail(ml).pages.folder;
   const exercises = todo("Chapter 3 exercises", ml);
@@ -146,7 +145,7 @@ test("the note is written in its shape, as Zirma's, and is not news to the next 
   assert.equal(tidyBooks(world, ml).noted?.next, `todo:${exercises}`);
   assert.ok(listEvents(world, { subject: `goal:${ml}` }).events.some((event) => event.kind === "goal.tidied"));
 
-  states.set(run, "completed");
+  stop(run, "completed");
   assert.equal(due(Date.now() + 20 * MINUTE), null, "its own note does not call for another tidy");
 });
 
@@ -180,13 +179,13 @@ test("with nothing in the user's hands the note may only ask", () => {
 });
 
 test("the user's own change to the note is what the next tidy starts from", () => {
-  const { goal, detail, due, start, states, call, todo, write, file } = setup();
+  const { goal, detail, due, start, stop, call, todo, write, file } = setup();
   const ml = goal("Train a small model on my own");
   const folder = detail(ml).pages.folder;
   todo("Chapter 3 exercises", ml);
   const run = start(due(Date.now() + 6 * MINUTE)!);
   call(run, "goal_note", { next: { text: "Do the chapter's exercises.", sources: [] } });
-  states.set(run, "completed");
+  stop(run, "completed");
 
   write(`${folder}/Now`, file(`${folder}/Now`).replace("Do the chapter's exercises.", "Only exercises 3.4.1 and 3.4.2 tonight."));
   assert.equal(due(Date.now() + 20 * MINUTE), null, "their change of the note alone is not news about the goal");
@@ -196,11 +195,11 @@ test("the user's own change to the note is what the next tidy starts from", () =
 });
 
 test("asked for, a tidy is due at once; after one failed, the next waits", () => {
-  const { op, goal, due, start, states } = setup();
+  const { op, goal, due, start, stop } = setup();
   const ml = goal("Train a small model on my own");
   const base = Date.now();
   const first = start(due(base + 6 * MINUTE)!);
-  states.set(first, "completed");
+  stop(first, "completed");
   assert.equal(due(base + 7 * MINUTE), null);
 
   assert.deepEqual(op("goal.tidy", { id: ml }), { goal: ml });
@@ -208,7 +207,7 @@ test("asked for, a tidy is due at once; after one failed, the next waits", () =>
   assert.ok(asked);
   assert.match(asked.goal, /Why now: the user asked for it\./);
   const run = start(asked);
-  states.set(run, "failed");
+  stop(run, "failed");
   assert.equal(due(base + 9 * MINUTE), null, "asked once: it is not asked again by itself");
 
   op("goal.update", { id: ml, sentence: "Train a small model on my own, by June" });
@@ -218,13 +217,13 @@ test("asked for, a tidy is due at once; after one failed, the next waits", () =>
 });
 
 test("a new day calls for a tidy only when something of the goal has a date or waits on someone", () => {
-  const { world, goal, due, start, states, todo } = setup();
+  const { world, goal, due, start, stop, todo } = setup();
   const quiet = goal("Read more poetry"), job = goal("A backend offer by March");
   const base = Date.now();
-  for (let i = 0; i < 2; i++) { const run = start(due(base + 6 * MINUTE)!); states.set(run, "completed"); }
+  for (let i = 0; i < 2; i++) { const run = start(due(base + 6 * MINUTE)!); stop(run, "completed"); }
   todo("Hear back from D", job, { waitingOn: "D's recruiter" });
   const run = start(due(Date.now() + 6 * MINUTE)!);
-  states.set(run, "completed");
+  stop(run, "completed");
   assert.equal(due(Date.now() + 30 * MINUTE), null);
 
   // Noon of the day after the last tidy began, by the user's clock.
@@ -237,7 +236,7 @@ test("a new day calls for a tidy only when something of the goal has a date or w
   // A day, or two when the first tidy's clock had already gone past midnight.
   assert.match(daily.goal, new RegExp(`waiting on D's recruiter, ${daysWaiting(world, "Hear back from D", nextNoon)} day\\(s\\) now`));
   const again = start(daily);
-  states.set(again, "completed");
+  stop(again, "completed");
   assert.equal(due(nextNoon + HOUR), null, "once a day, and never for the goal with nothing dated");
   assert.equal(tidyBooks(world, quiet).runs, 0);
   assert.ok(nextNoon - base < 2 * DAY);
@@ -261,6 +260,51 @@ test("the job's tools act only for the run that is tidying, and read only that g
   const [mine, theirs] = tidied.startsWith("Train") ? [`${folder}/Chapter 3`, `${elsewhere}/Résumé`] : [`${elsewhere}/Résumé`, `${folder}/Chapter 3`];
   assert.match(call(run, "goal_page", { page: `page:${mine}` }), /^<page id=".*">\n/);
   assert.equal(call(run, "goal_page", { page: theirs }), "That page is not one of this goal's.");
+});
+
+test("a tidy whose run has stopped writes nothing more, and is tried again: in half an hour, and after three in a row in six", () => {
+  const { goal, due, start, stop, call } = setup();
+  goal("Train a small model on my own");
+  let now = Date.now() + 6 * MINUTE;
+  for (const wait of [30 * MINUTE, 30 * MINUTE, 6 * HOUR]) {
+    const run = start(due(now)!);
+    stop(run, "failed");
+    assert.equal(call(run, "goal_note", { next: { text: "Anything?", sources: [] } }), "This run is not tidying a goal.");
+    // Counted from when the run stopped, by the world's clock.
+    const stopped = Date.now();
+    assert.equal(due(stopped + wait - MINUTE), null, "not before the wait is over");
+    now = stopped + wait + MINUTE;
+    assert.ok(due(now), "then it is tried again, with what it had not read");
+  }
+});
+
+test("a world from before job tickets goes on where its tidies were", () => {
+  const { root, notes, module, world: made, goal } = setup();
+  const [read, going, lost, never] = ["Read more poetry", "Learn to sail", "A backend offer by March", "Train a small model"].map(goal);
+  made.close();
+  const path = join(mkdtempSync(join(tmpdir(), "zirma-goal-tidy-old-")), "world.sqlite");
+  const all = [...CORE_MIGRATIONS, ...notes.migrations, ...todoModule.migrations, ...module.migrations];
+  const before = openWorld(path, all.filter((one) => one.id !== "goal:6"));
+  const run = submitRun(before, { requestId: "old", goal: "x", profile: "goal-tidy" }).run.id;
+  const put = before.db.prepare("INSERT INTO goal_tidy (goal, seq, at, day, runs, run, run_seq, run_at, failed, asked, note_fp, offered, noted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  const offered = JSON.stringify({ tags: { goal: "[[Goal]]" }, next: null, stopped: null }), noted = JSON.stringify({ next: "todo:1", stopped: null });
+  const day = "2026-12-20", at = `${day}T10:00:00.000Z`, later = `${day}T12:00:00.000Z`;
+  put.run(read, 41, at, day, 2, null, null, null, null, null, "fp", null, noted);
+  put.run(going, 12, at, day, 1, run, 50, later, null, null, null, offered, null);
+  put.run(lost, 0, null, day, 1, "no-such-run", 60, later, null, null, null, offered, null);
+  before.close();
+
+  const world = openWorld(path, all);
+  const stands = (id: string) => { const one = latestTicket(world, { module: "goal", job: "tidy", subject: id }); return one && [one.state, one.ended]; };
+  assert.deepEqual(tidyBooks(world, read), { goal: read, seq: 41, at, day, runs: 2, failed: null, asked: null, noteFp: "fp", noted: { next: "todo:1", stopped: null } });
+  assert.deepEqual([stands(read), stands(going), stands(lost), stands(never)], [["done", null], ["open", null], ["ended", "gone"], null]);
+  assert.equal(tidyBooks(world, going).seq, 12, "the one under way has not come off yet");
+  world.db.prepare("UPDATE core_runs SET state = 'running', lease_owner = 'test', lease_until = ? WHERE id = ?").run(new Date(Date.now() + HOUR).toISOString(), run);
+  finishRun(world, run, "test", { status: "completed" });
+  assert.deepEqual([tidyBooks(world, going).seq, tidyBooks(world, going).at], [50, later], "it came off after the change of version: the log is read from there");
+  assert.equal(tidyBooks(world, lost).seq, 0);
+  world.close();
+  rmSync(root, { recursive: true, force: true });
 });
 
 test("a goal whose own file says `tidy: off` is tidied only when asked", () => {
@@ -288,11 +332,11 @@ test("a goal put away is tidied only when asked, and what happened meanwhile is 
 });
 
 test("a look with nothing recorded opens none of the goal's files", () => {
-  const { goal, due, start, states, reads } = setup();
+  const { goal, due, start, stop, reads } = setup();
   goal("Train a small model on my own");
   const now = Date.now();
   const run = start(due(now + 6 * MINUTE)!);
-  states.set(run, "completed");
+  stop(run, "completed");
   assert.equal(due(now + 7 * MINUTE), null);
 
   const before = reads();
@@ -347,13 +391,13 @@ test("a folder made when the plan was called the route is read the same, and sho
 });
 
 test("the workbench a new goal starts with is not shown to the model; a quick note kept from it is", () => {
-  const { goal, detail, library, write, due, start, states } = setup();
+  const { goal, detail, library, write, due, start, stop } = setup();
   const ml = goal("Train a small model on my own");
   const pages = detail(ml).pages;
   assert.ok(pages.bench && library.read(pages.bench), "the goal was made with its cover");
   const first = due(Date.now() + 6 * MINUTE)!;
   assert.doesNotMatch(first.goal, /Workbench|widget:/, "the first tidy is not given the cover, by its name or by its words");
-  states.set(start(first), "completed");
+  stop(start(first), "completed");
 
   write(`${pages.folder}/Quick notes`, "## 2026-12-06\n\nAsk Sam which chapter the group is on.\n");
   const job = due(Date.now() + 6 * MINUTE)!;
@@ -362,11 +406,11 @@ test("the workbench a new goal starts with is not shown to the model; a quick no
 });
 
 test("arranging the workbench is not something happening to the goal", () => {
-  const { goal, detail, write, due, start, states } = setup();
+  const { goal, detail, write, due, start, stop } = setup();
   const ml = goal("Train a small model on my own");
   const folder = detail(ml).pages.folder;
   const first = start(due(Date.now() + 6 * MINUTE)!);
-  states.set(first, "completed");
+  stop(first, "completed");
 
   const doors = "```zirma\nwidget: doors\n- Course | https://example.com/course\n```\n";
   write(`${folder}/Workbench`, doors);

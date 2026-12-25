@@ -1,7 +1,7 @@
 /** The goals module's rules (docs/design/goals.md 4.1): a goal is a folder in the notes; its files are the truth.
  * `goal_goals` is an index of them that can be dropped and built again. */
 import { existsSync, readdirSync } from "node:fs";
-import { conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, Refused, type Migration, type World } from "@zirma/module-kit";
+import { carryTicket, conversationsAbout, localDate, newId, orElse, proposalsOf, recordDomainEvent, Refused, TICKET_KEY, type Migration, type World } from "@zirma/module-kit";
 import { type Library, type NotesPages, safeName } from "@zirma/module-notes";
 import { BENCH_NAMES, parsePage, setProperty } from "@zirma/module-notes/markdown";
 import { BENCHES_MIGRATIONS, readBenches } from "./bench-page.ts";
@@ -89,6 +89,28 @@ CREATE TABLE goal_stopped (
   automation TEXT NOT NULL,
   PRIMARY KEY (goal, automation)
 ) STRICT;`,
+}, {
+  // A tidy's run is a job ticket now (core job-tickets.ts, docs/design/job-runs.md): how it stands is the ticket's, and
+  // what it was given is kept by the ticket's id: how far in the log it read (`seq`), when it began (`at`), and what it
+  // may cite (`offered`). How far the last tidy that came off had read is its done ticket's, so `goal_tidy` keeps
+  // neither that nor a run. Its `failed` is only when looking at the goal went wrong, before there was a run.
+  id: "goal:6",
+  sql: `
+CREATE TABLE goal_tidy_given (
+  ticket TEXT PRIMARY KEY NOT NULL ${TICKET_KEY},
+  seq INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  offered TEXT
+) STRICT;`,
+  apply(db) {
+    const given = db.prepare("INSERT INTO goal_tidy_given (ticket, seq, at, offered) VALUES (?, ?, ?, ?)");
+    for (const row of db.prepare("SELECT goal, seq, at, run, run_seq, run_at, offered FROM goal_tidy").all()) {
+      const job = { module: "goal", job: "tidy", subject: row.goal as string, completes: true };
+      if (row.at) given.run(carryTicket(db, { ...job, run: null, was: "done", at: row.at as string }), row.seq as number, row.at as string, null);
+      if (row.run) given.run(carryTicket(db, { ...job, run: row.run as string, was: "open", at: row.run_at as string }), row.run_seq as number, row.run_at as string, row.offered as string | null);
+    }
+    for (const column of ["seq", "at", "run", "run_seq", "run_at", "offered"]) db.exec(`ALTER TABLE goal_tidy DROP COLUMN ${column}`);
+  },
 }];
 
 /** What a goal's folder and files are called when Zirma makes them, in the user's language. A folder made in the
