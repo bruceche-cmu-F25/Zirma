@@ -6,9 +6,9 @@ import type { World } from "@zirma/module-kit";
 import { recordStep } from "./history.ts";
 import { keptRow, noteKept } from "./layer-store.ts";
 import { inZirma, type Library, parentOf } from "./library.ts";
-import { linkPage, parsePage, type SourceBlock, withRowPages } from "./markdown/index.ts";
+import { linkPage, linkSays, parsePage, type SourceBlock, withRowPages } from "./markdown/index.ts";
 import { movedPath } from "./follow.ts";
-import { indexOne, pageResolver, type PageResolver } from "./page-index.ts";
+import { indexOne, pageResolver, pathResolver, type PageResolver } from "./page-index.ts";
 import { pageWrites } from "./writes.ts";
 
 /** What names the page before it moves, read then: after the move the names no longer find it. */
@@ -26,10 +26,11 @@ function pagesWithParts(world: World): string[] {
 }
 
 /** Which page a component's row leads to, from the page it is on: one beside that page or under its folder by its path
- * there, else the page a link of that name finds. */
+ * there, else the page a link of that name finds. A name no link can say (`C# 入门`) is looked up as it is. */
 function rowResolver(world: World): PageResolver {
-  const resolve = pageResolver(world);
+  const link = pageResolver(world), path = pathResolver(world);
   return (target, from) => {
+    const resolve = linkSays(target) ? link : path;
     const folder = from ? parentOf(from) : null;
     const near = folder ? `${folder}/${target}` : null;
     const found = near ? resolve(near, from) : null;

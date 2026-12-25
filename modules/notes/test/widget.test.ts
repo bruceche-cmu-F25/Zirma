@@ -175,6 +175,45 @@ test("a door is a row: a name and where it leads, a web address or a page", () =
   }
 });
 
+/** Names a file can have from another app: with a mark a link reads as its own, or with white space at an end. */
+const MARKED = ["C# 入门", "x^2", "a|b", "题目[1", "题目]1", "[[草稿]]", "#标签", "a | pin", "a | found | why", "100% #1", "a%23b#c", "课/C# 入门", "C#/讲义", "计划 ", "a#b.md"];
+
+test("a row leads to a page whose name has a mark of a link's in it: #, ^, |, [ or ]", () => {
+  for (const target of MARKED) {
+    const to = { kind: "page" as const, target };
+    assert.deepEqual(doorTo(writeDoor({ name: "", to })), to, target);
+    assert.deepEqual(readDoor(writeDoor({ name: "我的", to })), { name: "我的", to }, target);
+    // With each mark a link's row can have after it, too.
+    for (const link of [{ name: "", to, pin: false }, { name: "我的", to, pin: true }, { name: "", to, pin: false, found: "因为 | 它" }]) {
+      const back = readLink(writeLink(link))!;
+      assert.deepEqual({ ...back, found: undefined }, { ...link, found: undefined }, target);
+      assert.equal(back.found === undefined, link.found === undefined, target);
+    }
+  }
+  assert.equal(writeDoor({ name: "", to: { kind: "page", target: "课/C# 入门" } }), "zirma://page/课/C%23%20入门", "said so that it can still be read in the file");
+});
+
+test("a page's name with a % in it is written and read as it is", () => {
+  for (const target of ["100%", "50% off", "100%23", "a%7Cb", "%E8%AE%A1", "%"]) {
+    const to = { kind: "page" as const, target };
+    assert.equal(writeDoor({ name: "", to }), `${target}.md`);
+    assert.deepEqual(doorTo(`${target}.md`), to);
+  }
+});
+
+test("a row from before leads where it led, whatever marks are in it", () => {
+  const page = (target: string) => ({ kind: "page", target });
+  for (const [row, to] of [
+    ["计划.md", page("计划")], ["目标/学习/计划.MD", page("目标/学习/计划")], ["[[计划#目标|怎么走]]", page("计划")], ["题目表", page("题目表")],
+    // A name a link takes apart was read as the page before the mark, or after the bar; it still is.
+    ["C# 入门.md", page("C")], ["x^2.md", page("x")], ["a|b.md", page("b")], ["题目[1].md", null],
+    // Letters that look like an address's are the name's own.
+    ["100%23.md", page("100%23")], ["C%23 入门.md", page("C%23 入门")], ["page/C%23.md", page("page/C%23")],
+  ] as const) assert.deepEqual(readDoor(row)?.to ?? null, to, row);
+  // An address that is not one of ours, or says no page, leads nowhere.
+  for (const row of ["zirma://page/", "zirma://page/50%", "zirma://pages/a", "[[zirma://nowhere]].md"]) assert.equal(readDoor(row), null, row);
+});
+
 test("quick notes go under their day, at the end of the page; the user's own lines stay", () => {
   assert.equal(appendJot("", " 链式法则从后往前乘 \n", "2026-12-06"), "## 2026-12-06\n\n链式法则从后往前乘\n");
   assert.equal(appendJot("---\ncreated: 2026-12-01\n---\n", "一", "2026-12-06"), "---\ncreated: 2026-12-01\n---\n## 2026-12-06\n\n一\n");
