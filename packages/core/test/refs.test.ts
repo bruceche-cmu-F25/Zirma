@@ -160,6 +160,23 @@ test("a renamed page keeps its conversations, the pages under it too when they m
   assert.deepEqual(ids(conversationsAbout(world, "note", "Big data/L17")), [below], "without `under`, the pages below stay");
 });
 
+test("a page with an emoji in its name takes the conversations of the pages under it along, whether the name keeps it or not", (t) => {
+  const world = open(t);
+  const now = Date.UTC(2026, 11, 3, 9, 0, 0);
+  const top = ask(world, { open: "🚀 Trip", now });
+  const below = ask(world, { open: "🚀 Trip/Day 🌧", now: now + MINUTE });
+  const elsewhere = ask(world, { open: "🚀 Trips", now: now + 2 * MINUTE });
+  let from = "🚀 Trip";
+  for (const to of ["Trip", "🏝️🚀 Trip", "𠮷/👩‍💻"]) {
+    followRefs(world, "note", { from, to, under: true });
+    assert.deepEqual(ids(conversationsAbout(world, "note", to)), [top], to);
+    assert.deepEqual(ids(conversationsAbout(world, "note", `${to}/Day 🌧`)), [below], to);
+    assert.deepEqual(conversationsAbout(world, "note", `${from}/Day 🌧`), []);
+    from = to;
+  }
+  assert.deepEqual(ids(conversationsAbout(world, "note", "🚀 Trips")), [elsewhere], "a page whose name only starts the same stays");
+});
+
 test("a world that had runs before the table finds them: asked from a page, and the pages brought in", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "zirma-refs-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

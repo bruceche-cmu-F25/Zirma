@@ -192,6 +192,66 @@ test("a page seen moved in the folder takes only what is its own: the pages unde
   assert.equal(movedPath(UNDER, { from: PAGE, to: "x", under: true }), "x/附录");
 });
 
+test("a name with an emoji, or any character JavaScript counts as two, moves what is kept under it to the right path", () => {
+  // SQLite counts an emoji as one character and JavaScript as two: a cut measured in one and made in the other
+  // loses the slash, or takes one too many.
+  for (const [from, to] of [["🚀 旅行", "旅行"], ["旅行", "🚀 旅行"], ["🚀 旅行", "🏝️🚀 旅行"], ["归档/𠮷野家 👩‍💻", "👩‍💻/店"]]) {
+    const { world } = setup();
+    // The page beside it starts the same and is not under it.
+    keep(world, [from, `${from}/第一天 🌧`, `${from}/第一天 🌧/票`, `${from}记`]);
+    for (const [table, follow] of Object.entries(NOTE_TABLES)) {
+      if (typeof follow === "function") assert.ok(world.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, `${table} follows, so this test keeps rows in it`);
+    }
+    world.tx(() => followPage(world, { from, to, under: true }));
+    assert.deepEqual(where(world, 0), everywhere(to, from.includes("/") ? null : to), `${from} → ${to}`);
+    assert.deepEqual(where(world, 1), everywhere(`${to}/第一天 🌧`));
+    assert.deepEqual(where(world, 2), everywhere(`${to}/第一天 🌧/票`));
+    assert.deepEqual(where(world, 3), everywhere(`${from}记`));
+  }
+});
+
+test("a page with an emoji seen moved in the folder takes what is its own, and the pages under it theirs as each is seen", () => {
+  const { world } = setup();
+  const from = "🚀 旅行", to = "旅行";
+  keep(world, [from, `${from}/第一天`]);
+  world.tx(() => followPage(world, { from, to, under: false }));
+  assert.deepEqual(where(world, 0), everywhere(to, to, from));
+  assert.deepEqual(where(world, 1), everywhere(`${from}/第一天`));
+  world.tx(() => followPage(world, { from: `${from}/第一天`, to: `${to}/第一天`, under: false }));
+  assert.deepEqual(where(world, 1), everywhere(`${to}/第一天`, null, `${from}/第一天`));
+});
+
+test("renaming a page with an emoji in Zirma, then its folder in another app: the pages under it keep their history, order and conversations", () => {
+  const { root, world, library, write } = setup();
+  mkdirSync(join(root, "🚀 旅行"));
+  write("🚀 旅行", "# 旅行\n");
+  write("🚀 旅行/第一天", "到了。\n");
+  write("🚀 旅行/第二天", "爬山。\n");
+  const days = (parent: string) => [`${parent}/第一天`, `${parent}/第二天`];
+  days("🚀 旅行").forEach((id, i) => {
+    world.db.prepare("INSERT INTO note_order (id, rank) VALUES (?, ?)").run(id, 1 - i);
+    world.db.prepare("INSERT INTO note_history (id, page, at, actor, kind) VALUES (?, ?, ?, 'user', 'edit')").run(`h${i}`, id, AT);
+  });
+  const talk = submitRun(world, { requestId: "r1", goal: "几点到的？", profile: "assistant", context: { view: "note.list", open: { id: "🚀 旅行/第一天" } } }).run.conversationId;
+  const kept = () => ({
+    order: world.db.prepare("SELECT id FROM note_order ORDER BY rank DESC").all().map((row) => row.id),
+    history: world.db.prepare("SELECT page FROM note_history WHERE kind = 'edit' ORDER BY id").all().map((row) => row.page),
+    added: world.db.prepare("SELECT id FROM note_added WHERE id LIKE '%天' ORDER BY id").all().map((row) => row.id),
+  });
+  for (const title of ["旅行", "🏝️ 旅行"]) {
+    movePage(world, library, { id: title === "旅行" ? "🚀 旅行" : "旅行", title });
+    assert.deepEqual(kept(), { order: days(title), history: days(title), added: days(title) }, title);
+    assert.deepEqual(conversationsAbout(world, "note", `${title}/第一天`).map((one) => one.id), [talk]);
+  }
+  // The files moved in another app: each page is matched as it is seen.
+  renameSync(join(root, "🏝️ 旅行.md"), join(root, "归来.md"));
+  renameSync(join(root, "🏝️ 旅行"), join(root, "归来"));
+  indexLibrary(world, library);
+  assert.deepEqual(kept().history, days("归来"));
+  assert.deepEqual(kept().added, days("归来"));
+  assert.deepEqual(conversationsAbout(world, "note", "归来/第一天").map((one) => one.id), [talk]);
+});
+
 test("a file moved in another app keeps its place and Zirma's open suggestion for it, not only its history", () => {
   const { root, world, library, write } = setup();
   write("草稿", "# 草稿\n\n第一段。\n");

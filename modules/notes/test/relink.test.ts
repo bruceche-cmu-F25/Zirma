@@ -10,6 +10,7 @@ import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { createNotesModule, indexLibrary } from "../src/index.ts";
 import { movePage } from "../src/domain.ts";
 import { flipHistory } from "../src/history.ts";
+import { writeDoor } from "../src/markdown/index.ts";
 
 const block = (...lines: string[]) => `\`\`\`zirma\n${lines.join("\n")}\n\`\`\`\n`;
 const links = (...rows: string[]) => block("widget: links", ...rows.map((row) => `- ${row}`));
@@ -93,4 +94,60 @@ test("code and words that only look like a component are left alone", () => {
   const { read, move } = setup({ "学/笔记": page, "学/计划": "x\n" });
   assert.deepEqual(move("学/计划", { title: "安排" }).changed, []);
   assert.equal(read("学/笔记"), page);
+});
+
+/* A page's name can have a mark of a link's in it (`C# 入门`) when another app made the file: a row says such a page by
+ * its address (widget.ts `writeDoor`). */
+
+const row = (target: string) => writeDoor({ name: "", to: { kind: "page", target } });
+
+test("a row that leads to a page with a mark in its name follows it, taken back and done again too", () => {
+  for (const name of ["C# 入门", "x^2", "a|b", "题目[1]", "100% #1"]) {
+    const before = links(`${row(name)} | pin`, `我的 | ${row(`学/${name}`)}`, "100%23.md"), after = links("新名字.md | pin", "我的 | 新名字.md", "100%23.md");
+    // Pages the name would be taken for, were it taken apart as a link's.
+    const { read, move, flip } = setup({ "学/工作台": before, [`学/${name}`]: "x\n", "学/C": "x\n", "学/x": "x\n", "学/b": "x\n", "学/100%23": "x\n" });
+    move(`学/${name}`, { title: "新名字" });
+    assert.equal(read("学/工作台"), after, name);
+    flip();
+    assert.equal(read("学/工作台"), links(`${row(name)} | pin`, `我的 | ${row(name)}`, "100%23.md"), name);
+    flip(true);
+    assert.equal(read("学/工作台"), after, name);
+  }
+});
+
+test("a page with a mark in its name, moved with the name it has, or under a page renamed, is still found", () => {
+  const { read, move } = setup({ "学/工作台": links(row("C# 入门"), row("讲义/a|b")), "学/C# 入门": "x\n", "学/讲义": "x\n", "学/讲义/a|b": "x\n", "别处": "x\n", "旧/C# 入门": "x\n" });
+  move("学/C# 入门", { parent: "别处" });
+  assert.equal(read("学/工作台"), links(row("别处/C# 入门"), row("讲义/a|b")));
+  move("学/讲义", { title: "课" });
+  assert.equal(read("学/工作台"), links(row("别处/C# 入门"), row("课/a|b")));
+});
+
+test("a folder with a mark in its name: the rows of its pages follow, by their path there or by the whole of it", () => {
+  const { read, move } = setup({ "C# 课/工作台": links("讲义/第 4 讲.md", "速查.md"), "C# 课/讲义/第 4 讲": "x\n", "C# 课/速查": "x\n", "旧/速查": "x\n", "甲/工作台": links(row("C# 课/速查")) });
+  move("C# 课/速查", { title: "小抄" });
+  assert.equal(read("C# 课/工作台"), links("讲义/第 4 讲.md", "小抄.md"));
+  assert.equal(read("甲/工作台"), links(row("C# 课/小抄")));
+  move("C# 课/讲义", { title: "课件" });
+  assert.equal(read("C# 课/工作台"), links("课件/第 4 讲.md", "小抄.md"));
+});
+
+test("a row from before, on a page in a folder with a mark in its name, still leads where it led", () => {
+  const { read, move } = setup({ "C# 课/工作台": links("讲义/一.md"), "讲义/一": "x\n", "C# 课/讲义/一": "x\n" });
+  move("讲义/一", { title: "二" });
+  assert.equal(read("C# 课/工作台"), links("讲义/二.md"));
+});
+
+test("a row to a page that is gone is never taken for the page its name begins with", () => {
+  const cover = links(row("C# 入门"), "C.md");
+  const { read, move } = setup({ "学/工作台": cover, "学/C": "x\n" });
+  move("学/C", { title: "C 语言" });
+  assert.equal(read("学/工作台"), links(row("C# 入门"), "C 语言.md"));
+});
+
+test("a row written by hand as a link says it, with a heading, still follows its page", () => {
+  const { read, move } = setup({ "学/工作台": links("计划#目标", "计划.md#目标 | pin", "[[计划#目标]]", "C# 入门.md"), "学/计划": "x\n", "学/C": "x\n", "学/C# 入门": "x\n" });
+  move("学/计划", { title: "安排" });
+  move("学/C", { title: "C 语言" });
+  assert.equal(read("学/工作台"), links("安排.md", "安排.md | pin", "安排.md", "C 语言.md"));
 });

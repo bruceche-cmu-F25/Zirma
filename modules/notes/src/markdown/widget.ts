@@ -5,6 +5,7 @@
  * - Problem bank | https://problems.example.com/all | pin
  * - https://course.example.edu/lecture-9
  * - Why the sort is stable | zirma://chat/8f2c
+ * - zirma://page/C%23%20in%20a%20week
  * ```
  *
  * Its first line that says anything is `widget: <name>`; a line `key: value` is one of its settings; a line that
@@ -18,7 +19,7 @@
  * its own (links) stays in the page with `hidden: yes`, so put back it has everything in it. Nothing here draws. */
 import { chatAddress, chatOf } from "@zirma/protocol";
 import type { Block } from "./model.ts";
-import { pageRef } from "./address.ts";
+import { linkSays, pageAddress, pageOfAddress, pageRef } from "./address.ts";
 import { parsePage } from "./parse.ts";
 
 export const WIDGET_LANG = "zirma";
@@ -257,7 +258,8 @@ export function benchShape(widgets: ReadonlyArray<Widget | null>): string {
 export type DoorTo =
   /** A web address. */
   | { kind: "web"; url: string }
-  /** A page of the notes, by its name or path (`计划`, `计划.md`, `[[计划]]`), found from the bench's folder. */
+  /** A page of the notes, by its name or path (`计划`, `计划.md`, `[[计划]]`), found from the bench's folder. `target` is
+   * that name as the page has it, marks and all (`C# 入门`): it is looked up as it is, not taken apart again. */
   | { kind: "page"; target: string }
   /** A conversation, by its address (`zirma://chat/<id>`, protocol `chatAddress`). */
   | { kind: "chat"; id: string };
@@ -273,20 +275,23 @@ const WEB = /^https?:\/\/[^\s<>]+$/i;
 const BARE_HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i;
 
 /** Where a door's words lead, or null when they are neither an address nor a page's name. `example.com/page` is taken
- * as https; a conversation's address is that conversation; a name that ends in `.md` or is written `[[so]]` is a page. */
+ * as https; a conversation's address is that conversation, and a page's that page; a name that ends in `.md` or is
+ * written `[[so]]` is a page. */
 export function doorTo(said: string): DoorTo | null {
   const where = said.trim().replace(/^<(.+)>$/, "$1");
   if (!where) return null;
   if (WEB.test(where)) return { kind: "web", url: where };
   const chat = chatOf(where);
   if (chat) return { kind: "chat", id: chat };
+  const path = pageOfAddress(where);
+  if (path) return { kind: "page", target: path };
   if (where.startsWith("[[") || /\.md$/i.test(where)) {
     const page = pageRef(where);
     return page ? { kind: "page", target: page.path } : null;
   }
   if (BARE_HOST.test(where) && !/\s/.test(where)) return { kind: "web", url: `https://${where}` };
   if (/^[a-z][a-z0-9+.-]*:/i.test(where)) return null;
-  return { kind: "page", target: where };
+  return { kind: "page", target: pageRef(where)?.path ?? where };
 }
 
 /** One row as a door: `name | where`, or `where` alone. Null for a row that leads nowhere. */
@@ -299,9 +304,14 @@ export function readDoor(row: string): Door | null {
   return to ? { name, to } : null;
 }
 
+/** How a row says a page: its path with `.md`; its address when that would be read as another page, or as none. No row
+ * meant anything by a page's address before, and a `%` in a `.md` name is still only a `%`, so the rows there were
+ * lead where they led. */
+const pageSaid = (path: string): string => (linkSays(path) ? `${path}.md` : pageAddress(path));
+
 /** A door as its row. */
 export function writeDoor(door: Door): string {
-  const where = door.to.kind === "web" ? door.to.url : door.to.kind === "chat" ? chatAddress(door.to.id) : `${door.to.target}.md`;
+  const where = door.to.kind === "web" ? door.to.url : door.to.kind === "chat" ? chatAddress(door.to.id) : pageSaid(door.to.target);
   const name = door.name.replace(/[|\n]/g, " ").replace(/\s+/g, " ").trim();
   return name ? `${name} | ${where}` : where;
 }

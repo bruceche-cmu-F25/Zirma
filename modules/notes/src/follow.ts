@@ -43,12 +43,13 @@ function about(column: string, page: string, under: boolean): { sql: string; val
   return { sql: `(${column} = ? OR substr(${column}, 1, length(?) + 1) = ? || '/')`, values: [page, page, page] };
 }
 
-/** Columns that hold a page's path. */
+/** Columns that hold a page's path. SQLite counts where the old path ends: JavaScript's `length` counts an emoji as
+ * two characters and `substr` as one, so its count would cut into what comes after. */
 function columns(table: string, ...names: string[]): Follow {
   return (world, { from, to, under }) => {
     for (const column of names) {
       const old = about(column, from, under);
-      world.db.prepare(`UPDATE ${table} SET ${column} = ? || substr(${column}, ?) WHERE ${old.sql}`).run(to, from.length + 1, ...old.values);
+      world.db.prepare(`UPDATE ${table} SET ${column} = ? || substr(${column}, length(?) + 1) WHERE ${old.sql}`).run(to, from, ...old.values);
     }
   };
 }
