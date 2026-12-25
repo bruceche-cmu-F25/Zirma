@@ -112,10 +112,21 @@ export interface GoalDetail extends GoalSummary {
   /** The turns of its main thread that asked Zirma to change a draft, each with the words the user said: what the
    * thread shows of such a turn's message. */
   revised: Array<{ runId: string; request: string }>;
+  /** The lists of to-dos agreed in its main thread (desk.md §17.3), oldest first, each a line under its turn. */
+  listed: GoalListed[];
 }
 
 /** A draft of the big picture or the method that the user agreed to in the main thread. */
 export interface GoalSettled { id: string; page: "picture" | "route"; runId: string | null; at: string }
+/** A list of to-dos Zirma proposed in the main thread that the user agreed to: how many of them, less what they left out. */
+export interface GoalListed { id: string; n: number; runId: string | null; at: string }
+
+/** One of the user's own notes or saved links, found for a goal (look.ts): a page by its id or a link by its address, what
+ * it is called, and where it is (the page it is under, the site it is on). */
+export interface FoundThing { ref: string; name: string; at: string }
+/** What one of a goal's automations came back with (results.ts): the run, the automation's name, the conversation it is
+ * in, when, and the first line of it. */
+export interface GoalResult { id: string; title: string; conversation: string; at: string; failed: boolean; line: string }
 
 /** The operations a device may ask of the goals module (POST /api/ops/<name>). Writing the big picture and the
  * route by hand is the notes' own save (POST /api/notes/save): they are pages of the notes. */
@@ -134,7 +145,7 @@ export interface GoalHands {
   doneThisWeek: number;
 }
 
-export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort"] as const;
+export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.next_add", "goal.next_take"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
 /** A web address's site as a desk keeps it for 「让 Zirma 看这个网站」: its host, lower-cased, without `www.`; null

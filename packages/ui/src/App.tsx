@@ -257,7 +257,7 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
   // another page, and on a goal it goes from under the overview to the foot of a page.
   const askDraft = useRef("");
   const askBar = (dock: boolean) => (
-    <AskBar dock={dock || undefined} cursor={cursor} kept={askDraft} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} door={talk.door} onDoor={talk.setDoor} shown={talk.shown}
+    <AskBar dock={dock || undefined} cursor={cursor} kept={askDraft} state={state} selected={selected} figure={figure} suggestions={view?.suggestions ?? []} find={barFind} page={current?.key} about={talk.about} onAbout={talk.setAbout} door={talk.door} onDoor={talk.setDoor} shown={talk.shown} holding={talk.holding}
       onAsk={talk.ask} onOpen={dock ? () => setSheet("zirma") : showZirma} onProposal={showProposal} onEvent={onEvent}
       onBack={dock ? showTabs : undefined} hint={(dock && !talk.place?.take ? undefined : talk.place?.hint) ?? view?.hint} extra={dock ? undefined : talk.place?.extra} take={talk.place?.take} />
   );

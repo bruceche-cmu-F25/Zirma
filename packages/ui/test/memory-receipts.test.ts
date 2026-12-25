@@ -53,3 +53,13 @@ test("a proposal's line says where it waits; what became of an older one while t
   assert.equal(describeReceipt(opened), "提议：「世界观的草稿」");
   assert.equal(describeReceipt(event("proposal.opened", { proposalId: "p3", title: "周五的会" })), "提议：「周五的会」，在「今天」里等你决定");
 });
+
+test("a theme's own words kept are one line; the list of goals read again is none", () => {
+  setLocale("en");
+  const worded = event("goal.worded", { goal: "g1", sentence: "Write it from scratch", was: "", page: "Learning/ML" });
+  const records = [event("goal.updated", { id: "g1" }), event("note.edited", { page: "Learning/ML" }), event("goal.indexed", {})];
+  const found = event("goal.found", { goal: "g1", items: [{ ref: "page:a", name: "A", at: "" }, { ref: "page:b", name: "B", at: "" }] });
+  assert.deepEqual(listedReceipts([...records, worded, found]), [worded, found]);
+  for (const one of [worded, found, event("goal.found", { goal: "g1", items: [] })])
+    assert.notEqual(describeReceipt(one), one.kind, `${one.kind} is said in words`);
+});

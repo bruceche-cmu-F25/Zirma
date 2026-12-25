@@ -8,7 +8,8 @@
  * browser pane (WebSheet.tsx). The seam is dragged to share the width (split.ts), and kept for each two.
  *
  * While something is dragged over it (a row of the side, an address, files), it says where it can be let go: beside a lone
- * one, at its left or its right; with two out, in the place of either, and which that is. */
+ * one, at its left or its right; with two out, in the place of either, and which that is. Over the main thread of a theme
+ * that is only starting, which asks for what the user has already, it is taken into the theme and nothing opens. */
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -57,8 +58,9 @@ export const bare = (item: string) => { const hash = item.indexOf("#"); return h
 /** What stands for an address held over the middle, whose words cannot be read before it is let go: some web page. */
 const SOME_ADDRESS = "https://address.invalid/";
 const ALL_KINDS = ["talk", "page", "web"] as const;
-/** What letting go over the middle does, once what was let go is known. */
-type Way = { side: Half } | { half: Half };
+/** What letting go over the middle does, once what was let go is known: it is only the theme's, it stands at a side of a
+ * lone one, or it takes the place of one of two. */
+type Way = { keep: true } | { side: Half } | { half: Half };
 
 export function Desk({ theme, middle, shareKey, where, notes, covers, hiddenPages, shared, flash, width, lead, near, talk, line, talkOn, foot, go, follow, onReplaced, forNotes }: {
   theme: Theme;
@@ -136,6 +138,10 @@ export function Desk({ theme, middle, shareKey, where, notes, covers, hiddenPage
       // The ask bar at its foot still takes a page into a question.
       const ask = element.querySelector<HTMLElement>(".dk-ask");
       const area = boxIn(mid, rect, ask?.offsetHeight ? ask.getBoundingClientRect().top - ASK_GAP : rect.bottom);
+      if (lone?.page === MAIN_TALK && !goal.sentence && talkOn(lone).id === null) {
+        if (!what || !isTheirs(theme, what)) out.push({ key: "keep", way: { keep: true }, label: t("desk.drop.keep", { name: goal.name }), icon: "plus", ...area });
+        continue;
+      }
       if (lone && hasRoom(desk, what)) {
         for (const side of ["left", "right"] as const) out.push({ key: side, way: { side }, label: t(side === "left" ? "desk.drop.left" : "desk.drop.right"), icon: "plus", ...area, left: area.left + (side === "right" ? area.width / 2 : 0), width: area.width / 2 });
         continue;
@@ -152,6 +158,7 @@ export function Desk({ theme, middle, shareKey, where, notes, covers, hiddenPage
       if (!first) return;
       // Whatever comes in is the theme's from then on; the rest of several is too, without being opened.
       theme.keep([first, ...rest].filter((one) => !isTheirs(theme, one)));
+      if ("keep" in way) return;
       // An address or a file is saved first, and meanwhile the user may have gone on: it stands beside what the drop was
       // beside, or in the place of what it was let go on, and only while that is still out.
       const was = now();
@@ -187,7 +194,7 @@ export function Desk({ theme, middle, shareKey, where, notes, covers, hiddenPage
           const drawn = talkOn(one), about = one.page !== MAIN_TALK && desk.talk?.id === drawn.id ? desk.talk?.about || null : null;
           return (
             <TalkSheet key={one.key} id={drawn.id} title={titleOf(one.page)} foot={active ? foot : undefined} talk={talk} line={line} keep={drawn.keep}
-              place={about ? { icon: isWeb(about) ? "globe" : "page", text: titleOf(about) } : null} talks={drawn.talks} blank={t("theme.main.ask", { name: goal.name })}
+              place={about ? { icon: isWeb(about) ? "globe" : "page", text: titleOf(about) } : null} talks={drawn.talks}
               sheet={place} start={start} end={<>{drawn.tools}{end}</>} />
           );
         }

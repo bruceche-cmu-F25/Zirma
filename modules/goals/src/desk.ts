@@ -30,10 +30,13 @@ export interface GoalBrowser {
 const VIEW = /^goal\./;
 /** The most pages of a folder that are listed by name; the rest are counted. */
 export const DESK_PAGES = 60;
+/** The most of any one list a model is told by name. */
+const LINES_MAX = 60;
 
-/** A link saved in Links, as the goals read it: only its address, its name and whether the user has looked at it
- * (`unread`, `seen`, `todo`). */
-export interface LinkLike { url: string; title: string; state: string }
+/** A link saved in Links, as the goals read it: its address, its name, whether the user has looked at it (`unread`,
+ * `seen`, `todo`), and what it is looked for by (look.ts): why it was saved, the page's own words for itself, its site
+ * and author, and the category it is in. */
+export interface LinkLike { url: string; title: string; state: string; note?: string; description?: string; site?: string; author?: string; topic?: string }
 /** The saved links as the goals read them. */
 export type GoalLinks = (world: World) => readonly LinkLike[];
 
@@ -150,7 +153,9 @@ export function formatDesk(desk: GoalDesk, web: DeskWeb | null = null): string {
     const page = `${web.title ? `"${web.title}" ` : ""}${web.url}`;
     lines.push(`${webInUse ? "In use now: a web page" : "Out beside it: a web page"}, ${page}. ${web.readable ? "The user lets you read this site for this goal: goal_web reads it." : "The user has not let you read this site for this goal; if they want you to, they press 「让 Zirma 看」 on the page's bar."}`);
   }
-  const list = (name: string, holds: readonly string[]) => { if (holds.length) lines.push(`${name}:`, ...holds.map((one) => `  - ${one}`)); };
+  const list = (name: string, holds: readonly string[]) => {
+    if (holds.length) lines.push(`${name}:`, ...holds.slice(0, LINES_MAX).map((one) => `  - ${one}`), ...(holds.length > LINES_MAX ? [`  - and ${holds.length - LINES_MAX} more`] : []));
+  };
   if (desk.next.length) list("Next, its open to-dos", desk.next);
   else lines.push("No open to-dos on it.");
   list("Kept at hand by the user", desk.hand);

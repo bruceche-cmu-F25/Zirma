@@ -63,8 +63,9 @@ export interface TurnLinks { open(module: string, view: string): void; title(key
  * `onGrow` says the reply got longer, for the list to keep its end in view. */
 
 /** `pause`: the time over the turn, when the talk paused before it (notes-agent.md §3.1b). `said`: what the user said,
- * when the turn's message is more than that (a change asked of a draft carries the draft with it; pages/goal/ThreadDrafts.tsx). */
-export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, links, said, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; links?: TurnLinks; said?: string; onGrow(): void }) {
+ * when the turn's message is more than that (a change asked of a draft carries the draft with it; pages/goal/ThreadDrafts.tsx).
+ * `drawn`: the receipts its page draws under it, which it does not list (Conversation.tsx `under`). */
+export const Turn = memo(function Turn({ run, receipts, activity, files, highlighted, askedOn, startedBy, latest, unread, held, versions, pause, links, said, drawn, onGrow }: { run: Run; unread: boolean; receipts: CoreEvent[]; activity: CoreEvent[]; files?: FileInfo[]; highlighted: boolean; askedOn?: string; startedBy?: string; latest: boolean; held: boolean; versions?: TurnVersions; pause?: string; links?: TurnLinks; said?: string; drawn?(event: CoreEvent): boolean; onGrow(): void }) {
   const api = useClient();
   // The stream ends a moment before the finished reply loads. The words stay up for that moment, so the reply does
   // not empty and fill again.
@@ -78,6 +79,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
   const [editing, setEditing] = useState<string | null>(null);
   const outcome = run.outcome;
   const runSteps = steps(activity);
+  const listed = listedReceipts(receipts).filter((event) => !drawn?.(event));
   const pages = links ? shownViews(activity) : [];
   const answers = activity.filter((event) => event.kind === "run.answered");
   const added = activity.filter((event) => event.kind === "run.steered");
@@ -153,9 +155,9 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
             <RunFailure run={run} />
             {run.state === "cancelled" && <p className="quiet">{t("run.cancelled")}</p>}
             {run.state === "interrupted" && <p className="problem">{t("run.interrupted")}</p>}
-            {receipts.length > 0 && (
+            {listed.length > 0 && (
               <ul className="receipts" aria-label={t("run.receipts")}>
-                {listedReceipts(receipts).map((event) => {
+                {listed.map((event) => {
                   const memory = memoryReceipt(event);
                   return memory ? <KeptReceipt key={event.id} memory={memory} /> : <li key={event.id}>{describeReceipt(event)}</li>;
                 })}

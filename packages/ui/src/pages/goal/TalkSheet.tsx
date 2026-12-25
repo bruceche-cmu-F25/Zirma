@@ -3,8 +3,8 @@
  * its name, the theme's other talks to change to, what it was asked about; across from that, 「记进笔记」 (the conversation
  * saved as a page of the folder, as 规整 saves one, note/Connect.tsx) and the middle's own buttons. It is on the paper
  * every conversation is on. Its turns are the conversation's own; its words are written in the ask bar at its foot, which
- * is the app's one bar drawn there (PageLine.placeAsk), so it has no composer of its own. In the main thread Zirma's
- * drafts of the big picture and the plan are drawn under the turns that wrote them (ThreadDrafts.tsx). */
+ * is the app's one bar drawn there (PageLine.placeAsk), so it has no composer of its own. The main thread draws more than
+ * its turns say (thread.ts): what Zirma found, kept and drafted there, under the turn that did. */
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import type { NotePage } from "@zirma/module-notes/types";
 import { t } from "../../i18n/index.ts";
@@ -18,7 +18,8 @@ import type { ChatProps } from "../../views/chats/Chats.tsx";
 import { useNotesAddresses } from "../note/addresses.ts";
 import { SaveCard, saveTalk } from "../note/Connect.tsx";
 import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
-import { ThreadDraftsContext } from "./ThreadDrafts.tsx";
+import { ThreadContext } from "./thread.ts";
+import { drawnHere } from "./ThreadTurn.tsx";
 
 /** What a conversation on the folder is drawn with (the Chats page's own, PageProps.chat). */
 export type DeskTalk = Pick<ChatProps, "highlighted" | "pageTitle" | "automationTitle" | "onEvent" | "onView">;
@@ -27,7 +28,7 @@ export type DeskTalk = Pick<ChatProps, "highlighted" | "pageTitle" | "automation
  * about), what the page is first called after, and the page it goes under. */
 export interface KeepTalk { library: string; pages: readonly NotePage[]; reads: string[]; name: string; parent: string | null }
 
-export function TalkSheet({ id, title, place, talks, blank, sheet, foot, talk, line, keep, start, end }: {
+export function TalkSheet({ id, title, place, talks, sheet, foot, talk, line, keep, start, end }: {
   /** Null for a main thread nothing has been said in yet. */
   id: string | null;
   /** What it is called. */
@@ -36,8 +37,6 @@ export function TalkSheet({ id, title, place, talks, blank, sheet, foot, talk, l
   place: TalkPlace | null;
   /** The theme's conversations, when there are others to change to. */
   talks: TalkChoice | null;
-  /** What stands in it while nothing has been said. */
-  blank: string;
   /** Where it stands in the middle. */
   sheet: SheetPlace;
   /** Where the ask bar goes, at its foot, while it is the one asked in. */
@@ -54,8 +53,7 @@ export function TalkSheet({ id, title, place, talks, blank, sheet, foot, talk, l
   const tell = useTell();
   const [saving, setSaving] = useState(false);
   const outside = useMemo(() => ({ quote: (text: string) => line?.bring({ text }) }), [line]);
-  const thread = useContext(ThreadDraftsContext);
-  const drafts = thread && thread.thread === id ? thread : null;
+  const main = useContext(ThreadContext), thread = main?.id === id ? main : null;
   const save = async (input: { title: string; parent: string | null; ask: string }) => {
     if (!keep || !id) return;
     await saveTalk(notes, tell, { library: keep.library, conversation: id, pages: keep.reads, ...input }, () => {
@@ -72,10 +70,10 @@ export function TalkSheet({ id, title, place, talks, blank, sheet, foot, talk, l
   return (
     <section className="dk-sheet dk-talk talk-paper" aria-label={title} {...sheetFrame(sheet)}>
       {head}
-      {id === null ? <div className="dk-talk-blank"><p>{blank}</p></div> : (
+      {id === null ? <div className="dk-talk-blank">{thread?.blank}</div> : (
         <CrashGuard part="panel" resetKey={id}>
           <Conversation key={id} id={id} highlighted={talk.highlighted} slim suggestions={[]} pageTitle={talk.pageTitle} automationTitle={talk.automationTitle}
-            onEvent={talk.onEvent} onView={talk.onView} onStarted={() => undefined} outside={outside} under={drafts?.under} said={drafts?.said} />
+            onEvent={talk.onEvent} onView={talk.onView} onStarted={() => undefined} outside={outside} under={thread?.under} drawn={thread ? drawnHere : undefined} said={thread?.said} />
         </CrashGuard>
       )}
       <div className="dk-ask" ref={foot} />

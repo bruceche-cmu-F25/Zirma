@@ -11,18 +11,23 @@
 import { actingTurn, defineModule, defineOp, defineQuery, defineTool, PartError, Refused, Type, userLocale, type World, type ZirmaModule } from "@zirma/module-kit";
 import { asRefused, type NotesPages } from "@zirma/module-notes";
 import { addThings, changeBench, goalThings, holdOnBench, makeBench, orderBenches, removeBench, restoreBench, sortThings, takeThings } from "./benches.ts";
-import { createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
+import { createGoal, ensurePage, goalDetail, indexGoals, listGoals, MIGRATIONS, NEXT_OP, removeGoal, restoreGoal, updateGoal, WRITE_OP, type Lang } from "./domain.ts";
 import { atDesk, deskOf, formatDesk, type DeskWeb, type GoalBrowser, type GoalLinks, type WebLike } from "./desk.ts";
 import { attachPart, detachPart, findGoal, formatHands, handsOf, type GoalTodos } from "./hands.ts";
+import { lookByLetter, lookFor, offerFound, FOUND_MAX } from "./look.ts";
+import { addNext, proposeNext, takeNext, NEXT_MAX, type GoalTodoList } from "./next.ts";
+import { keepPurpose } from "./purpose.ts";
+import { resultsOf } from "./results.ts";
 import { archiveGoal, listGroups, makeGroup, orderGroups, placeGoals, removeGroup, renameGroup, startReturned, unarchiveGoal } from "./shelf.ts";
 import { askTidy, tidyDue, tidyInstructions, tidyTools, type TidyDeps } from "./tidy.ts";
 import { draftPage, talksIn, threadGoal, threadWords, writePage } from "./thread.ts";
-import { BENCH_MAX, GOAL_HUES, SENTENCE_MAX, siteOf, type GoalsKept, type GoalsSnapshot } from "./types.ts";
+import { BENCH_MAX, GOAL_HUES, isOwn, sameItem, SENTENCE_MAX, siteOf, type BenchItem, type GoalsKept, type GoalsSnapshot, type GoalSummary } from "./types.ts";
 
 export * from "./types.ts";
 export * from "./format.ts";
 export { createGoal, goalDetail, indexGoals, listGoals, nameFrom, removeGoal, restoreGoal, updateGoal } from "./domain.ts";
 export { attachPart, detachPart, findGoal, handsOf, type GoalTodos, type TodoLike } from "./hands.ts";
+export type { GoalTodoList, NextTodo } from "./next.ts";
 export { atDesk, deskOf, formatDesk, DESK_PAGES, type DeskWeb, type GoalBrowser, type GoalDesk, type GoalLinks, type LinkLike, type WebLike } from "./desk.ts";
 export { askTidy, composeNote, noteProblems, pickNext, tidyBooks, tidyDue, tidyInstructions, TIDY_QUIET_MS, TIDIES_A_DAY, type NoteInput, type TidyBooks, type TidyDeps } from "./tidy.ts";
 
@@ -32,8 +37,11 @@ export interface GoalsOptions {
   /** The todo list as it stands, finished todos included, to say whose hands a goal's work is in (hands.ts).
    * Without it a goal has no todos on it. */
   todos?: GoalTodos;
-  /** The links saved in Links as they stand, to say of a desk's links which the user has looked at (desk.ts).
-   * Without it a desk's links are read from the cover page alone. */
+  /** The todo list again, to put on it what the user agreed to in a main thread, and to take that back (next.ts).
+   * Without it nothing can be. */
+  todoList?: GoalTodoList;
+  /** The links saved in Links as they stand, to say of a desk's links which the user has looked at (desk.ts), and to
+   * look through for a goal (look.ts). Without it a desk's links are read from the cover page alone. */
   links?: GoalLinks;
   /** The Mac app's browser pane, which on a desk shows the web page out in the middle (desk.ts). Without it there is
    * no web page to read. */
@@ -54,6 +62,9 @@ function refusing<T>(run: () => T): T {
 const said = (action: () => string): string => {
   try { return refusing(action); } catch (error) { if (error instanceof Refused) return error.message; throw error; }
 };
+/** What names a list agreed in a main thread, on each of its steps. */
+const Mark = Type.String({ pattern: "^[A-Za-z0-9_-]{1,64}$" });
+const DayField = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" }), HourField = Type.String({ pattern: "^\\d{2}:\\d{2}$" });
 const PartRef = Type.String({ minLength: 3, maxLength: 200, pattern: "^(todo|automation):.+$" });
 const oneOf = <T extends string>(values: readonly T[]) => Type.Union(values.map((value) => Type.Literal(value)));
 /** A workbench's id, made on the device that makes the bench (it is part of the bench's address). */
@@ -76,6 +87,20 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
   const notes = (world: World) => options.notes.library(world);
   const snapshot = (world: World): GoalsSnapshot => ({ goals: listGoals(world), groups: listGroups(world) });
   const tidy = (world: World): TidyDeps => ({ notes: options.notes, library: notes(world).library, todos: options.todos, lang: lang(world), quietMs: options.tidyQuietMs });
+  /** The goal whose main thread the turn acting now is in. A tool of the main thread has nothing to do elsewhere. */
+  const mainThread = (world: World): GoalSummary => {
+    const here = actingTurn(world), goal = here ? threadGoal(world, notes(world).library, here.conversationId) : null;
+    if (!goal) throw new Refused("state", "This is not a goal's main thread.");
+    return goal;
+  };
+  /** Whether a goal has a page or a link already: one of its folder, or on one of its lists. */
+  const holds = (world: World, goal: GoalSummary) => {
+    const { kept, hand } = goalThings(world, notes(world).library, goal.id), all = [...kept, ...hand];
+    return (ref: string): boolean => {
+      const item: BenchItem = /^https?:/i.test(ref) ? { kind: "web", url: ref } : { kind: "page", page: ref };
+      return isOwn(item, goal.folder) || all.some((one) => sameItem(one, item));
+    };
+  };
   /** The web page out on the desk the question was asked from, if there is one: the pane shows it only while it is in
    * the middle of a desk on screen. Whether the user lets Zirma read its site is the goal's (`reads:`). */
   const deskWeb = async (world: World): Promise<{ web: DeskWeb; page: WebLike } | null> => {
@@ -261,6 +286,17 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         input: Type.Object({ id: GoalId, list: List, items: Items }),
         run: (world, { id: goal, ...input }) => refusing(() => sortThings(world, options.notes, lang(world), goal, input)),
       }),
+      // A list of to-dos agreed in a goal's main thread (next.ts): each a step of its proposal; and the list taken back.
+      defineOp({
+        name: NEXT_OP,
+        input: Type.Object({ id: GoalId, mark: Mark, title: Type.String({ minLength: 1, maxLength: 500 }), due: Type.Optional(DayField), at: Type.Optional(HourField) }),
+        run: (world, input) => refusing(() => addNext(world, options.todos, options.todoList, input)),
+      }),
+      defineOp({
+        name: "goal.next_take",
+        input: Type.Object({ mark: Mark }),
+        run: (world, input) => refusing(() => takeNext(world, options.todos, options.todoList, input.mark)),
+      }),
     ],
     queries: [
       defineQuery({
@@ -279,6 +315,18 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
         name: "goal.talks",
         input: Type.Object({ id: GoalId }),
         run: (world, input) => refusing(() => talksIn(world, notes(world).library, input.id)),
+      }),
+      defineQuery({
+        // What the user has with a goal's name in it, or their words: what a main thread offers when no model answers.
+        name: "goal.look",
+        input: Type.Object({ id: GoalId, said: Type.String({ maxLength: 4000 }) }),
+        run: (world, input) => refusing(() => lookByLetter(world, options, findGoal(world, input.id), input.said)),
+      }),
+      defineQuery({
+        // What its automations came back with, for its main thread.
+        name: "goal.results",
+        input: Type.Object({ id: GoalId }),
+        run: (world, input) => refusing(() => resultsOf(world, findGoal(world, input.id).id)),
       }),
       defineQuery({
         // A goal's work by whose hands it is in now: the user's, someone else's, Zirma's.
@@ -322,6 +370,41 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
           if (!goal) return "This is not a goal's main thread; name the goal.";
           return draftPage(world, notes(world).library, lang(world), { goal, page: params.page, text: params.text, why: params.why });
         }),
+      }),
+      // The other three things Zirma does in a main thread (desk.md §17.3), each only there and only with the user there:
+      // keep what the goal is for, show what they already have for it, and list what is to be done.
+      defineTool({
+        name: "goal_purpose", label: "Keep what a goal is for", level: "local", needsUser: true,
+        description: "In a goal's main thread: put the user's own words for what it is for at the top of its overview. Copy them from their message exactly: one sentence, not reworded, not translated.",
+        parameters: Type.Object({ words: Type.String({ minLength: 1, maxLength: 1000, description: "The part of the user's message that says what this is for, exactly as they wrote it" }) }),
+        describe: (_world, params) => params.words.slice(0, 80),
+        execute: (world, params) => said(() => keepPurpose(world, options.notes, lang(world), mainThread(world), params.words)),
+      }),
+      defineTool({
+        // Nothing to an automation: it is in no main thread.
+        name: "goal_look", label: "Look through notes and links", level: "read", needsUser: true,
+        description: "In a goal's main thread: search the user's own notes and saved links for what they already have for it, by many words at once (never the web). Returns what has any of them, the likeliest first; then show what fits with goal_offer.",
+        parameters: Type.Object({ words: Type.Array(Type.String({ minLength: 1, maxLength: 60 }), { minItems: 1, maxItems: 40, description: "20 to 40 words that would stand in such notes and links, plain single words rather than phrases, in each language the user writes: the topic and its parts, what it rests on (the maths or skills under it), each step of doing it from first to last, tools, people and works" }) }),
+        describe: (_world, params) => params.words.slice(0, 6).join(" · "),
+        execute: (world, params) => said(() => { const goal = mainThread(world); return lookFor(world, options, goal, params.words, holds(world, goal)); }),
+      }),
+      defineTool({
+        name: "goal_offer", label: "Show what they have for it", level: "local", needsUser: true,
+        description: `In a goal's main thread, after goal_look: show the user which of their notes and links fit the goal, the best first, at most ${FOUND_MAX}. They take what they want, one by one; nothing is put in for them.`,
+        parameters: Type.Object({ items: Type.Array(Type.String({ minLength: 1, maxLength: 8000 }), { maxItems: 40, description: "Each as goal_look gave it: page:<path>, or the link's address. Empty when nothing fits" }) }),
+        describe: (_world, params) => String(params.items.length),
+        execute: (world, params) => said(() => { const goal = mainThread(world); return offerFound(world, options, goal, params.items, holds(world, goal)); }),
+      }),
+      defineTool({
+        name: "goal_next", label: "List what to do next", level: "local", needsUser: true,
+        description: "In a goal's main thread: show the user a short list of to-dos that came of the talk, for them to put on their list, leaving out any they do not want. For something they tell you outright to note, use todo_add and goal_attach instead.",
+        parameters: Type.Object({ todos: Type.Array(Type.Object({
+          title: Type.String({ minLength: 1, maxLength: 200, description: "One thing to do, short, starting with what is done" }),
+          due: Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Only a day the user named, YYYY-MM-DD" })),
+          at: Type.Optional(Type.String({ pattern: "^\\d{2}:\\d{2}$", description: "Only an hour the user named, HH:MM, with due" })),
+        }), { minItems: 1, maxItems: NEXT_MAX }) }),
+        describe: (_world, params) => String(params.todos.length),
+        execute: (world, params) => said(() => proposeNext(world, options.todos, lang(world), mainThread(world), params.todos)),
       }),
       defineTool({
         name: "goal_list", label: "List goals", level: "read",
@@ -397,7 +480,7 @@ export function createGoalsModule(options: GoalsOptions): ZirmaModule {
     ],
     // A thing's main thread (docs/design/desk.md §4.1 2): what Zirma is doing there, with the thing as its files say it
     // now. Every other conversation gets nothing from here.
-    talkGuidance: (world, conversationId) => threadWords(world, notes(world).library, lang(world), conversationId),
+    talkGuidance: (world, conversationId) => threadWords(world, { library: notes(world).library, todos: options.todos, links: options.links }, lang(world), conversationId),
     jobs: {
       // Keeping each goal's desk ready (docs/design/one-place.md §4.1): the home node asks `due` every half minute.
       tidy: {

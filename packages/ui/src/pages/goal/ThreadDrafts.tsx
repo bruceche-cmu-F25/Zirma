@@ -1,6 +1,6 @@
 /** What a long-term thing's main thread draws of Zirma's drafts (docs/design/desk.md v0.7 §4.1, §10.1): the one
- * conversation about the whole thing, begun on its Home (modules/goals thread.ts `threadOf`), wherever it is open (the
- * Home's right, or on the Desk). Any other conversation draws none of this.
+ * conversation about the whole thing, begun on its overview (modules/goals thread.ts `threadOf`). Any other conversation
+ * draws none of this.
  *
  * - A draft of the big picture or the plan waits under the turn that wrote it, as the notes draw a suggestion: a thin
  *   line, Zirma's rule at the left, flat; a long one shows its start until opened. 「定下」 is the proposal's yes,
@@ -8,19 +8,18 @@
  *   and what is said there goes to the draft, which Zirma writes again in a turn of the thread. A draft is not a
  *   decision: nothing but this conversation reads it.
  * - An agreed draft is one line under its turn, with the way to its page.
- * - A turn that asked for a change shows the user's words, not the whole request the model was given.
- *
- * TalkSheet.tsx reads `ThreadDraftsContext` and hands `under` and `said` to the conversation when it is the thread. */
-import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+ * - A turn that asked for a change shows the user's words, not the whole request the model was given. */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GoalSettled } from "@zirma/module-goals/types";
 import type { Proposal } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
-import { intlLocale, t } from "../../i18n/index.ts";
+import { t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
 import { ProposalNotExecuted } from "../../proposalResult.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
+import { dayOf } from "./threadDay.ts";
 import "./thread.css";
 
 export type ThreadPageKind = "picture" | "route";
@@ -35,20 +34,16 @@ export const draftKind = (proposal: Proposal): ThreadPageKind | null => {
 /** The drafts of a thread still waiting: the open proposals made in it that write one of its two pages. */
 export const threadDrafts = (proposals: readonly Proposal[] | undefined, thread: string | null): Proposal[] =>
   thread ? (proposals ?? []).filter((one) => one.conversationId === thread && one.state === "open" && !!draftKind(one)) : [];
-/** A day in words, the month and the day: when a draft was agreed. */
-const dayOf = (at: string) => new Date(at).toLocaleDateString(intlLocale(), { month: "long", day: "numeric" });
 
-/** What the main thread's conversation is given: which conversation it is, what to draw under a turn, what a turn said. */
+/** What the main thread's drafts draw: under a turn, and what a turn said. */
 export interface ThreadDrafts {
-  thread: string;
   under(runId: string): ReactNode;
   said(runId: string): string | undefined;
 }
-export const ThreadDraftsContext = createContext<ThreadDrafts | null>(null);
 
-/** The main thread's drafts, for the conversation that is it. `settled` and `revised` are the thing's as last read
- * (goal.detail); `reread` reads it again, which is done whenever a draft comes or goes. `open` shows one of the two
- * pages. Null while the thing has no main thread. */
+/** The main thread's drafts, for the conversation that is it (thread.ts). `settled` and `revised` are the thing's as last
+ * read (goal.detail); `reread` reads it again, which is done whenever a draft comes or goes. `open` shows one of the two
+ * pages. */
 export function useThreadDrafts({ thread, settled, revised, proposals, line, reread, open }: {
   thread: string | null;
   settled: readonly GoalSettled[];
@@ -57,7 +52,7 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
   line: PageLine | undefined;
   reread(): void;
   open(kind: ThreadPageKind): void;
-}): ThreadDrafts | null {
+}): ThreadDrafts {
   const api = useClient();
   const tell = useTell();
   const act = useAct();
@@ -145,7 +140,7 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
     );
   }, [drafts, agreedNow, settled, opened, changing, open, change]);
 
-  return useMemo(() => (thread ? { thread, under, said } : null), [thread, under, said]);
+  return useMemo(() => ({ under, said }), [under, said]);
 }
 
 /** A draft waiting for the user: the page it is of, its words (a long one shows its start until opened), and the

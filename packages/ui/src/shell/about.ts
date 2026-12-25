@@ -61,8 +61,8 @@ export interface TalkHold {
   goesOn: string | null;
   /** The question went to this conversation: the page puts it out. */
   take(conversationId: string): void;
-  /** The conversation the page shows, if any: its turns are the page's to show (the card stays down for them unless
-   * one asks something or fails). */
+  /** The conversation the page shows, if any: its turns are the page's to show, one that failed too (the card stays
+   * down for them unless one asks something). */
   holding: string | null;
 }
 
