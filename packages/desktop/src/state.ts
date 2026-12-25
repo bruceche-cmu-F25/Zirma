@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, powerMonitor, shell, type BrowserWindow, type Notification, type Tray } from "electron";
 import { detectLocale, translate, type Key, type Locale } from "@zirma/words/dict";
-import type { BrowserPane } from "./browser.ts";
+import type { Browser } from "./browser.ts";
 import { HomeClient } from "./client.ts";
 import { homeNodeConfig, type HomeNodeMode } from "./home-node.ts";
 
@@ -20,8 +20,8 @@ export const client = new HomeClient(config.port);
 export const state = {
   /** The main window, made the first time it is shown. */
   main: null as BrowserWindow | null,
-  /** The browser pane of the main window (browser.ts); made with the window. */
-  pane: null as BrowserPane | null,
+  /** The browser panes of the main window (browser.ts); made with the window. */
+  browser: null as Browser | null,
   tray: null as Tray | null,
   /** The app is quitting: closing the main window closes it instead of hiding it. */
   quitting: false,
