@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CORE_MIGRATIONS, finishRun, latestTicket, listEvents, localDate, openTicket, openWorld, submitRun, withCoreContext, type World } from "@zirma/core";
-import { invokeOp, jobProfiles, runQuery, type JobRun } from "@zirma/module-kit";
+import { invokeOp, jobProfiles, recordDomainEvent, runQuery, type JobRun } from "@zirma/module-kit";
 import { createNotesModule, createPage, listHistory, savePage } from "@zirma/module-notes";
 import { addTodo, completeTodo, listTodos, todoModule, updateTodo } from "@zirma/module-todo";
 import { createGoalsModule, indexGoals, tidyBooks, type GoalDetail } from "../src/index.ts";
@@ -431,4 +431,28 @@ test("arranging the workbench is not something happening to the goal", () => {
   const job = due(Date.now() + 6 * MINUTE)!;
   assert.match(job.goal, /in the page “Chapter 3” \[page:.*\/Chapter 3\] \(their words/, "where they stopped is the page they worked in, not the desk they arranged afterwards");
   assert.doesNotMatch(job.goal, /Workbench/);
+});
+
+test("a long sitting is read to its end: the goal is left alone from its last save, however many came before", () => {
+  const { world, goal, detail, write, due, start, stop } = setup();
+  const ml = goal("Train a small model on my own");
+  const folder = detail(ml).pages.folder;
+  stop(start(due(Date.now() + 6 * MINUTE)!), "completed");
+
+  // Most of half an hour in one page. The editor tells of a page's saves every two seconds at most (the notes'
+  // routes.ts `announce`), so the log has more of them than it gives in one answer.
+  write(`${folder}/Chapter 3`, "Forward pass: done.\n");
+  write(`${folder}/Chapter 4`, "Attention.\n");
+  const saved = (page: string, at: number) => world.tx(() => recordDomainEvent(world, { kind: "note.saved", subject: `note:${folder}/${page}`, actor: "user", payload: { page: `${folder}/${page}` }, now: at }));
+  const from = Date.now(), SAVES = 700;
+  for (let nth = 0; nth < SAVES; nth++) saved("Chapter 3", from + nth * 2000);
+  const last = from + SAVES * 2000;
+  saved("Chapter 4", last);
+
+  assert.equal(due(last + MINUTE), null, "they wrote a minute ago: the saves of twenty minutes before do not say they have left");
+  const job = due(last + 6 * MINUTE);
+  assert.ok(job, "left alone since the last save");
+  assert.match(job.goal, new RegExp(`the user wrote in the page “Chapter 3” ${SAVES} times \\[page:`), "every save of the sitting, as one line");
+  const lines = job.goal.split("\n").filter((line) => /^\[n\d+\] /.test(line));
+  assert.match(lines.at(-1)!, /the user wrote in the page “Chapter 4” \[page:/, "and what came after them all");
 });

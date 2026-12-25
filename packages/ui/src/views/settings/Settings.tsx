@@ -12,6 +12,7 @@ import { DEVICES } from "../../coreReads.ts";
 import { useRead } from "../../useRead.ts";
 import { snapshotOf } from "../../modules.ts";
 import { Accounts } from "./Accounts.tsx";
+import { BrowserSites } from "./BrowserSites.tsx";
 import { Connectors } from "./Connectors.tsx";
 import { Devices } from "./Devices.tsx";
 import { General, type GeneralProps } from "./General.tsx";
@@ -105,7 +106,7 @@ export function Settings({ name, saveName, dockOptions, state, parts }: GeneralP
       {pane("models", local ? <ModelSettings settings={state.settings} /> : remote === null
         ? <p className="quiet" role="status">{t("models.usage.checking")}</p>
         : <SubscriptionUsage />)}
-      {pane("accounts", <Accounts />)}
+      {pane("accounts", <><Accounts /><BrowserSites /></>)}
       {pane("skills", <Skills />)}
       {pane("connectors", <Connectors />)}
       {pane("web", <WebSettings />)}

@@ -122,12 +122,23 @@ function isAside(folder: string): (page: string) => boolean {
   return (page) => now.has(page) || covers.some((cover) => page === cover || page.startsWith(`${cover}/`));
 }
 
-/** What the log says happened to a goal after a point in it. Only the log is asked: no file is opened. */
+/** The most of the log one asking gives (core `eventsAbout`). */
+const LOG_AT_ONCE = 500;
+
+/** What the log says happened to a goal after a point in it, all of it, oldest first. Only the log is asked: no file is
+ * opened. A sitting records more than one asking gives (the editor tells of a page's saves every two seconds), so the
+ * log is asked on from where each answer ended: when the goal was last touched is the last of these, and what a tidy
+ * is told goes up to it. */
 function newsOf(world: World, goal: GoalSummary, folder: string, after: number): CoreEvent[] {
-  const parts = partsOf(world, `goal:${goal.id}`).map((one) => one.part);
+  const subjects = [`goal:${goal.id}`, ...partsOf(world, `goal:${goal.id}`).map((one) => one.part)], prefixes = [`note:${folder}/`];
   const aside = isAside(folder);
-  return eventsAbout(world, { after, subjects: [`goal:${goal.id}`, ...parts], prefixes: [`note:${folder}/`], limit: 300 })
-    .filter((event) => NEWS.test(event.kind) && !(event.subject?.startsWith("note:") && aside(event.subject.slice(5))));
+  const news: CoreEvent[] = [];
+  for (let from = after; ;) {
+    const told = eventsAbout(world, { after: from, subjects, prefixes, limit: LOG_AT_ONCE });
+    for (const event of told) if (NEWS.test(event.kind) && !(event.subject?.startsWith("note:") && aside(event.subject.slice(5)))) news.push(event);
+    if (told.length < LOG_AT_ONCE) return news;
+    from = told[told.length - 1].seq;
+  }
 }
 
 interface NewsLine { at: string; text: string; show: string | null }
