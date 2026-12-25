@@ -13,7 +13,12 @@ import {
   saveClip, setAutoFile, updateClip, updatePlace, waitingCount, waitingToFile, type LinksSnapshot,
 } from "../src/index.ts";
 
-const world = (): World => openWorld(":memory:", [...CORE_MIGRATIONS, ...linksModule.migrations]);
+/** A world whose sample sites are not waiting: each test's own links are. */
+const world = (): World => {
+  const w = openWorld(":memory:", [...CORE_MIGRATIONS, ...linksModule.migrations]);
+  w.db.exec("UPDATE link_items SET file_queue = 0");
+  return w;
+};
 const ok = <T extends object>(result: T | { error: string }): T => { assert.ok(!("error" in result), JSON.stringify(result)); return result as T; };
 const signal = new AbortController().signal;
 const op = (w: World, name: string, input: unknown, requestId = `${name}-${Math.random()}`) => invokeOp(w, [linksModule], { op: name, requestId, input }).result;
@@ -24,11 +29,11 @@ const zirma = (w: World) => {
   return (name: string, params: Record<string, unknown>) => withCoreContext({ actor: "alfred" }, () => String(tools.find((tool) => tool.name === name)!.execute(params, signal)));
 };
 
-test("links already filed when the update comes are the user's, and nothing waits", () => {
+test("links already filed when the update comes are the user's; the rest wait", () => {
   const dir = mkdtempSync(join(tmpdir(), "zirma-links-"));
   try {
     const path = join(dir, "world.db");
-    const before = linksModule.migrations.filter((migration) => !["link:9", "link:10", "link:11", "link:12"].includes(migration.id));
+    const before = linksModule.migrations.filter((migration) => !["link:9", "link:10", "link:11", "link:12", "link:13"].includes(migration.id));
     let w = openWorld(path, [...CORE_MIGRATIONS, ...before]);
     w.db.exec("INSERT INTO link_topics (id, name, area, created_at) VALUES ('t1', 'Reading', 'learn', '2026-11-01T00:00:00Z')");
     w.db.exec(`INSERT INTO link_items (id, kind, url, title, topic_id, saved_at) VALUES
@@ -37,14 +42,14 @@ test("links already filed when the update comes are the user's, and nothing wait
     w.close();
     w = openWorld(path, [...CORE_MIGRATIONS, ...linksModule.migrations]);
     const rows = w.db.prepare("SELECT id, filed_by, file_queue FROM link_items WHERE kind = 'clip' ORDER BY id").all();
-    assert.deepEqual(rows.map((row) => [row.id, row.filed_by, row.file_queue]), [["filed", "user", 0], ["loose", null, 0]]);
+    assert.deepEqual(rows.map((row) => [row.id, row.filed_by, row.file_queue]), [["filed", "user", 0], ["loose", null, 1]]);
     assert.deepEqual(listTopics(w).map((topic) => topic.byZirma), [undefined], "a category from before is the user's");
     assert.deepEqual(autoFileState(w), { enabled: false, today: 0, perDay: AUTO_FILE_PER_DAY });
     w.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("filing on its own is off until the user turns it on from the page, and turning it on does not queue what came before", () => {
+test("filing on its own is off until the user turns it on from the page; then what came before waits too", () => {
   const w = world();
   const early = ok(saveClip(w, { url: "https://example.com/early" })).clip;
   recordPage(w, early.id, { title: "Early" });
@@ -54,21 +59,21 @@ test("filing on its own is off until the user turns it on from the page, and tur
   assert.deepEqual((({ enabled, today, perDay }) => ({ enabled, today, perDay }))(op(w, "link.autofile", { enabled: true }) as { enabled: boolean; today: number; perDay: number }),
     { enabled: true, today: 0, perDay: AUTO_FILE_PER_DAY });
   assert.equal((linksModule.snapshot!(w) as LinksSnapshot).autoFile?.enabled, true);
-  assert.deepEqual(waiting(w), [], "what was saved before it was on does not join the queue (the switch's sweep goes through it: filing.test.ts)");
+  assert.deepEqual(waiting(w), [early.id], "what was saved before it was on waits as well");
 
   const late = ok(saveClip(w, { url: "https://example.com/late" })).clip;
-  assert.deepEqual(waiting(w), [], "a saved thing waits for its page first, to have a title to go by");
-  assert.equal(waitingCount(w), 1);
+  assert.deepEqual(waiting(w), [early.id], "a saved thing waits for its page first, to have a title to go by");
+  assert.equal(waitingCount(w), 2);
   recordPage(w, late.id, { title: "Late", description: "about something" });
-  assert.deepEqual(waiting(w), [late.id]);
+  assert.deepEqual(waiting(w), [early.id, late.id]);
   const site = ok(pinPlace(w, { url: "https://news.example.org", title: "News" })).place;
-  assert.deepEqual(waiting(w), [late.id, site.id], "a site waits too, with nothing to look up");
+  assert.deepEqual(waiting(w), [early.id, late.id, site.id], "a site waits too, with nothing to look up");
 
-  // Off again: nothing waits any more, and on again does not bring those back.
+  // Off again: nothing is filed; on again, they still wait.
   op(w, "link.autofile", { enabled: false });
   assert.deepEqual(waiting(w), []);
   setAutoFile(w, true);
-  assert.deepEqual(waiting(w), []);
+  assert.deepEqual(waiting(w), [early.id, late.id, site.id]);
   assert.deepEqual(listEvents(w).events.filter((event) => event.kind === "link.autofile_set").map((event) => [event.payload.enabled, event.actor]),
     [[true, "user"], [false, "user"], [true, null]]);
   assert.equal(setAutoFile(w, true).enabled, true, "asking for what is already so changes nothing");
@@ -146,7 +151,7 @@ test("a category the user renames is theirs; corrections are kept up to a limit,
   assert.equal(fixes[0].title, "example.com · n34");
 });
 
-test("bookmarks come in as the user filed them; what came in without a folder does not wait", () => {
+test("bookmarks come in as the user filed them; what came in without a folder waits", () => {
   const w = world();
   setAutoFile(w, true);
   ok(importLinks(w, { importId: "imp1", entries: [
@@ -154,8 +159,8 @@ test("bookmarks come in as the user filed them; what came in without a folder do
     { url: "https://example.com/no-folder", title: "No folder", kind: "clip" },
     { url: "https://tools.example.com", title: "Tools", kind: "place" },
   ] }));
-  assert.deepEqual(waiting(w), [], "an import is the user's old links: only the button reaches them");
-  assert.equal(waitingCount(w), 0);
+  const title = (id: string) => [...listClips(w), ...listPlaces(w)].find((item) => item.id === id)?.title;
+  assert.deepEqual(waiting(w).map(title), ["No folder", "Tools"]);
   const filed = listClips(w).find((clip) => clip.title === "In a folder");
   assert.ok(filed?.topicId);
   assert.equal(filed?.filedByZirma, undefined);

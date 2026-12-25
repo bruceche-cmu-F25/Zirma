@@ -140,6 +140,8 @@ export function TreeNav({ tree, areas, counts, node, open, searching, inApp, onP
           const id = placing, name = tree.byId.get(id)?.name ?? "";
           setPlacing(null);
           if (to !== (tree.byId.get(id)?.area ?? "")) void run("link.topic", { id, area: to }, () => onSaid(t("links.tree.moved", { title: name, to: areaName(`area:${to}`) })));
+          // No area picked for one that has none: nothing moves, but it is the user's choice now (links-autofile.md §3.1).
+          else if (!to) void run("link.topic", { id, area: "" });
         }} />}
       {merging && <MergePick tree={tree} areaName={areaName} from={merging} onClose={() => setMerging(null)}
         onPick={(into) => { const from = merging; setMerging(null); void run("link.merge", { id: from, into }, () => { if (node === from) onPick(into); onSaid(t("links.tree.merged", { name: tree.byId.get(from)?.name ?? "", into: tree.byId.get(into)?.name ?? "" })); }); }} />}

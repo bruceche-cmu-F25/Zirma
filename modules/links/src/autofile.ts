@@ -3,9 +3,10 @@
  *
  * Who filed a link is kept on it (`filed_by`): the user (a click, a bookmark folder) or Zirma (in a chat, or on its
  * own). A link with no category and no one who filed it is one nobody has decided about; one with no category that
- * the user filed is one they want left there. Only the first kind is ever filed on its own.
+ * the user filed is one they want left there. Only the first kind is ever filed on its own. Who chose the area a
+ * category sits in is kept the same way (`area_by`, links-autofile.md §3.1).
  */
-import { carryTicket, localDate, recordDomainEvent, TICKET_KEY, type Migration, type World } from "@zirma/module-kit";
+import { carryTicket, listAreas, localDate, recordDomainEvent, TICKET_KEY, type Migration, type World } from "@zirma/module-kit";
 import { LINK_MODULE, type AutoFileState } from "./types.ts";
 
 export type FiledBy = "user" | "zirma";
@@ -53,31 +54,42 @@ export function autoFileState(world: World, now: Date = new Date()): AutoFileSta
   return { enabled: row?.enabled === 1, today: row?.day === localDate(now) ? row.count as number : 0, perDay: AUTO_FILE_PER_DAY };
 }
 
-/** Turns filing on its own on or off. Off, nothing waits any more: a link saved while it was on and not yet filed
- * stays where it is, and turning it on again does not put it back in the queue. (The page's switch also goes through
- * what is in Unfiled when it is turned on: `turnAutoFile` in filing.ts.) */
+/** Turns filing on its own on or off. The switch only says whether rounds run: which links wait does not change with
+ * it, so what was kept while it was off is filed once it is on. (The page's switch also goes through Unfiled at once
+ * when it is turned on, with what Zirma left there before: `turnAutoFile` in filing.ts.) */
 export function setAutoFile(world: World, enabled: boolean): AutoFileState {
   return world.tx((db) => {
     if (autoFileOn(world) !== enabled) {
       db.prepare("UPDATE link_autofile SET enabled = ? WHERE one = 1").run(enabled ? 1 : 0);
-      if (!enabled) db.prepare("UPDATE link_items SET file_queue = 0 WHERE file_queue = 1").run();
       recordDomainEvent(world, { kind: "link.autofile_set", subject: "link:autofile", payload: { enabled } });
     }
     return autoFileState(world);
   });
 }
 
-/** What a link newly kept without a category starts with: waiting to be filed, if filing on its own is on. */
-export const queueFlag = (world: World): 0 | 1 => (autoFileOn(world) ? 1 : 0);
-
-/** Links waiting to be filed on their own, oldest first: kept while it was on, with no category, filed by no one,
- * and (a saved thing) its page looked up, or given up on, so its title and description are there to go by. */
-export function waitingToFile(world: World, limit = 20): Array<{ id: string; kind: "place" | "clip" }> {
+/** Links waiting to be filed on their own, oldest first, however they came (saved, shared, imported without a
+ * folder) and whether or not it was on then: no category, filed by no one, not tried yet (`file_queue`), and (a saved
+ * thing) its page looked up, or given up on, so its title and description are there to go by. `savedBefore`: only
+ * those kept before this moment. */
+export function waitingToFile(world: World, limit = 20, savedBefore = Infinity): Array<{ id: string; kind: "place" | "clip" }> {
   if (!autoFileOn(world)) return [];
   return world.db.prepare(`SELECT id, kind FROM link_items WHERE file_queue = 1 AND topic_id IS NULL AND filed_by IS NULL
-    AND (kind = 'place' OR fetch != 'pending') ORDER BY saved_at, rowid LIMIT ?`).all(limit)
+    AND (kind = 'place' OR fetch != 'pending') AND (? IS NULL OR saved_at < ?) ORDER BY saved_at, rowid LIMIT ?`).all(...before(savedBefore), limit)
     .map((row) => ({ id: row.id as string, kind: row.kind as "place" | "clip" }));
 }
+
+/** Categories at the top with no area that nobody has decided about (links-autofile.md §3.1), oldest first: not one
+ * the user put in no area, nor one Zirma looked at and left. None when the user has no areas to put them in. */
+export function waitingForArea(world: World, limit = 20, madeBefore = Infinity): string[] {
+  if (!autoFileOn(world) || !listAreas(world).length) return [];
+  return world.db.prepare(`SELECT id FROM link_topics WHERE parent_id IS NULL AND area IS NULL AND area_by IS NULL
+    AND (? IS NULL OR created_at < ?) ORDER BY created_at, rowid LIMIT ?`).all(...before(madeBefore), limit).map((row) => row.id as string);
+}
+/** A moment as the two parameters of `(? IS NULL OR at < ?)`: none for "any time". */
+const before = (at: number): [string | null, string | null] => {
+  const iso = Number.isFinite(at) ? new Date(at).toISOString() : null;
+  return [iso, iso];
+};
 
 /** How many links are waiting, their pages looked up or not. */
 export function waitingCount(world: World): number {
@@ -180,4 +192,22 @@ CREATE INDEX link_file_passes_ended ON link_file_passes(ended_at);
 CREATE UNIQUE INDEX link_file_passes_going ON link_file_passes(ended_at IS NULL) WHERE ended_at IS NULL;
 ALTER TABLE link_autofile DROP COLUMN run;`);
   },
+};
+
+/** Filed once an hour, whatever was kept before (links-autofile.md §2, §3.1, 【改 2026-12-24】). `file_queue` now says
+ * that nobody filed the link and Zirma has not tried it, whether or not the switch was on when it was kept; the ones
+ * already here that this is true of start waiting. A category keeps who chose its area (`area_by`; none: nobody yet, or
+ * for one with no area, that Zirma may), and a pass the categories without one it was shown (`topic_ids`) and where it
+ * put them (`placed`). */
+export const FILE_HOURLY_MIGRATION: Migration = {
+  id: "link:13",
+  sql: `
+ALTER TABLE link_topics ADD COLUMN area_by TEXT CHECK (area_by IS NULL OR area_by IN ('user', 'zirma'));
+UPDATE link_topics SET area_by = created_by WHERE area IS NOT NULL;
+ALTER TABLE link_file_passes ADD COLUMN topic_ids TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE link_file_passes ADD COLUMN placed TEXT NOT NULL DEFAULT '[]';
+UPDATE link_items SET file_queue = 1 WHERE topic_id IS NULL AND filed_by IS NULL AND id NOT IN (
+  SELECT j.value FROM link_file_passes p, json_each(p.item_ids) j WHERE p.ended_at IS NOT NULL AND p.failed = 0
+    AND j.value NOT IN (SELECT d.value FROM json_each(p.deferred) d));
+`,
 };

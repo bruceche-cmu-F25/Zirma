@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { claimNextRun, finishRun, openTicket, submitRun, updateSettings, withCoreContext } from "@zirma/core";
-import { createLinksModule, FILE_JOB, fileOne, filePassRun, QUIET_MS, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
+import { createLinksModule, FILE_EVERY_MS, FILE_JOB, fileOne, filePassRun, recordPage, saveClip, setAutoFile } from "@zirma/module-links";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 /** A filing pass, run as the home node runs one (server `startJob`): its run and the run's ticket, the pass begun with
@@ -47,8 +47,8 @@ test("Links: a pass that did not go through says when it tries again, in zh and 
   const made = saveClip(w, { url: "https://example.com/waits" });
   assert.ok(!("error" in made));
   recordPage(w, made.clip.id, { title: "A link that waits to be filed" });
-  // A minute on, once the link has been alone long enough; its run does not go through.
-  filePass(w, () => {}, { status: "failed", now: Date.now() + QUIET_MS + 1000 });
+  // Once the hour has struck; its run does not go through.
+  filePass(w, () => {}, { status: "failed", now: Date.now() + FILE_EVERY_MS });
 
   // Half an hour on is tomorrow when this runs late in the evening.
   const said = { en: /Filing did not go through; trying again (tomorrow )?at \d\d:\d\d/, zh: /归类没成功，(明天 )?\d\d:\d\d 再试/ };

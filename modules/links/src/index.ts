@@ -10,7 +10,7 @@ import {
 } from "./domain.ts";
 import { IMPORT_CHUNK } from "./bookmarks.ts";
 import { FILE_JOB } from "./autofile.ts";
-import { autoFileSnapshot, fileOne, FILE_INSTRUCTIONS, filePassRun, markPassSeen, startSweep, turnAutoFile, undoFilePass } from "./filing.ts";
+import { autoFileSnapshot, fileOne, FILE_INSTRUCTIONS, filePassRun, markPassesSeen, placeOne, startSweep, turnAutoFile, undoFilePasses } from "./filing.ts";
 import { findTopic, topicPath, topicTree, under } from "./tree.ts";
 import { getCover, largeCovers, pendingCovers, recordCover, replaceCover } from "./covers.ts";
 import { fetchCover, fetchIcon, shrinkCover, fetchPage, PageFetchError, type IconFetcher, type PageFetcher, type PageInfo } from "./fetch.ts";
@@ -53,6 +53,10 @@ const ImportEntryShape = Type.Object({
   url: Type.String({ minLength: 1, maxLength: 2100 }), title: Type.String({ maxLength: 400 }), kind: Type.Union([Type.Literal("place"), Type.Literal("clip")]),
   path: Type.Optional(Type.Array(Type.String({ maxLength: 120 }), { maxItems: 4 })), area: Type.Optional(Type.String({ maxLength: 64 })),
 }, { additionalProperties: false });
+
+/** The filing passes an op is about: `ids`, or one `id` as an older device names it. */
+const PassesShape = Type.Object({ id: Type.Optional(Type.String({ maxLength: 64 })), ids: Type.Optional(Type.Array(Type.String({ maxLength: 64 }), { maxItems: 200 })) });
+const passesOf = (input: { id?: string; ids?: string[] }): string[] => input.ids ?? (input.id ? [input.id] : []);
 
 const SAY = {
   zh: { remove: (title: string) => `永久删除链接「${title}」？删除后不能恢复。` },
@@ -169,6 +173,16 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
           }),
           describe: (_world, params) => params.skip ? `${params.id}: skip` : `${params.id} → ${params.category ?? ""}`,
           execute: (world, params) => fileOne(world, params),
+        }), defineTool({
+          name: "link_area", label: "Put category in area", level: "local",
+          description: "Put one of the categories in no area, as the request lists them, in the area it belongs to. Or skip it.",
+          parameters: Type.Object({
+            category: Type.String({ maxLength: 60, description: "The category's name, as the request lists it" }),
+            area: Type.Optional(Type.String({ maxLength: 64, description: "The id of one of the user's areas" })),
+            skip: Type.Optional(Type.Boolean({ description: "Leave it in no area: when none plainly fits" })),
+          }),
+          describe: (_world, params) => params.skip ? `${params.category}: skip` : `${params.category} → ${params.area ?? ""}`,
+          execute: (world, params) => placeOne(world, params),
         })],
       },
     },
@@ -237,8 +251,9 @@ export function createLinksModule(options: { fetcher?: PageFetcher; icons?: Icon
       defineOp({ name: "link.import_undo", input: Type.Object({ importId: Type.String({ maxLength: 64 }) }), run: (world, input) => undoImport(world, input.importId) }),
       // The Auto-file button on the Links page (links-autofile.md §2).
       defineOp({ name: "link.autofile", input: Type.Object({ enabled: Type.Boolean() }), run: (world, input) => turnAutoFile(world, input.enabled) }),
-      defineOp({ name: "link.autofile_undo", input: Type.Object({ id: Type.String({ maxLength: 64 }) }), run: (world, input) => undoFilePass(world, input.id) }),
-      defineOp({ name: "link.autofile_seen", input: Type.Object({ id: Type.String({ maxLength: 64 }) }), run: (world, input) => markPassSeen(world, input.id) }),
+      // The line on top of the page tells several passes together: taken back, or put away, together.
+      defineOp({ name: "link.autofile_undo", input: PassesShape, run: (world, input) => undoFilePasses(world, passesOf(input)) }),
+      defineOp({ name: "link.autofile_seen", input: PassesShape, run: (world, input) => markPassesSeen(world, passesOf(input)) }),
       // The Unfiled button (links-autofile.md §2): go through every link nobody filed, whether or not the switch is on.
       defineOp({ name: "link.autofile_sweep", input: Type.Object({}), run: (world) => startSweep(world) }),
     ],
