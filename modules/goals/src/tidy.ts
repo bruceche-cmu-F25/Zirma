@@ -27,6 +27,7 @@ import {
 import type { Library, NotesPages } from "@zirma/module-notes";
 import { setProperty } from "@zirma/module-notes/markdown";
 import { findPage, goalDetail, goalPageName, goalPages, listGoals, pageIds, pageWords, type Lang } from "./domain.ts";
+import { readGoal, wordsOf } from "./format.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
 import type { GoalHands, GoalSummary } from "./types.ts";
 
@@ -42,7 +43,6 @@ export const TIDIES_A_DAY = 8;
 const MOST_NEWS = 40, MOST_WORDS = 900, MOST_PLAN = 2000, MOST_PAGE = 6000;
 /** The longest line of a note, in characters: a sentence, not a paragraph. */
 const LINE_MAX: Record<Lang, number> = { zh: 110, en: 220 };
-const TIDY_OFF = /^tidy:\s*["']?(off|false|no)["']?\s*$/mi;
 
 /** An instant in UTC, as events and history store it (not a day: see localDate). */
 const utcIso = (ms: number) => new Date(ms).toISOString();
@@ -253,7 +253,7 @@ function material(world: World, deps: TidyDeps, goal: GoalSummary, books: TidyBo
     `Why now: ${{ asked: "the user asked for it.", first: "this is the first time for this goal.", news: "things were recorded, and the user has left the goal alone for a while.", day: "a new day: what has a date or waits on someone reads differently today." }[why]}`,
     [`The goal, in the user's own words [goal]: ${detail.sentence}`, detail.why ? `Why they want it: ${clip(detail.why.replace(/\s+/g, " "), 400)}` : "", detail.deadline ? `Deadline: ${detail.deadline}` : ""].filter(Boolean).join("\n"),
     note
-      ? `Your last note [note]${books.at ? `, written ${stamp(books.at)}` : ""}${changed ? "; the user has changed it since: start from their version" : ""}:\n<note>\n${clip(note.text.replace(/^---[\s\S]*?---\n/, "").trim(), 1200)}\n</note>`
+      ? `Your last note [note]${books.at ? `, written ${stamp(books.at)}` : ""}${changed ? "; the user has changed it since: start from their version" : ""}:\n<note>\n${clip(wordsOf(note.text).trim(), 1200)}\n</note>`
       : "You have left no note for this goal yet.",
     news.length
       ? `What was recorded since ${books.at ? "then" : "the goal was made"}, oldest first:\n${news.map((line, index) => `[n${index + 1}] ${stamp(line.at)}  ${line.text}`).join("\n")}`
@@ -297,7 +297,7 @@ function dueWhy(world: World, clock: JobClock, deps: TidyDeps, goal: GoalSummary
     else world.tx(() => keep(world, { ...books, day: today, runs: 0 }));
   }
   // The user's own switch, in the goal's file: `tidy: off`. Read only when a tidy would otherwise begin.
-  if (why && TIDY_OFF.test(deps.library.read(pages.goal)?.text.match(/^---\n[\s\S]*?\n---/)?.[0] ?? "")) return null;
+  if (why && !readGoal(deps.library.read(pages.goal)?.text ?? "").tidy) return null;
   return why;
 }
 

@@ -318,6 +318,15 @@ test("a goal whose own file says `tidy: off` is tidied only when asked", () => {
   assert.ok(due(Date.now() + 6 * MINUTE), "their asking still does it");
 });
 
+test("`tidy: off` holds in a goal's file with other line ends", () => {
+  const { goal, detail, due, write, file } = setup();
+  const ml = goal("Train a small model on my own");
+  const page = detail(ml).pages.goal;
+  write(page, file(page).replace("---\nzirma-goal:", "---\ntidy: off\nzirma-goal:").replaceAll("\n", "\r\n"));
+  assert.match(file(page), /^---\r\ntidy: off\r\n/);
+  assert.equal(due(Date.now() + 6 * MINUTE), null, "switched off by the user, as the file says it");
+});
+
 test("a goal put away is tidied only when asked, and what happened meanwhile is news once it is back", () => {
   const { op, goal, detail, due, write } = setup();
   const ml = goal("Train a small model on my own");

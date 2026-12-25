@@ -1,9 +1,11 @@
 /** How a goal's own file is read (docs/design/goals.md 4.1): by its shape, never by the words of a heading, so a file
- * written in any language, by hand or in Obsidian, reads the same. It has properties (`zirma-goal`, `deadline`, `pace`,
- * `state`, `group`, `color`, `reads`), then the goal in one paragraph, then a second-level heading under which the user
- * says why they want it. Its other pages are pages of the notes, whose words are the user's: nothing is read out of them.
+ * written in any language, by hand or in Obsidian, reads the same. It has properties (`zirma-goal`, `created`,
+ * `deadline`, `pace`, `state`, `group`, `color`, `reads`, `tidy`), then the goal in one paragraph, then a second-level
+ * heading under which the user says why they want it. Its other pages are pages of the notes, whose words are the
+ * user's: nothing is read out of them.
  *
- * Nothing here touches a disk. */
+ * Every property of the goal's file is read here and nowhere else, so each is read by the same rules: among the
+ * properties only, never in the page's words, and whatever the file's line ends are. Nothing here touches a disk. */
 import { readsOf } from "./types.ts";
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
@@ -35,6 +37,11 @@ export interface GoalFile {
   /** `reads:`: the sites the user let Zirma read on this thing's desk (docs/design/workbench.md §16.6), each a host
    * as `siteOf` writes it. Empty when the file says none. */
   reads: string[];
+  /** `created:`: the day the folder was made, `YYYY-MM-DD` (a time written after the day is left out); null when the
+   * file says none. */
+  created: string | null;
+  /** Whether its desk is tidied by itself (tidy.ts): false only when the user wrote `tidy: off` (or `false`, `no`). */
+  tidy: boolean;
 }
 
 export const isDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value);
@@ -69,10 +76,17 @@ function goalShape(text: string) {
   return { lines, start, heading, next, bodyAt };
 }
 
+/** A page's words without its properties, line by line as they were. */
+export function wordsOf(text: string): string {
+  const { lines, bodyAt } = linesOf(text);
+  return lines.slice(bodyAt).join("\n");
+}
+
 export function readGoal(text: string): GoalFile {
   const { lines, bodyAt, start, heading, next } = goalShape(text);
   const pace = Number(property(lines, bodyAt, "pace"));
   const deadline = property(lines, bodyAt, "deadline");
+  const created = property(lines, bodyAt, "created")?.slice(0, 10);
   return {
     id: property(lines, bodyAt, "zirma-goal") || null,
     sentence: lines.slice(start, heading === -1 ? lines.length : heading).join("\n").trim().replace(/\s*\n\s*/g, " "),
@@ -83,6 +97,8 @@ export function readGoal(text: string): GoalFile {
     color: property(lines, bodyAt, "color")?.toLowerCase() || null,
     group: property(lines, bodyAt, "group") || null,
     reads: readsOf(property(lines, bodyAt, "reads")),
+    created: isDate(created) ? created : null,
+    tidy: !/^(off|false|no)$/i.test(property(lines, bodyAt, "tidy") ?? ""),
   };
 }
 
