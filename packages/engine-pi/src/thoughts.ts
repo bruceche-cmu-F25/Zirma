@@ -1,7 +1,8 @@
 /** The model's thoughts, one by one, from the events of its answer as it streams (docs/design/thinking.md §4.6).
  *
  * A thought is one stretch of thinking in one answer: from `thinking_start` to `thinking_end`. It is reported once,
- * when it ends, whole: how much of it is kept is the core's to say (core thoughts.ts). A block the provider marked
+ * when it ends, whole: how much of it is kept is the core's to say (core thoughts.ts). While it is written its words
+ * so far are said too (`writing`), for whoever is watching; nothing keeps those. A block the provider marked
  * `redacted` has no words that can be read (the library fills in a placeholder): it is reported `hidden`, without
  * text. An answer that ends with a thought still open (the turn was stopped, or the provider failed) reports what
  * there is of it.
@@ -28,8 +29,9 @@ const blockAt = (content: unknown, index: number): Block | undefined => {
   return block && typeof block === "object" ? block as Block : undefined;
 };
 
-/** Reads a turn's stream and tells each thought as it ends. `now` is the clock its length is measured by. */
-export function thoughtReader(tell: (thought: Thought) => void, now: () => number = Date.now): ThoughtReader {
+/** Reads a turn's stream and tells each thought as it ends. `now` is the clock its length is measured by. `writing`
+ * hears the open thought's words so far, each time more of them come; never after `tell` for that thought. */
+export function thoughtReader(tell: (thought: Thought) => void, now: () => number = Date.now, writing: (text: string) => void = () => {}): ThoughtReader {
   let open: { index: number; started: number; text: string } | null = null;
   /** `block` is the thought as the answer holds it now; `whole` its words as the stream's own end gave them. */
   const close = (block: Block | undefined, whole?: string) => {
@@ -53,7 +55,11 @@ export function thoughtReader(tell: (thought: Thought) => void, now: () => numbe
         if (open) close(blockAt(update.partial?.content, open.index));
         open = { index, started: now(), text: "" };
       } else if (update.type === "thinking_delta") {
-        if (open?.index === index) open.text += update.delta ?? "";
+        if (open?.index !== index || !update.delta) return;
+        open.text += update.delta;
+        // The answer's own copy of the thought when it has one: the same words `thinking_end` will give.
+        const block = blockAt(update.partial?.content, index);
+        writing(block?.type === "thinking" && typeof block.thinking === "string" && !block.redacted ? block.thinking : open.text);
       } else if (update.type === "thinking_end") {
         if (open?.index === index) close(blockAt(update.partial?.content, index), typeof update.content === "string" ? update.content : undefined);
       }

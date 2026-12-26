@@ -47,9 +47,14 @@ test("a tool call travels to the home node and its result goes back to the model
 test("the model's thoughts reach the core one by one, whole, before the reply; an engine asked by nobody who listens just answers", async () => {
   const pool = engine({ abortGraceMs: 2000 });
   const thoughts: unknown[] = [];
-  const result = await pool.submit({ ...request("think about the kite"), onThought: (thought) => thoughts.push(thought) }, signal());
+  const result = await pool.submit({
+    ...request("think about the kite"),
+    onThinking: (text) => thoughts.push(`writing: ${text}`),
+    onThought: (thought) => thoughts.push(thought),
+  }, signal());
   assert.equal(result.reply, "thought it over", "a thought is not part of the reply");
-  assert.deepEqual(thoughts, [{ text: "about the kite", ms: 12 }, { text: "", ms: 3, hidden: true }]);
+  assert.deepEqual(thoughts, ["writing: about t", "writing: about the kite", { text: "about the kite", ms: 12 }, { text: "", ms: 3, hidden: true }],
+    "its words while it is written, then the thought itself");
   assert.equal((await pool.submit(request("think unheard"), signal())).reply, "thought it over");
 
   // Stopped in the middle of a thought: what there is of it arrives before the turn's end.

@@ -38,6 +38,8 @@ test("a thought the model streams is recorded under its run, whole and apart fro
     res.write(part({ role: "assistant", reasoning_content: asked.includes("Stop me") ? "Half a thou" : "Let me think. " }));
     // A thought that never ends: the answer stays open until the turn is stopped.
     if (asked.includes("Stop me")) return;
+    // Long enough in the middle of the thought for its words so far to be said (the worker says them every 80 ms).
+    await new Promise((resolve) => setTimeout(resolve, 300));
     res.write(part({ reasoning_content: "Two parts." }));
     res.write(part({ content: "The answer." }));
     res.end(`${part({}, "stop")}data: [DONE]\n\n`);
@@ -64,6 +66,9 @@ test("a thought the model streams is recorded under its run, whole and apart fro
     assert.equal(response.status, 202, await response.clone().text());
     return ((await response.json()) as SubmitRunResponse).run;
   };
+  /** What the home node says of thoughts as they are written, by run. */
+  const written = new Map<string, Array<{ thought: number; text: string }>>();
+  home.live.on("update", (update: LiveUpdate) => { if ("thinking" in update) written.set(update.runId, [...(written.get(update.runId) ?? []), update.thinking]); });
   const thoughtsOf = (runId: string) => getRun(home.world, runId).events.filter((event) => event.kind === "run.thought").map((event) => event.payload);
 
   // A whole turn: the thought, then the answer.
@@ -77,17 +82,22 @@ test("a thought the model streams is recorded under its run, whole and apart fro
   assert.deepEqual({ ...thought, ms: 0 }, { thought: 1, ms: 0, text: "Let me think. Two parts." });
   assert.ok(Number.isInteger(thought.ms) && Number(thought.ms) >= 0 && Number(thought.ms) < 30_000, "it took some real time");
   assert.ok(done.events.findIndex((event) => event.kind === "run.thought") < done.events.findIndex((event) => event.kind === "run.completed"), "told before the run's end");
+  // While it was written its words so far went out, under the number it was then recorded with, and are in no event.
+  const said = written.get(first.id) ?? [];
+  assert.deepEqual(said[0], { thought: 1, text: "Let me think. " });
+  assert.ok(said.every((one) => one.thought === 1 && "Let me think. Two parts.".startsWith(one.text)), JSON.stringify(said));
   // A device reading the conversation gets it with how the run went.
   const detail = await (await fetch(`${base}/api/conversations/${first.conversationId}`)).json() as ConversationDetail;
   assert.deepEqual(detail.activity[first.id].filter((event) => event.kind === "run.thought").map((event) => event.payload.text), ["Let me think. Two parts."]);
 
   // Stopped in the middle of a thought: what the model had written of it is kept, and the run ends as stopped.
   const thinking = new Promise<void>((resolve) => {
-    const heard = (update: LiveUpdate) => { if ("doing" in update && update.doing.kind === "thinking") { home.live.off("update", heard); resolve(); } };
+    const heard = (update: LiveUpdate) => { if ("thinking" in update) { home.live.off("update", heard); resolve(); } };
     home.live.on("update", heard);
   });
   const second = await submit({ requestId: "b", goal: "Stop me" });
   await thinking;
+  assert.deepEqual(written.get(second.id), [{ thought: 1, text: "Half a thou" }]);
   requestCancel(home.world, second.id);
   await home.idle();
   assert.equal(getRun(home.world, second.id).run.state, "cancelled");

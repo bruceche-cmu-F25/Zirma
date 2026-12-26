@@ -225,6 +225,7 @@ export function createWorkerEngine(options: WorkerEngineOptions): WorkerEngine {
         const take = (message: Extract<ToParent, { run: string }>) => {
           if (message.type === "text") request.onText?.(message.text);
           else if (message.type === "doing") request.onDoing?.(message.doing);
+          else if (message.type === "thinking") request.onThinking?.(message.text);
           else if (message.type === "thought") request.onThought?.({ text: message.text, ms: message.ms, ...(message.hidden ? { hidden: true } : {}) });
           else if (message.type === "usage") request.onUsage?.(message.usage);
           else if (message.type === "done") finish(() => resolve({ reply: message.reply }));

@@ -464,8 +464,16 @@ export interface ModelsResponse { models: EngineModel[] }
 
 /** A run's reply as it is being written. By default every update carries the full reply so far (`text`).
  * A device requesting `delta=1` can receive appended text (`add`) at a JavaScript string offset (`at`)
- * after its first full update. A changed prefix starts another full update. */
-export interface LiveUpdate { runId: string; conversationId: string; text?: string; at?: number; add?: string; doing?: RunDoing }
+ * after its first full update. A changed prefix starts another full update.
+ * `thinking`: the thought the model is in the middle of, sent alone like `doing`, and never part of the reply. */
+export interface LiveUpdate { runId: string; conversationId: string; text?: string; at?: number; add?: string; doing?: RunDoing; thinking?: LiveThinking }
+
+/** A thought as it is being written (the words of a `run.thought` before it is recorded). `thought`: the number its
+ * record will have within the run. The words go out the way a reply's do: whole (`text`), then, to a device that asked
+ * for `delta=1`, what was written since (`add` at the offset `at`); whole again for another thought, or when the
+ * words do not simply go on. Not recorded and never replayed: a device that connects in the middle gets the whole of
+ * it with the next words. */
+export interface LiveThinking { thought: number; text?: string; at?: number; add?: string }
 
 /** What a run's model is doing while nothing of it shows yet (no words, no step running): waiting for its answer to
  * begin, thinking, or writing out a call to a tool (`label`: the tool's, as its step will say it). Sent alone, as a

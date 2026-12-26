@@ -129,3 +129,26 @@ test("a stream that never closed a thought ends it where the next begins", () =>
   reader.read(update("thinking_end", 1, [{ type: "thinking", thinking: "one" }, { type: "thinking", thinking: "two" }], { content: "two" }));
   assert.deepEqual(told, [{ text: "one", ms: 50 }, { text: "two", ms: 30 }]);
 });
+
+test("a thought's words so far are said while it is written, each time more come, and never after it is told", () => {
+  const heard: string[] = [];
+  const reader = thoughtReader((thought) => heard.push(`told: ${thought.hidden ? "(hidden)" : thought.text}`), () => 0, (text) => heard.push(text));
+  reader.read(update("thinking_start", 0, [{ type: "thinking", thinking: "" }]));
+  reader.read(update("thinking_delta", 0, [{ type: "thinking", thinking: "Look " }], { delta: "Look " }));
+  // The answer's own copy of the thought is what is said; without one, what has streamed.
+  reader.read(update("thinking_delta", 0, [], { delta: "first." }));
+  // Nothing new, or words for another place in the answer: nothing is said.
+  reader.read(update("thinking_delta", 0, [{ type: "thinking", thinking: "Look first." }], { delta: "" }));
+  reader.read(update("thinking_delta", 3, [{ type: "thinking", thinking: "stray" }], { delta: "stray" }));
+  reader.read(update("text_delta", 1, [{ type: "thinking", thinking: "Look first." }, { type: "text", text: "Hi" }], { delta: "Hi" }));
+  reader.read(update("thinking_end", 0, [{ type: "thinking", thinking: "Look first." }], { content: "Look first." }));
+  reader.read(update("thinking_delta", 0, [{ type: "thinking", thinking: "Look first. And" }], { delta: " And" }));
+  // A thought with no words that can be read says none while it lasts.
+  reader.read(update("thinking_start", 1, [{ type: "thinking", thinking: "Look first." }, { type: "thinking", thinking: "[placeholder]", redacted: true }]));
+  reader.read(update("thinking_end", 1, [{ type: "thinking", thinking: "Look first." }, { type: "thinking", thinking: "[placeholder]", redacted: true }], { content: "[placeholder]" }));
+  // The next thought starts from nothing.
+  reader.read(update("thinking_start", 2, []));
+  reader.read(update("thinking_delta", 2, [], { delta: "Then" }));
+  reader.end();
+  assert.deepEqual(heard, ["Look ", "Look first.", "told: Look first.", "told: (hidden)", "Then", "told: Then"]);
+});

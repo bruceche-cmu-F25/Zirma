@@ -67,6 +67,8 @@ export type ToParent =
   | { type: "text"; run: string; text: string }
   /** What the model is doing before its words or a step show (doing.ts). */
   | { type: "doing"; run: string; doing: Doing }
+  /** The thought the model is in the middle of, whole so far (thoughts.ts). Never after that thought's `thought`. */
+  | { type: "thinking"; run: string; text: string }
   /** One of the model's thoughts has ended, or the turn stopped in the middle of it (thoughts.ts). */
   | ({ type: "thought"; run: string } & Thought)
   | { type: "usage"; run: string; usage: UsageInfo }
