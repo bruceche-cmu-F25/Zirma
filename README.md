@@ -56,7 +56,7 @@ The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 You need a Mac and Node 24 or newer. (The home node also runs on Linux; the app is Mac only.)
 
 ```bash
-git clone https://github.com/bruceche-cmu-F25/Zirma.git
+git clone https://github.com/Zirma-dev/Zirma.git
 cd Zirma
 npm install
 npm run desktop

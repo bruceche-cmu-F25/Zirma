@@ -610,9 +610,9 @@ LangGraph、向量库、微服务、多用户、原生手机 App、设备间双�
 
 ## 14. 参考
 
-- [`docs/SESSION-HANDOFF.md`](https://github.com/bruceche-cmu-F25/Zirma/blob/archive/2026-12-19/docs/SESSION-HANDOFF.md)（2026-12-19 起在标签 `archive/2026-12-19` 里）：背景、Robin 的可借鉴实现和已知约束。
+- [`docs/SESSION-HANDOFF.md`](https://github.com/Zirma-dev/Zirma/blob/archive/2026-12-19/docs/SESSION-HANDOFF.md)（2026-12-19 起在标签 `archive/2026-12-19` 里）：背景、Robin 的可借鉴实现和已知约束。
 - `docs/research/full-duplex-voice.md`：语音模型、同类项目、两份源码的要点。
-- [`archive/design/prototype/app/README.md`](https://github.com/bruceche-cmu-F25/Zirma/blob/archive/2026-12-19/archive/design/prototype/app/README.md)（2026-12-19 起在标签 `archive/2026-12-19` 里）：早期形象和三种布局（历史参考）；当前设计见 [设计主线](design/README.md)。
+- [`archive/design/prototype/app/README.md`](https://github.com/Zirma-dev/Zirma/blob/archive/2026-12-19/archive/design/prototype/app/README.md)（2026-12-19 起在标签 `archive/2026-12-19` 里）：早期形象和三种布局（历史参考）；当前设计见 [设计主线](design/README.md)。
 - Qwen Audio Agent 的架构文档：https://github.com/QwenAudio/qwen-audio-agent/blob/main/docs/architecture/deep-dive.md
 - Hermes Agent 的 GPT-Live 接法：https://github.com/NousResearch/hermes-agent/blob/main/tools/voice_live.py
 - pi-web-robin 的 `docs/alfred-core.md`：已经在 Robin 里跑起来的事件、任务、通知、在场和定时。
