@@ -356,6 +356,21 @@ test("a paired device stays out of development sessions until the user lets it i
     const daily = await ask(ingress, "/api/runs", { headers: as, body: { requestId: "p-10", goal: "hello" } });
     assert.equal(daily.status, 202);
     const dailyId = (daily.body as unknown as SubmitRunResponse).run.conversationId;
+    // What a session's model is thinking does not reach it as it is written; an everyday conversation's does.
+    const thinking = (conversationId: string, text: string) => home.live.emit("update", { runId: "any", conversationId, thinking: { thought: 1, text } });
+    const hears = async (said: () => void, wanted: string) => {
+      const get = httpGet({ host: "127.0.0.1", port: ingress, path: "/api/events?delta=1", headers: as });
+      const [res] = await once(get, "response") as [IncomingMessage];
+      let heard = "";
+      res.setEncoding("utf8").on("data", (chunk: string) => { heard += chunk; });
+      said();
+      for (let i = 0; i < 400 && !heard.includes(wanted); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+      get.destroy();
+      return heard;
+    };
+    const kept = await hears(() => { thinking(session.id, "the secret plan"); thinking(dailyId, "an everyday thought"); }, "an everyday thought");
+    assert.match(kept, /an everyday thought/);
+    assert.doesNotMatch(kept, /the secret plan/);
     // What was said in a session is not found from here either; what was said in an everyday conversation is.
     const found = async (q: string) => (await ask(ingress, `/api/conversations/search?q=${q}`, { headers: as })).body.conversations as FoundConversation[];
     assert.deepEqual(await found("secret"), []);
@@ -371,6 +386,7 @@ test("a paired device stays out of development sessions until the user lets it i
 
     const granted = (await ask(local, `/api/devices/${device.id}/scope`, { body: { scope: "dev", enabled: true } })).body as Extract<RemoteResponse, { local: true }>;
     assert.deepEqual(granted.devices[0].scopes, ["dev"]);
+    assert.match(await hears(() => thinking(session.id, "the secret plan"), "the secret plan"), /the secret plan/, "let in, it hears the session think");
     assert.deepEqual((await found("secret")).map((one) => [one.id, one.project, one.archived, one.turn, one.line]), [[session.id, "Shop", true, run.id, "run the secret tests"]]);
     const [archived] = await archive();
     assert.equal(archived.id, session.id);

@@ -92,14 +92,15 @@ function events(home: Home, peer: Peer, req: IncomingMessage, res: ServerRespons
   let cursor = Number.isInteger(fromHeader) && fromHeader >= 0 ? fromHeader : Number.isInteger(fromQuery) && fromQuery >= 0 ? fromQuery : latestEventSeq(home.world);
   res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.write(`retry: 2000\n\n`);
-  /** What this device has been sent of each reply being written, by run. */
+  /** What this device has been sent of each reply being written, by run; and of the thought each run is in. */
   const written = query.get("delta") === "1" ? new Map<string, string>() : null;
+  const thought = query.get("delta") === "1" ? new Map<string, { thought: number; text: string }>() : null;
   const flush = () => {
     if (!canStream()) { res.end(); return; }
     for (;;) {
       const page = listEvents(home.world, { after: cursor, limit: 500 });
       for (const event of page.events as CoreEvent[]) {
-        if (event.runId && RUN_ENDED.has(event.kind)) written?.delete(event.runId);
+        if (event.runId && RUN_ENDED.has(event.kind)) { written?.delete(event.runId); thought?.delete(event.runId); }
         if (event.kind === "device.dev_requested" && !peer.local && event.subject !== `device:${peer.device?.id}`) continue;
         const sent = open || !sessionEvent(home.world, event) ? event : { ...event, payload: {} };
         res.write(`id: ${event.seq}\nevent: core\ndata: ${JSON.stringify(sent)}\n\n`);
@@ -114,6 +115,18 @@ function events(home: Home, peer: Peer, req: IncomingMessage, res: ServerRespons
     if (res.writableEnded || !canStream() || (!open && isSession(home.world, update.conversationId))) return;
     // What the model is doing before its words: sent as it is, and the reply's words are not touched.
     if ("doing" in update) { res.write(`event: live\ndata: ${JSON.stringify(update)}\n\n`); return; }
+    // A thought being written goes the way the reply does, apart from it: whole once, then what was written since;
+    // whole again for the next thought, or when the words do not simply go on.
+    if ("thinking" in update) {
+      const { thought: number, text } = update.thinking;
+      const had = thought?.get(update.runId);
+      thought?.set(update.runId, update.thinking);
+      const goesOn = had !== undefined && had.thought === number && text.length >= had.text.length && text.startsWith(had.text);
+      const sent: WireLiveUpdate = { runId: update.runId, conversationId: update.conversationId,
+        thinking: goesOn ? { thought: number, at: had.text.length, add: text.slice(had.text.length) } : { thought: number, text } };
+      res.write(`event: live\ndata: ${JSON.stringify(sent)}\n\n`);
+      return;
+    }
     // The engine says the whole reply so far each time. A device is sent it once, then only what was written since;
     // the whole again whenever the text does not simply go on from what this device has.
     const had = written?.get(update.runId);

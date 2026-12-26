@@ -3,9 +3,16 @@
  * A reply is written a few words at a time, a dozen times a second. Held in the app's state, each of those turned
  * the whole window over again (the sidebar, the page, the bar). Here only what shows the reply follows it
  * (`useLiveText`), and the rest of the app hears just that a run began or stopped writing (`useWriting`).
+ *
+ * The thought a run's model is in the middle of is kept here too, apart from the reply (docs/design/thinking.md
+ * §4.6). Nothing shows it yet.
  */
 import { useCallback, useSyncExternalStore } from "react";
 import type { LiveUpdate, RunDoing } from "@zirma/protocol";
+
+/** A thought as it is being written: which of the run's thoughts it is (the number its record will have), and its
+ * words so far. */
+export interface LiveThought { thought: number; text: string }
 
 /** How long a finished reply's last words are kept, for whoever is still showing them. */
 const KEEP_MS = 60_000;
@@ -20,6 +27,10 @@ export interface LiveReplies {
   text(runId: string, busy?: boolean): string | undefined;
   /** What the model is doing before anything of it shows (RunDoing); undefined when not told, or once the run ended. */
   doing(runId: string): RunDoing | undefined;
+  /** The thought the run's model is writing, or the last one it was: it stays until the next one begins or the run
+   * ends, so whoever shows it sets it against the run's recorded thoughts by number. The same object until more
+   * of it comes. */
+  thinking(runId: string): LiveThought | undefined;
   /** The runs being written right now. The same set until one begins or ends. */
   writing(): ReadonlySet<string>;
   onText(runId: string, listener: () => void): () => void;
@@ -29,6 +40,7 @@ export interface LiveReplies {
 export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
   const texts = new Map<string, string>();
   const doings = new Map<string, RunDoing>();
+  const thoughts = new Map<string, LiveThought>();
   const last = new Map<string, string>();
   const byRun = new Map<string, Set<() => void>>();
   const any = new Set<() => void>();
@@ -40,6 +52,20 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
     apply(update) {
       if (update.doing) {
         doings.set(update.runId, update.doing);
+        told(update.runId);
+        return;
+      }
+      if (update.thinking) {
+        // Apart from the reply, and taken the same way: the whole, or what was written since when it goes on from
+        // what is here of that same thought.
+        const { thought, text, at, add } = update.thinking;
+        const had = thoughts.get(update.runId);
+        let next: string;
+        if (typeof text === "string") next = text;
+        else if (typeof add === "string" && had?.thought === thought && at === had.text.length) next = had.text + add;
+        else return;
+        if (had?.thought === thought && had.text === next) return;
+        thoughts.set(update.runId, { thought, text: next });
         told(update.runId);
         return;
       }
@@ -57,7 +83,8 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
       told(update.runId);
     },
     end(runId) {
-      if (doings.delete(runId) && !texts.has(runId)) told(runId);
+      const thought = thoughts.delete(runId);
+      if ((doings.delete(runId) || thought) && !texts.has(runId)) told(runId);
       if (!texts.delete(runId)) return;
       setTimeout(() => { if (!texts.has(runId)) last.delete(runId); }, keepMs);
       count();
@@ -65,6 +92,7 @@ export function createLiveReplies(keepMs: number = KEEP_MS): LiveReplies {
     },
     text: (runId, busy) => texts.get(runId) ?? (busy ? last.get(runId) : undefined),
     doing: (runId) => doings.get(runId),
+    thinking: (runId) => thoughts.get(runId),
     writing: () => writing,
     onText(runId, listener) {
       let listeners = byRun.get(runId);

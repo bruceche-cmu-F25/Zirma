@@ -8,7 +8,8 @@
  *   who                  reply with the thread, whether history came along, the model, and this pid
  *   slow                 wait up to 2 s for the user to steer; reply with what they said
  *   external <tool>      call a tool of its own: report it to the core, run it only on a go, then say how it went
- *   think <words>        think <words>, then a thought it hands over no words of, then reply
+ *   think <words>        think <words> (said half, then whole, while written), then a thought it hands over no words
+ *                        of, then reply
  *   muse                 start a thought and never end it; when aborted, report the thought as far as it got
  *   anything else        reply "echo: <goal>"
  * It keeps a "warm" set of threads, reports usage, answers models, and on
@@ -90,7 +91,10 @@ process.on("message", async (message: ToWorker) => {
     send({ type: "after", run, step: verdict.step, result: { ok: true } });
     send({ type: "done", run, reply: "external allowed" });
   } else if (goal.startsWith("think ")) {
-    send({ type: "thought", run, text: goal.slice("think ".length), ms: 12 });
+    const words = goal.slice("think ".length);
+    send({ type: "thinking", run, text: words.slice(0, Math.ceil(words.length / 2)) });
+    send({ type: "thinking", run, text: words });
+    send({ type: "thought", run, text: words, ms: 12 });
     send({ type: "thought", run, text: "", ms: 3, hidden: true });
     send({ type: "done", run, reply: "thought it over" });
   } else if (goal === "muse") {

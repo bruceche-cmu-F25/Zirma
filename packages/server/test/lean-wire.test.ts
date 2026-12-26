@@ -132,6 +132,88 @@ test("what the model is doing goes out as it is, with the core's label for its o
   }
 });
 
+test("a thought being written goes out apart from the reply: whole, then what was written since; whole again for the next thought or a new start", async () => {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const engine: EnginePort = {
+    async submit(request) {
+      request.onDoing?.({ kind: "thinking" }); await pause();
+      for (const text of ["Let", "Let me"]) { request.onThinking?.(text); await pause(); }
+      request.onText?.("So"); await pause();
+      for (const text of ["Let me see", "No: starting over"]) { request.onThinking?.(text); await pause(); }
+      request.onThought?.({ text: "No: starting over", ms: 150 }); await pause();
+      for (const text of ["Next", "Next, then"]) { request.onThinking?.(text); await pause(); }
+      request.onText?.("So far"); await pause();
+      return { reply: "So far." };
+    },
+  };
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine, modules: [todoModule] });
+  const { server, base } = await start(home);
+  try {
+    const { cursor } = await state(base, "?modules=0");
+    const url = `${base}/api/events?after=${cursor}`;
+    const [full, incremental] = await Promise.all([fetch(url), fetch(url + "&delta=1")]);
+    const { run } = (await (await post(base, "/api/runs", { requestId: "r-1", goal: "look" })).json()) as SubmitRunResponse;
+    const [legacy, live] = await Promise.all([liveUntilComplete(full), liveUntilComplete(incremental)]);
+    const where = { runId: run.id, conversationId: run.conversationId };
+    const thinking = (thought: number, words: object) => ({ ...where, thinking: { thought, ...words } });
+    assert.deepEqual(legacy, [
+      { ...where, doing: { kind: "thinking" } },
+      thinking(1, { text: "Let" }), thinking(1, { text: "Let me" }),
+      { ...where, text: "So" },
+      thinking(1, { text: "Let me see" }), thinking(1, { text: "No: starting over" }),
+      thinking(2, { text: "Next" }), thinking(2, { text: "Next, then" }),
+      { ...where, text: "So far" },
+    ], "a device that did not ask for less gets the whole each time");
+    assert.deepEqual(live, [
+      { ...where, doing: { kind: "thinking" } },
+      thinking(1, { text: "Let" }), thinking(1, { at: 3, add: " me" }),
+      { ...where, text: "So" },
+      thinking(1, { at: 6, add: " see" }), thinking(1, { text: "No: starting over" }),
+      thinking(2, { text: "Next" }), thinking(2, { at: 4, add: ", then" }),
+      { ...where, at: 2, add: " far" },
+    ], "the thought's additions and the reply's each go on from their own");
+  } finally {
+    server.close(); server.closeAllConnections(); home.close();
+  }
+});
+
+test("a device that connects in the middle of a thought gets the whole of it with the next words", async () => {
+  const home = openHome({ dataDir: mkdtempSync(join(tmpdir(), "zirma-")), engine: { submit: async () => ({ reply: "" }) }, modules: [todoModule] });
+  const { server, base } = await start(home);
+  /** The stream's live updates, read until there are `count` of them. */
+  const watch = async () => {
+    const reader = (await fetch(`${base}/api/events?delta=1`)).body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    const updates = () => text.split("\n\n").filter((block) => block.startsWith("event: live\n")).map((block) => JSON.parse(block.slice(block.indexOf("data: ") + 6)) as LiveUpdate);
+    return {
+      async first(count: number) {
+        while (updates().length < count) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          text += decoder.decode(value, { stream: true });
+        }
+        return updates().map((update) => update.thinking);
+      },
+      close: () => reader.cancel(),
+    };
+  };
+  try {
+    const where = { runId: "run-1", conversationId: "conversation-1" };
+    const say = (text: string) => home.live.emit("update", { ...where, thinking: { thought: 3, text } });
+    const early = await watch();
+    say("Let");
+    say("Let me");
+    const late = await watch();
+    say("Let me see");
+    assert.deepEqual(await early.first(3), [{ thought: 3, text: "Let" }, { thought: 3, at: 3, add: " me" }, { thought: 3, at: 6, add: " see" }]);
+    assert.deepEqual(await late.first(1), [{ thought: 3, text: "Let me see" }], "the same after a reconnection: a new stream starts from nothing");
+    await Promise.all([early.close(), late.close()]);
+  } finally {
+    server.close(); server.closeAllConnections(); home.close();
+  }
+});
+
 /** One GET, with the body as it came (not unpacked). */
 function raw(port: number, headers: Record<string, string>): Promise<{ headers: Record<string, string | string[] | undefined>; body: Buffer }> {
   return new Promise((resolve, reject) => {

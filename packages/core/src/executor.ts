@@ -148,6 +148,9 @@ export interface EngineRequest {
   /** What the model is doing before anything shows (RunDoing). A tool is named by `name`; the core gives its label.
    * Optional for engines. */
   onDoing?(doing: { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; name: string; label?: string }): void;
+  /** The thought the model is in the middle of: its words so far, whole each time. Not recorded: the core passes it on
+   * to whoever is watching (LiveUpdate). Never after `onThought` for that thought. Optional for engines. */
+  onThinking?(text: string): void;
   /** One of the model's thoughts has ended (or the turn was stopped in the middle of it): its words, whole, and how
    * long it took. The core records it and decides how much to keep (thoughts.ts). Optional for engines: one that
    * never reports a thought is shown as before. */
@@ -242,8 +245,9 @@ export interface TurnPlace {
  * passes Zirma's own (server turn-prompt.ts). */
 export const bareTurn: TurnPrompt = { opening: () => "", recap: () => null, place: () => "" };
 
-/** Not recorded: what a device may show while a run works. The reply so far, or what the model is doing before it. */
-export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing });
+/** Not recorded: what a device may show while a run works. The reply so far, what the model is doing before it, or
+ * the thought it is in the middle of, whole so far (`thought`: the number its `run.thought` will have). */
+export type LiveUpdate = { runId: string; conversationId: string } & ({ text: string } | { doing: RunDoing } | { thinking: { thought: number; text: string } });
 export interface ExecuteOptions {
   owner: string;
   profiles: Readonly<Record<string, RunProfile>>;
@@ -360,13 +364,24 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
    * nothing. A thought cut short by the user's stop is still the run's. */
   let thoughts: number | null = null;
   let atWork = true;
-  const thought = (said: EngineThought) => {
-    if (!atWork || (controller.signal.reason instanceof Stop && controller.signal.reason.reason === "lease")) return;
+  /** How many of the run's thoughts are recorded so far; null when this executor has no say in it any more. */
+  const recorded = (): number | null => {
+    if (!atWork || (controller.signal.reason instanceof Stop && controller.signal.reason.reason === "lease")) return null;
     try {
-      thoughts ??= Number(world.db.prepare("SELECT count(*) AS n FROM core_events WHERE run_id = ? AND kind = 'run.thought'").get(run.id)!.n);
-    } catch { return; /* like a note, not worth failing the run */ }
-    note("thought", thoughtRecord(++thoughts, said));
+      return thoughts ??= Number(world.db.prepare("SELECT count(*) AS n FROM core_events WHERE run_id = ? AND kind = 'run.thought'").get(run.id)!.n);
+    } catch { return null; /* like a note, not worth failing the run */ }
   };
+  const thought = (said: EngineThought) => {
+    const before = recorded();
+    if (before === null) return;
+    thoughts = before + 1;
+    note("thought", thoughtRecord(thoughts, said));
+  };
+  /** The thought being written goes to whoever is watching, under the number its record will have, and nowhere else. */
+  const thoughtSoFar = options.onLive ? (text: string) => {
+    const before = recorded();
+    if (before !== null && typeof text === "string" && text) options.onLive!({ runId: run.id, conversationId: run.conversationId, thinking: { thought: before + 1, text } });
+  } : undefined;
   // The run's folders, resolved once; the session's mode and allowed commands are read at each call.
   const root = workspace ? realPath(workspace.root) : null;
   const others = (workspace?.others ?? []).map((other) => realPath(other.root)).filter((other) => other !== root);
@@ -509,6 +524,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       runId: run.id, conversationId: run.conversationId,
       doing: doing.kind === "tool" ? { kind: "tool", label: tools.find((tool) => tool.name === doing.name)?.label || doing.label || doing.name } : doing,
     }) : undefined,
+    onThinking: thoughtSoFar,
     onThought: thought,
     external: gate,
   };

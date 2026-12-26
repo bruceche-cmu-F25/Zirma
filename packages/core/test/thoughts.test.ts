@@ -6,7 +6,7 @@ import { test } from "node:test";
 import {
   CORE_MIGRATIONS, createRunDrain, getRun, listEvents, listRunActivity, openWorld, recordDomainEvent, requestCancel, resumeRun, RUN_LEASE_MS, runState,
   submitRun, sweepRuns, THOUGHT_CHARS, thoughtRecord, tidyWorld,
-  type EnginePort, type RunProfile, type RunTool, type World,
+  type EnginePort, type LiveUpdate, type RunProfile, type RunTool, type World,
 } from "../src/index.ts";
 
 const DAY = 86_400_000;
@@ -19,6 +19,11 @@ function clocked(): { w: World; later: (ms: number) => void } {
 const look: RunTool = { name: "look", label: "Look", description: "", parameters: { type: "object" }, execute: () => "seen" };
 const profiles: Record<string, RunProfile> = { tasks: { instructions: "", tools: [look] } };
 const drain = (w: World, engine: EnginePort, heartbeatMs = 1e9) => createRunDrain(w, engine, { owner: "home", profiles, heartbeatMs });
+/** A drain someone is watching: what it would send to a device, as it comes. */
+const watched = (w: World, engine: EnginePort, heartbeatMs = 1e9) => {
+  const live: LiveUpdate[] = [];
+  return { live, drain: createRunDrain(w, engine, { owner: "home", profiles, heartbeatMs, onLive: (update) => live.push(update) }) };
+};
 const thoughtsOf = (w: World, runId: string) => getRun(w, runId).events.filter((event) => event.kind === "run.thought").map((event) => event.payload);
 
 async function until(ready: () => boolean): Promise<void> {
@@ -171,4 +176,69 @@ test("upkeep drops an old thought's words and keeps the thought: its number and 
   ]);
   assert.deepEqual(tidyWorld(w, { now }), { outputs: 0, thoughts: 0, commands: 0, tickets: 0 }, "a second pass has nothing to do");
   assert.equal(tidyWorld(w, { now: now + 29 * DAY }).thoughts, 1, "a month on, the young one is old enough");
+});
+
+test("a thought being written goes to whoever is watching, under the number its record will have, and is not recorded", async () => {
+  const { w } = clocked();
+  const { run } = submitRun(w, { requestId: "r1", goal: "look it up", profile: "tasks" });
+  const engine: EnginePort = {
+    async submit(request) {
+      request.onThinking?.("I sho");
+      request.onThinking?.("I should look first.");
+      request.onThought?.({ text: "I should look first.", ms: 1200 });
+      request.onThinking?.("");
+      request.onText?.("Looking.");
+      request.onThinking?.("Now I");
+      request.onThought?.({ text: "Now I can answer.", ms: 300 });
+      return { reply: "done" };
+    },
+  };
+  const { live, drain: watching } = watched(w, engine);
+  await watching.kick();
+  const where = { runId: run.id, conversationId: run.conversationId };
+  assert.deepEqual(live, [
+    { ...where, thinking: { thought: 1, text: "I sho" } },
+    { ...where, thinking: { thought: 1, text: "I should look first." } },
+    { ...where, text: "Looking." },
+    { ...where, thinking: { thought: 2, text: "Now I" } },
+  ], "no words, nothing sent; the reply's words stay apart");
+  assert.deepEqual(thoughtsOf(w, run.id), [{ thought: 1, ms: 1200, text: "I should look first." }, { thought: 2, ms: 300, text: "Now I can answer." }]);
+  assert.deepEqual(getRun(w, run.id).events.map((event) => event.kind).filter((kind) => /think|thought/.test(kind)), ["run.thought", "run.thought"],
+    "only a thought that ended is recorded");
+
+  // Nobody watching: the engine is not asked for it at all.
+  const { run: quiet } = submitRun(w, { requestId: "r2", goal: "again", profile: "tasks" });
+  let asked = true;
+  await drain(w, { submit: async (request) => { asked = !!request.onThinking; return { reply: "done" }; } }).kick();
+  assert.equal(asked, false);
+  assert.equal(runState(w, quiet.id), "completed");
+});
+
+test("a later attempt's thought being written goes on from the ones recorded; a lapsed executor and a late report send nothing", { timeout: 10_000 }, async () => {
+  const { w, later } = clocked();
+  const { run } = submitRun(w, { requestId: "r1", goal: "think twice", profile: "tasks" });
+  let started = false;
+  let late: (() => void) | undefined;
+  const first: EnginePort = {
+    submit: (request, signal) => new Promise((_resolve, reject) => {
+      request.onThought?.({ text: "first attempt", ms: 5 });
+      request.onThinking?.("second thou");
+      late = () => request.onThinking?.("too late");
+      started = true;
+      signal.addEventListener("abort", () => { request.onThinking?.("after the lease went"); reject(signal.reason); }, { once: true });
+    }),
+  };
+  const lapsing = watched(w, first, 5);
+  const done = lapsing.drain.kick();
+  await until(() => started);
+  later(RUN_LEASE_MS + 1);
+  await done;
+  late!();
+  assert.deepEqual(lapsing.live.map((update) => "thinking" in update && update.thinking), [{ thought: 2, text: "second thou" }]);
+
+  sweepRuns(w);
+  resumeRun(w, run.id);
+  const again = watched(w, { submit: async (request) => { request.onThinking?.("second attempt"); return { reply: "done" }; } });
+  await again.drain.kick();
+  assert.deepEqual(again.live.map((update) => "thinking" in update && update.thinking), [{ thought: 2, text: "second attempt" }]);
 });

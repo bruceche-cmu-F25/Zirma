@@ -446,8 +446,16 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
   const flush = () => { timer = null; if (latest !== null) { send({ type: "text", run, text: latest }); latest = null; } };
   // What the model is doing before anything shows (doing.ts): told once per change.
   const tellDoing = doingSender((doing) => send({ type: "doing", run, doing }));
-  // Each of the model's thoughts, when it ends (thoughts.ts): its words go to the core, never into the reply.
-  const thoughts = thoughtReader((thought) => send({ type: "thought", run, ...thought }));
+  // Each of the model's thoughts (thoughts.ts): its words go to the core, never into the reply. While it is written,
+  // whole so far, at most every 80 ms like the reply; once it has ended, whole, and nothing of it after that.
+  let thinking: string | null = null;
+  let thinkingTimer: NodeJS.Timeout | null = null;
+  const flushThinking = () => { thinkingTimer = null; if (thinking !== null) { send({ type: "thinking", run, text: thinking }); thinking = null; } };
+  const thoughts = thoughtReader(
+    (thought) => { thinking = null; send({ type: "thought", run, ...thought }); },
+    Date.now,
+    (text) => { thinking = text; thinkingTimer ??= setTimeout(flushThinking, 80); },
+  );
   const unsubscribe = session.subscribe((event) => {
     tellDoing(doingOf(event, (name) => describeTool(name).label));
     thoughts.read(event);
@@ -486,6 +494,7 @@ async function runTurn(run: string, job: RunJob): Promise<string> {
   } finally {
     unsubscribe();
     if (timer) clearTimeout(timer);
+    if (thinkingTimer) clearTimeout(thinkingTimer);
     // A turn that ended with a thought still open (stopped, or failed before its answer closed) reports it as it is.
     thoughts.end();
     // Where this turn ended, for a later turn that goes on from it after another version was made (turns.ts).
