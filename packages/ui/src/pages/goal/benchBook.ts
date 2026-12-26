@@ -1,11 +1,11 @@
 /** A goal's workbenches and its two lists as this device shows them (docs/design/desk.md §17.7). Both are the home
  * node's: the workbenches with the goal (`GoalSummary.benches`), the lists read when it is open (`goal.items`). What was
- * done to them here that the home node has not written yet is kept on this device (`owed`): it shows at once, and is sent
+ * done to them here that the home node has not written yet is stored on this device (`owed`): it shows at once, and is sent
  * in the order it was done (useBenches.ts). So what is done with no connection, or in a window closed before the answer,
  * is not lost and is not done twice: a workbench is made by the id it was given here. */
 import { isOwn, MAIN_THREAD, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalItems } from "@zirma/module-goals/types";
-import { readValue, writeValue } from "./deskStore.ts";
-import { MAIN_TALK, talkThing, thingOf } from "./onDesk.ts";
+import { readValue, writeValue } from "./deviceStore.ts";
+import { THREAD_ITEM, chatItem, itemFrom } from "./middle.ts";
 
 export type GoalBenches = Pick<GoalSummary, "id" | "folder" | "benches">;
 /** A workbench as this device lists it. */
@@ -25,7 +25,7 @@ const ofList = (done: Done): done is ListDone => done.op === "goal.list_add" || 
 
 const key = (goal: string) => `zirma.benches.v1.${goal}`;
 
-/** Whether something kept as owed is a thing that can be done. */
+/** Whether something stored as owed is a thing that can be done. */
 function isDone(value: unknown): value is Done {
   const one = value as Partial<Record<string, unknown>> | null;
   if (!one || typeof one !== "object") return false;
@@ -41,23 +41,23 @@ function isDone(value: unknown): value is Done {
 }
 /** What was done here and is not sent yet, in the order it was done. */
 function owedOf(goal: string): Done[] {
-  const kept = readValue(key(goal)) as { owed?: unknown } | null;
-  return Array.isArray(kept?.owed) ? kept.owed.filter(isDone) : [];
+  const stored = readValue(key(goal)) as { owed?: unknown } | null;
+  return Array.isArray(stored?.owed) ? stored.owed.filter(isDone) : [];
 }
-const keepOwed = (goal: string, owed: Done[]): void => writeValue(key(goal), { owed });
+const storeOwed = (goal: string, owed: Done[]): void => writeValue(key(goal), { owed });
 
 /* ── What was done, over what the home node says ── */
 
-const has = (list: readonly BenchItem[], item: BenchItem) => list.some((one) => sameItem(one, item));
+const has = (list: readonly BenchItem[], entry: BenchItem) => list.some((one) => sameItem(one, entry));
 const withMore = (list: readonly BenchItem[], items: readonly BenchItem[], before?: BenchItem): BenchItem[] => {
-  const fresh = items.filter((item) => !has(list, item)), at = before ? list.findIndex((one) => sameItem(one, before)) : -1;
+  const fresh = items.filter((entry) => !has(list, entry)), at = before ? list.findIndex((one) => sameItem(one, before)) : -1;
   return list.toSpliced(at === -1 ? list.length : at, 0, ...fresh);
 };
 const without = (list: readonly BenchItem[], items: readonly BenchItem[]): BenchItem[] => list.filter((one) => !has(items, one));
 /** The ones named in the order they are named, in the places they have there now; the rest stays where it is, as the home
  * node does it (modules/goals bench-page.ts `withItemsInOrder`). */
 function inOrder(list: readonly BenchItem[], named: readonly BenchItem[]): BenchItem[] {
-  const wanted = named.flatMap((item) => list.find((one) => sameItem(one, item)) ?? []);
+  const wanted = named.flatMap((entry) => list.find((one) => sameItem(one, entry)) ?? []);
   let next = 0;
   return list.map((one) => (has(wanted, one) ? wanted[next++]! : one));
 }
@@ -84,7 +84,7 @@ export function after(rows: readonly Bench[], done: Done): readonly Bench[] {
 /** The goal's lists after one thing was done. What is put on a workbench or at hand is the goal's too; taken off the goal,
  * it is not at hand either. */
 export function listsAfter({ kept, hand }: GoalItems, done: Done, folder: string): GoalItems {
-  const outside = (items: readonly BenchItem[] = []) => items.filter((item) => !isOwn(item, folder));
+  const outside = (items: readonly BenchItem[] = []) => items.filter((entry) => !isOwn(entry, folder));
   switch (done.op) {
     case "goal.bench_make": case "goal.bench_hold":
       return { kept: withMore(kept, outside(done.items)), hand };
@@ -121,25 +121,25 @@ export const NO_LISTS: GoalItems = { kept: [], hand: [] };
 export function doHere(goal: string, ...done: Done[]): void {
   const more = done.filter((one) => !("items" in one) || one.op === "goal.bench_make" || one.items?.length);
   if (!more.length) return;
-  keepOwed(goal, [...owedOf(goal), ...more]);
+  storeOwed(goal, [...owedOf(goal), ...more]);
   tellAll();
 }
-/** A list with one of its things put before or after another. */
-export function movedBeside(list: readonly string[], thing: string, beside: string, edge: "before" | "after"): string[] {
-  if (thing === beside) return [...list];
-  const rest = list.filter((one) => one !== thing), at = rest.indexOf(beside);
-  return at === -1 ? [...list] : rest.toSpliced(at + (edge === "after" ? 1 : 0), 0, thing);
+/** A list with one of its items put before or after another. */
+export function movedBeside(list: readonly string[], item: string, beside: string, edge: "before" | "after"): string[] {
+  if (item === beside) return [...list];
+  const rest = list.filter((one) => one !== item), at = rest.indexOf(beside);
+  return at === -1 ? [...list] : rest.toSpliced(at + (edge === "after" ? 1 : 0), 0, item);
 }
 /* ── The main thread, by its name here ── */
 
-/** A thing as the goal names it: the conversation its main thread is by now (`thread`) is `talk:main`. */
-export const asMain = (thread: string | null) => (thing: string): string => (thread !== null && thing === talkThing(thread) ? MAIN_TALK : thing);
+/** An item as the goal names it: the conversation its main thread is by now (`thread`) is `talk:main`. */
+export const asMain = (thread: string | null) => (item: string): string => (thread !== null && item === chatItem(thread) ? THREAD_ITEM : item);
 
-/** The workbenches as the desk names their things: a chat item that is the main thread by now is the main thread's. */
+/** The workbenches as the middle names their items: a chat item that is the main thread by now is the main thread's. */
 export const withMain = (rows: readonly Bench[], thread: string | null): readonly Bench[] => {
   if (thread === null) return rows;
-  const main = asMain(thread), named = (item: BenchItem): BenchItem => (main(thingOf(item)) === thingOf(item) ? item : { kind: "chat", id: MAIN_THREAD });
-  return rows.map((row) => (row.items.some((item) => named(item) !== item) ? { ...row, items: row.items.map(named) } : row));
+  const main = asMain(thread), named = (entry: BenchItem): BenchItem => (main(itemFrom(entry)) === itemFrom(entry) ? entry : { kind: "chat", id: MAIN_THREAD });
+  return rows.map((row) => (row.items.some((entry) => named(entry) !== entry) ? { ...row, items: row.items.map(named) } : row));
 };
 
 /* ── What is owed ── */
@@ -171,7 +171,7 @@ export function whenSent(goal: string, wait = 5000): Promise<void> {
 /** It is done there (`done`), or never will be: no longer owed. */
 export function settle(goal: string, one: Done, done: boolean): void {
   const owed = owedOf(goal), at = owed.findIndex((was) => same(was, one));
-  if (at !== -1) keepOwed(goal, owed.toSpliced(at, 1));
+  if (at !== -1) storeOwed(goal, owed.toSpliced(at, 1));
   if (done) answered.set(goal, [...(answered.get(goal) ?? []).filter((old) => Date.now() - old.at < ANSWERED_MS), { done: one, at: Date.now() }]);
   tellAll();
 }
@@ -183,7 +183,7 @@ function letGo(goal: string, about: (done: Done) => boolean, said: (done: Done[]
   const left = waiting.filter((one) => !about(one.done));
   if (left.length) answered.set(goal, left); else answered.delete(goal);
 }
-const plain = (rows: readonly Bench[]) => rows.map((row) => ({ ...row, items: row.items.map(thingOf) }));
+const plain = (rows: readonly Bench[]) => rows.map((row) => ({ ...row, items: row.items.map(itemFrom) }));
 /** The home node's list of a goal's workbenches came. */
 export function listed(goal: GoalBenches): void {
   const rows = rowsOf(goal);
@@ -191,7 +191,7 @@ export function listed(goal: GoalBenches): void {
 }
 /** Its two lists came. */
 export function listsRead(goal: GoalBenches, lists: GoalItems): void {
-  const names = (one: GoalItems) => [one.kept.map(thingOf), one.hand.map(thingOf)];
+  const names = (one: GoalItems) => [one.kept.map(itemFrom), one.hand.map(itemFrom)];
   letGo(goal.id, ofList, (done) => same(names(done.reduce((was, one) => listsAfter(was, one, goal.folder), lists)), names(lists)));
 }
 

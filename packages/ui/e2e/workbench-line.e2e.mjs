@@ -213,7 +213,7 @@ for (const locale of ["zh", "en"]) {
       // The bar moved with its cursor: the next words go straight on.
       await until(() => footField(page, ".dk-sheet.dk-talk").evaluate((el) => el === document.activeElement), "the cursor came along to the conversation's foot");
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").count(), 1, "the page stays out");
-      // Beside it while the desk has room for two (Desk.tsx ONE_UNDER); else the conversation alone.
+      // Beside it while the desk has room for two (MiddleSheets.tsx ONE_UNDER); else the conversation alone.
       const room = await page.locator(".dk").evaluate((el) => el.getBoundingClientRect().width);
       assert.equal(await page.locator(".dk-sheet:not(.dk-talk)").isVisible(), room >= 820, `the page ${room >= 820 ? "beside it" : "put by"} on a desk ${room}px wide`);
       await until(async () => (await item()) === `${thing}/t/${third.thread}`, "the address names the conversation");

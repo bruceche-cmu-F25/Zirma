@@ -1,4 +1,4 @@
-/* The middle of an open theme (docs/design/desk.md §17.4, §17.6; Desk.tsx). Its side is in the app's sidebar (side.css),
+/* The middle of an open goal (docs/design/desk.md §17.4, §17.5; MiddleSheets.tsx). Its side is in the app's sidebar (side.css),
    the top bar is the app's own. In the middle, its whole width: one page, or two side by side. A sheet is no card: alone it is the page
    itself, its words in the notes' reading column; two share the page across a hairline, on one dotted paper,
    the ask bar at the foot of the one in use.
@@ -19,7 +19,7 @@
 .dk { --sel: color-mix(in oklab, var(--ink) 42%, var(--line)); }
 [data-scheme="dark"] .dk { --sel: color-mix(in oklab, var(--ink) 50%, var(--line)); }
 
-/* ── The desk's buttons (Desk.tsx) ── */
+/* ── The desk's buttons (MiddleSheets.tsx) ── */
 /* No row of their own: in the head row of the ones that show, the way to the side (while it is folded away) and the two
    names (while only one shows) at the left one's start; at the end 「放在旁边」 while one is out alone, and with two a × on
    each. */
@@ -46,10 +46,10 @@
 
 /* ── The middle ── */
 .dk-mid { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; gap: 12px; }
-/* A sheet: the page itself, no edge, no lift (§16.18 4). Alone it has the whole middle, and a page's words keep the
+/* A sheet: the page itself, no edge, no lift. Alone it has the whole middle, and a page's words keep the
    notes' reading column in it; two share the width as the seam between them stands (below). */
 .dk-sheet { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; overflow: hidden; container: page / inline-size; }
-/* Two side by side share the middle as the seam between them stands (split.ts, §16.16): `--share` is the left one's
+/* Two side by side share the middle as the seam between them stands (split.ts): `--share` is the left one's
    part. Neither is let narrower than a page's line still reads (split.ts LEAST_SHEET). */
 .dk-mid[data-n="2"] { gap: 0; }
 .dk-mid[data-n="2"] > .dk-sheet { min-width: 300px; }
@@ -92,7 +92,7 @@
 .dk-web-card .nt-btn { margin-top: 6px; }
 .dk-web-card p { margin: 4px 0 0; }
 
-/* The ask bar at the foot of the sheet in use (§16.17 5; V2): the app's one bar (shell/AskBar.tsx), drawn here, part
+/* The ask bar at the foot of the sheet in use: the app's one bar (shell/AskBar.tsx), drawn here, part
    of the sheet, at the width of a page's words. A web page's eye is in it, after the field: shut, quiet; open, in Zirma's own colour,
    so it is plain that Zirma may read this site. Its tip the first time sits over it (the browser pane gives up that
    strip, shell/browserPlace.ts). */
@@ -121,7 +121,7 @@
 .dk-eye-tip button { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: inherit; opacity: .75; }
 .dk-eye-tip svg { width: 11px; height: 11px; }
 
-/* A conversation with Zirma (TalkSheet.tsx; §16.17 6, 7): every conversation's head and paper (talk-views.md V1),
+/* A conversation with Zirma (ChatSheet.tsx): every conversation's head and paper (talk-views.md V1),
    「记进笔记」 and the way out across from its name; its turns at the width of the ask bar under them. */
 .dk-talk { flex-direction: column; }
 /* The desk is among the notes, whose icons are all one size (notes.css); the conversation's paper is none of them. */
@@ -148,7 +148,7 @@
 .notes[data-part="side"][data-drawer]:not([data-side]) > .nt-side { transform: none; visibility: visible; transition: transform 280ms var(--ease); }
 .notes[data-part="side"]:not([data-side]) > .nt-scrim { display: block; position: absolute; inset: 0; z-index: 29; background: oklch(0 0 0 / .25); opacity: 0; visibility: hidden; transition: opacity 220ms var(--ease), visibility 0s linear 220ms; }
 .notes[data-part="side"][data-drawer]:not([data-side]) > .nt-scrim { opacity: 1; visibility: visible; transition: opacity 280ms var(--ease); }
-/* A desk too narrow for two (the window is small, or Zirma's panel is open beside it; Desk.tsx ONE_UNDER): one at a
+/* A desk too narrow for two (the window is small, or Zirma's panel is open beside it; MiddleSheets.tsx ONE_UNDER): one at a
    time, the one in use; the other is one press away, its name in the strip. */
 @container desk (max-width: 819.98px) {
   .dk-mid[data-n="2"] > .dk-sheet:not([data-use]), .dk-mid[data-n="2"] > .dk-seam { display: none; }
@@ -156,7 +156,7 @@
   .dk-ask { padding: 6px 10px 10px; }
 }
 
-/* ── Laying the desk out by dragging (desk.md §17.4; Desk.tsx) ── */
+/* ── Laying the desk out by dragging (desk.md §17.4; MiddleSheets.tsx) ── */
 /* While something is held over the middle: where it can go. What letting go does is said there, on a pill. */
 .dk-zones { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 .dk-zone { position: absolute; display: grid; place-items: center; padding: 8px; pointer-events: auto; }

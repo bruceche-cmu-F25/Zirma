@@ -1,4 +1,4 @@
-/** The shelf's side (docs/design/desk.md §17.1), from the top: the search, every theme (the page beside it, and a tree of
+/** The shelf's side (docs/design/desk.md §17.1), from the top: the search, every goal (the page beside it, and a tree of
  * them: ShelfTree.tsx), those put away, and the views lately open. The settings are at its foot, as on every page (the app's own). */
 import type { RefObject } from "react";
 import { t } from "../../i18n/index.ts";

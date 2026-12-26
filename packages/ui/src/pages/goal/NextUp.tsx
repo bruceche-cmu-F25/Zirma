@@ -1,4 +1,4 @@
-/** 「接下来」 on a theme's overview (docs/design/desk.md §17.2): the to-dos put on the theme, the todo list's own, so one
+/** 「接下来」 on a goal's overview (docs/design/desk.md §17.2): the to-dos put on the goal, the todo list's own, so one
  * ticked or added here is ticked or added there. At most five, the rest behind 「还有 3 件」, unfolded in place. What waits on
  * someone else is not here. A day the user gave one is said after it, quietly, and stays as quiet once it has passed. */
 import { useState, type FormEvent } from "react";

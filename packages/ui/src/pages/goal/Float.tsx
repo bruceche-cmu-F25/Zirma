@@ -50,7 +50,7 @@ export function Float({ by, label, role = "menu", className = "", onClose, child
 }
 
 export interface Act { icon?: IconName; name: string; run(): void }
-/** What can be done with one thing, listed beside its button; under `to`, what it can go to. */
+/** What can be done with one item, listed beside its button; under `to`, what it can go to. */
 export function ActMenu({ by, label, acts, to, onClose }: { by: HTMLElement; label: string; acts: readonly Act[]; to?: { label: string; acts: readonly Act[] }; onClose(): void }) {
   const row = ({ icon, name, run }: Act) => <button type="button" role="menuitem" key={name} onClick={() => { onClose(); run(); }}>{icon && <Icon name={icon} />}<span>{name}</span></button>;
   return (

@@ -1,6 +1,6 @@
 # 目标模式合回主线之前要整理的事
 
-> 状态：**v0.4 · 2026-12-25 · 第 1、1.1、2、3、5 节已批，第 4 节没批；第 0 节的修复合并了，第 1 节的后端改名做了**。起因是 2026-12-25 对 `feat/goals`（`618fe420`）做的一次代码评估，你看过以后说「其他的继续改」。能直接改的已经改了（第 0 节）；这份文档写的是要先定下做法才能动手的四件事，和一件不做的事。
+> 状态：**v0.5 · 2026-12-25 · 第 1、1.1、2、3、5 节已批，第 4 节没批；第 0 节的修复合并了，第 1 节的后端改名合并了（#509），界面改名做了**。起因是 2026-12-25 对 `feat/goals`（`618fe420`）做的一次代码评估，你看过以后说「其他的继续改」。能直接改的已经改了（第 0 节）；这份文档写的是要先定下做法才能动手的四件事，和一件不做的事。
 >
 > | 节 | 2026-12-25 定的 |
 > | --- | --- |
@@ -80,6 +80,46 @@
 
 注释里引的旧章节：`workbench.md` 第 4、16.5、16.6 节的引用改成了 desk.md 第 17.6、17.7 节或删掉；`goals.md` 第 3 节（旧词汇）改指这份文档第 1 节。还成立的留着：`goals.md` 4.1（文件夹和文件怎么读）、`one-place.md` 第 2、4.1、6 节（在谁手上、收拾）、`workbench.md` 第 14 节第 12 条（计划这一页的名字）。
 
+**界面改名做了（2026-12-25，分支 `feat/goals-names-ui`）。** 只改名字和注释，行为不变。后端那个 PR 合并了（#509）。
+
+| 原来 | 现在 | 说明 |
+| --- | --- | --- |
+| `onDesk.ts`、`OnDesk`、变量 `desk` | `middle.ts`、`MiddleState`、变量 `middle` | 中间摆着什么。`useMiddle` 交出来的那一份叫 `state` |
+| `Desk.tsx`、`Desk`、`DeskSheet`、`desk.css` | `MiddleSheets.tsx`、`MiddleSheets`、`OneSheet`、`middle.css` | 画中间那一两张纸的组件 |
+| `deskScope`、`readDesk`、`deskStore.ts` | `middleScope`、`readMiddle`、`deviceStore.ts` | |
+| `desks.ts`、`recentDesks`、`deskId` | `benches.ts`、`recentBenches`、`benchId` | `desk` 指工作台的那几处 |
+| `theme.ts`、`Theme`、变量 `theme` | `openGoal.ts`、`OpenGoal`、变量 `opened` | 打开着的主题，和能对它做的事 |
+| `ThemeSide.tsx`、`ThemeBar.tsx`、`ThemeMark`、`FolderActions`、两个叫 `Folder` 的组件 | `GoalSide.tsx`、`GoalBar.tsx`、`GoalMark`、`GoalActions`、`GoalOpen` 和 `GoalFolder` | |
+| `modules.ts` 的 `thingOf`、`thingAt`、`thingPlace`、`thingPages` | `goalOf`、`goalAt`、`goalPlace`、`pagesOfGoals` | 这一个 `thingOf` 是「这一页属于哪个主题」 |
+| `onDesk.ts` 的 `thingOf`、`itemOf`、`itemsOf`、`isThing` | `itemFrom`、`entryOf`、`entriesOf`、`isItem` | 另一个 `thingOf` 是「列表里的一行是哪样东西」。两个意思相反的 `thingOf` 没有了 |
+| 变量 `thing`；`Things`、`useThings`；`ThingMark`、`ThingKind`、`ThingPick.tsx` | 变量 `item`；`ItemInfo`、`useItemInfo`（变量 `info`）；`ItemMark`、`ItemKind`、`ItemPick.tsx` | 中间或列表里的一样东西，写成一个字符串 |
+| `webThing`、`talkThing`、`everyThing`、`deskItem`、`deskPage` | `webItem`、`chatItem`、`everyItem`、`itemAddress`、`pageAt` | |
+| `isTalk`、`talkOf`、`talkTitle`、`useTalksIn`、`TalkSheet.tsx`、`DeskTalk` | `isChat`、`chatOf`、`chatTitle`、`useChatsIn`、`ChatSheet.tsx`、`SheetChat` | `GoalPlace` 和 `MiddleState` 里的 `talk` 也叫 `chat` 了 |
+| `MAIN_TALK` | `THREAD_ITEM` | 见下面 |
+| 变量 `cover`、`coverIcons`、`home()`、`onHome` | `overview`、`overviewIcons`、`toOverview()`、`onOverview` | |
+| `keepDesk`、`keptAs`、`keptInUse`、`keepPlace`、`keepShare`、`keepOwed` | `storeMiddle`、`storedAs`、`storedInUse`、`storePlace`、`storeShare`、`storeOwed` | 存在这台设备上 |
+| `benchActs.keep`、顶栏的 `onKeep` | `save`、`onSave` | 留作工作台 |
+| `KeepTalk`、对话那张纸的参数 `keep` | `ChatToNotes`、`toNotes` | 记进笔记。`keep` 只剩「收进主题」一个意思 |
+
+三个名字原来挤在 `item` 一个词上，现在分开了：一样东西（字符串）叫 `item`；列表里的一行（`BenchItem`）叫 `entry`；壳交给页面的地址在目标的代码里叫 `address`。
+
+**主线的常量没能只留一个。** `MAIN_THREAD` 是主线的 id（`main`），`THREAD_ITEM` 是它当作中间一样东西时的写法（`talk:main`），是两个值。现在名字说得清各是什么，原来的 `MAIN_TALK`、`MAIN_CHAT` 说不清。
+
+没改的，和为什么：
+
+- **设备上存的键**：`zirma.desk.<…>`、`zirma.desk-split.<…>`、`zirma.desks.recent`、`zirma.tip.desk-eye`，折叠用的 `theme:<id>`。中间存下来的那一份里，问到的对话还叫 `talk`；`middle.ts` 在读和写的地方把它和代码里的 `chat` 对上，测试里加了一条钉住。
+- **地址里的字**：`/p/`、`/d/`、`/t/`、`talk:`。
+- **文案的键**（`desk.beside`、`thing.desk`、`theme.main`、`desks.draft` 等，目标页面里有六十多处用到带旧词的键）：在 `packages/words` 里，和主线共用，改了以后每次同步都会冲突。合回主线以后再改。
+- **CSS 类名**（`dk-`、`gl-`、`ov-`、`th-` 开头）和 `@container desk`：浏览器测试靠它们找元素；带旧词的只有 `.dk-talk*`、`.gl-folder*` 几个。
+- **`covers`、`coverPages`**：总览页加上各工作台的页，笔记的列表不列这一组。这个名字是笔记编辑器的参数（`Notes` 的 `covers`），等第 2 节拆笔记页时一起改。笔记编辑器自己的 `thingOf`、`things` 两个参数、`scope.home`，和它里面两句提到目标文件的注释（`usePageMoves.ts` 说 `onDesk.ts`，`Connect.tsx` 说 `TalkSheet.tsx`）也留到那时。
+- **壳和协议里的名字**：`ThingConversation`、`TalkHead`、`PageTalk`、`holdTalks`、`saveTalk`、图标名 `desk`、页面定义里的 `things: "note"`。它们是各页共用的，要改得在主线上改。
+- **普通英语**：注释里的 "one thing done"、"keeps its sheet" 这类话。
+- **浏览器测试的文件名**：第三个 PR。
+
+另外两处不存在任何地方的字跟着改了：拖动时用的类型 `application/x-zirma-thing` 改成 `…-item`，挑东西的卡片里对话这一类从 `"talk"` 改成 `"chat"`。
+
+注释里引的旧章节：界面代码和它的测试里有十几处引 workbench.md 第 3 节和第 16 节各小节，改成了 desk.md 第 17.1、17.4、17.5 节，或者删掉。`bench-where.test.ts` 引的 workbench.md 5.3（笔记里组件的规格）留着。desk.md 第 16 节和 workbench.md 是备查的旧稿，里面的旧文件名没动，只把 desk.md 里一个会断的相对链接指到了 `middle.ts`。
+
 ### 1.1 总览页搬到「总览.md」（2026-12-25 批了）
 
 **现在是怎么认的：** 总览页靠名字找（`domain.ts` 的 `NAMES`：中文「工作台」、英文 "Workbench"；`pageIds(folder, "bench")`）。同一张表旁边有个 `ALSO`：计划那一页以前叫「路线」，旧文件夹里的 `路线.md` 和 `计划.md` 算同一种页。总览页改名可以走同一条路。工作台自己靠属性 `zirma-bench` 里的 id 认，不靠名字。
@@ -130,7 +170,7 @@
 1. 把「一页」的 state 和 effect 收进一个 hook（`useNoteSheet`），JSX 不动。这一步开头先逐个闭包对一遍：现在的清单是按行数出来的，没有逐个追过。
 2. 把这一页的 JSX 搬进 `NoteSheet` 组件。
 3. 笔记页改成拼装；`scope`、`part` 在主线上删掉。
-4. 同步进 `feat/goals`，把 `Desk.tsx`、`Inside.tsx`、`Goals.tsx` 改成直接用这几块。
+4. 同步进 `feat/goals`，把 `MiddleSheets.tsx`、`Inside.tsx`、`Goals.tsx` 改成直接用这几块。
 
 **风险：** 做的那几天，别的会话不能同时改 `Notes.tsx`。开工前先问你哪几天没有别的会话在改笔记页，一个人写。
 
@@ -175,7 +215,7 @@ export interface OpResponse { result: unknown; replayed: boolean; cursor?: numbe
 **建议：**
 
 - 「用着的是哪一样」以地址为准，现在已经是这样。
-- 中间的排法（左右各是什么、多宽、‹ › 回到哪）只放在一个 store 里：`onDesk.ts` 已经是纯函数，有 18 条测试；在它外面包一层「读、改、订阅」，界面用 `useSyncExternalStore` 读。state、ref、「存到设备」那个 effect 三份并成一份。壳里要知道的（问话栏对着哪一样）读同一个 store。
+- 中间的排法（左右各是什么、多宽、‹ › 回到哪）只放在一个 store 里：`middle.ts`（原来的 `onDesk.ts`）已经是纯函数，有 18 条测试；在它外面包一层「读、改、订阅」，界面用 `useSyncExternalStore` 读。state、ref、「存到设备」那个 effect 三份并成一份。壳里要知道的（问话栏对着哪一样）读同一个 store。
 - store 不依赖 React，可以直接写单元测试。
 - `Inside.tsx` 按管的事拆成几个 hook（主线、问话栏接线、看网页的那只眼睛），参数从 21 个降下来。
 
@@ -201,7 +241,7 @@ export interface OpResponse { result: unknown; replayed: boolean; cursor?: numbe
 | --- | --- | --- | --- |
 | 1 | 第 0 节的三个修复 | `feat/goals` | 合并了（#495、#496） |
 | 2 | 操作的回答带 `cursor`（第 3 节的主节点部分） | `zirma` | 批了；和别的都不冲突，可以先做 |
-| 3 | 词汇（第 1 节），三个改名 PR | `feat/goals` | 后端做了；界面、浏览器测试的文件名还没做 |
+| 3 | 词汇（第 1 节），三个改名 PR | `feat/goals` | 后端合并了（#509）；界面做了；浏览器测试的文件名还没做 |
 | 4 | 总览页搬到「总览.md」（1.1） | `feat/goals` | 批了；排在后端改名之后，先核那三件事 |
 | 5 | 笔记页拆三块（第 2 节的 1–3 步） | `zirma` | 批了；定一个别人不改 `Notes.tsx` 的时间 |
 | 6 | 同步；目标模式改用三块；五处定时换掉 | `feat/goals` | — |

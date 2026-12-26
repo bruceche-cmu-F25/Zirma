@@ -2,7 +2,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import type { DragEvent } from "react";
-import { carried, dropped, heldBench, heldThing, holdBench, holdThing } from "../src/pages/goal/drag.ts";
+import { carried, dropped, heldBench, heldItem, holdBench, holdItem } from "../src/pages/goal/drag.ts";
 import type { Making } from "../src/pages/goal/making.ts";
 
 /** A drag as the browser hands it over: what is set as it starts is what is read as it is let go. */
@@ -20,7 +20,7 @@ function making() {
   const made: Making = {
     page: async () => null,
     files: async (files) => { asked.push(files.map((file) => file.name)); return files.map((file) => `目标/求职/${file.name}`); },
-    link: async (said) => { asked.push(said); return said.includes("fails") ? null : { thing: said }; },
+    link: async (said) => { asked.push(said); return said.includes("fails") ? null : { item: said }; },
   };
   return { made, asked };
 }
@@ -30,29 +30,29 @@ const origin = (t: TestContext) => {
   t.after(() => { if (had) Object.defineProperty(globalThis, "location", had); else Reflect.deleteProperty(globalThis, "location"); });
 };
 
-test("a thing is carried as it is named, whatever kind it is, and held until the drag ends", async () => {
+test("an item is carried as it is named, whatever kind it is, and held until the drag ends", async () => {
   const { made, asked } = making();
-  for (const thing of ["目标/求职/计划", "https://example.org/a?b=c#d", "talk:c1"]) {
+  for (const item of ["目标/求职/计划", "https://example.org/a?b=c#d", "talk:c1"]) {
     const { event, end } = drag();
-    holdThing(event, thing, "名字");
-    assert.deepEqual([carried(event.dataTransfer), heldThing(), heldBench()], ["thing", thing, null], thing);
-    assert.deepEqual(await dropped(event, made), [thing]);
+    holdItem(event, item, "名字");
+    assert.deepEqual([carried(event.dataTransfer), heldItem(), heldBench()], ["item", item, null], item);
+    assert.deepEqual(await dropped(event, made), [item]);
     end();
-    assert.equal(heldThing(), null);
+    assert.equal(heldItem(), null);
   }
   assert.deepEqual(asked, [], "nothing is saved for what is there already");
   // Another place reads it too: a question takes a page, another app a web page's address.
   const page = drag(), web = drag();
-  holdThing(page.event, "目标/求职/计划", "计划");
-  holdThing(web.event, "https://example.org", "例子");
+  holdItem(page.event, "目标/求职/计划", "计划");
+  holdItem(web.event, "https://example.org", "例子");
   assert.deepEqual([page.event.dataTransfer.getData("text/plain"), web.event.dataTransfer.getData("text/uri-list")], ["计划", "https://example.org"]);
   web.end();
 });
 
-test("a workbench is not a thing: nothing is let go for it", async () => {
+test("a workbench is not an item: nothing is let go for it", async () => {
   const { event, end } = drag();
   holdBench(event, "b1", "投简历");
-  assert.deepEqual([carried(event.dataTransfer), heldBench(), heldThing()], ["bench", "b1", null]);
+  assert.deepEqual([carried(event.dataTransfer), heldBench(), heldItem()], ["bench", "b1", null]);
   assert.deepEqual(await dropped(event, making().made), []);
   end();
 });

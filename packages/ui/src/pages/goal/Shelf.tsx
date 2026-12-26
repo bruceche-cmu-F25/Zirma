@@ -1,7 +1,7 @@
-/** The shelf (docs/design/desk.md §17.1): a folder for each theme, its name under it and nothing else. The
+/** The shelf (docs/design/desk.md §17.1): a folder for each goal, its name under it and nothing else. The
  * ones in no group come first, then each group under the name the user gave it; a folder is dragged to where it should
  * stand, in its row or in another group. Beside it is its side (ShelfSide.tsx). The folders put away have the same page to
- * themselves, and are put back from there. A folder opens on its theme's overview, in one movement (moving.ts). */
+ * themselves, and are put back from there. A folder opens on its goal's overview, in one movement (moving.ts). */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { GROUP_MAX, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
@@ -16,7 +16,7 @@ import { useGoalOp } from "./goalOp.ts";
 import { useShelfDrag, type ShelfDrag } from "./shelfDrag.ts";
 import { groupOf, orderOf, sameRows, withMoved, type Row } from "./shelfRows.ts";
 import { ShelfSide } from "./ShelfSide.tsx";
-import { Naming } from "./ThemeBar.tsx";
+import { Naming } from "./GoalBar.tsx";
 
 /** The folders have been in view since the app was opened: their papers settle in the first time only. */
 let seen = false;
@@ -55,8 +55,8 @@ export function Shelf({ snapshot, shelved, archived, to, side, bar, head, field,
         <div className="gl-scroll">
           {/* The app's sidebar folded away, or none (a phone): the way back is here. */}
           {!side && archived && <button type="button" className="gl-back gl-shelf-back" onClick={onAll}><Icon name="back" /><span>{t("shelf.all")}</span></button>}
-          {archived ? <Away goals={away} open={to.theme} /> : (
-            <Rows snapshot={snapshot} shelved={shelved} arriving={arriving} come={come} onCome={onCome} open={to.theme} onNew={onNew}
+          {archived ? <Away goals={away} open={to.goal} /> : (
+            <Rows snapshot={snapshot} shelved={shelved} arriving={arriving} come={come} onCome={onCome} open={to.goal} onNew={onNew}
               more={!side && away.length > 0 && <button type="button" className="gl-quiet" onClick={onArchived}><Icon name="archive" /><span>{t("shelf.archived")}</span></button>} />
           )}
         </div>
@@ -94,9 +94,9 @@ const FolderShape = () => (
 );
 
 /** A folder: a board in its colour with a blank tab, a sheet of paper in it, and a front with nothing on it; under it its
- * name. The sheet comes up a little under the pointer, and is what grows into the theme when the folder is opened
+ * name. The sheet comes up a little under the pointer, and is what grows into the goal when the folder is opened
  * (`moving`). Its whole name and what it is for are said when the pointer rests on it. */
-function Folder({ goal, nth, held, drag, end, onMenu, open }: {
+function GoalFolder({ goal, nth, held, drag, end, onMenu, open }: {
   goal: GoalSummary;
   /** Its turn when the papers settle in. */
   nth: number;
@@ -138,7 +138,7 @@ function Away({ goals, open }: { goals: readonly GoalSummary[]; open(goal: GoalS
     <div className="gl-shelf">
       <div className="gl-folders">
         {goals.map((goal, nth) => (
-          <Folder key={goal.id} goal={goal} nth={nth} open={open}
+          <GoalFolder key={goal.id} goal={goal} nth={nth} open={open}
             end={<button type="button" className="nt-ib gl-f-more" onClick={() => void putBack(goal)} aria-label={t("shelf.backOf", { name: goal.name })} title={t("shelf.back")}><Icon name="again" /></button>} />
         ))}
       </div>
@@ -253,7 +253,7 @@ function Rows({ snapshot, shelved, arriving, come, onCome, open, onNew, more }: 
                 if (!goal) return null;
                 const onMenu = (by: HTMLElement) => press({ by, goal });
                 return (
-                  <Folder key={id} goal={goal} nth={nth++} held={drag.held === id} drag={drag} onMenu={onMenu} open={open}
+                  <GoalFolder key={id} goal={goal} nth={nth++} held={drag.held === id} drag={drag} onMenu={onMenu} open={open}
                     end={<More name={goal.name} open={!!menu && "goal" in menu && menu.goal.id === id} onOpen={onMenu} />} />
                 );
               })}

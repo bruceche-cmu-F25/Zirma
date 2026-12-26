@@ -181,7 +181,7 @@ export function pageWords(text: string): string {
 /** The goal's main thread (docs/design/desk.md v0.7 §4, §10.1): the one conversation about the whole goal, begun on its
  * page of its own or from the overview and come back to there. Asked from either, a question has the goal's overview
  * page open (core refs.ts); asked anywhere else in the goal it has the page in use, or the goal's own
- * file while a web page is (packages/ui modules.ts `thingAt`). So this is the conversation asked on the overview that was
+ * file while a web page is (packages/ui modules.ts `goalAt`). So this is the conversation asked on the overview that was
  * last going on; a new one begun there takes its place. Null before the first question there, or while the folder has
  * no overview. No file of the user's and no table records which one it is. */
 export function threadOf(world: World, library: Library, goal: string): string | null {

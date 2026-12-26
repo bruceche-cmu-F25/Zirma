@@ -1,6 +1,6 @@
 /** Notes in the workspace: how its view is named, summed up in a line, and drawn. */
 import { t } from "../../i18n/index.ts";
-import { snapshotOf, thingOf, thingPages } from "../../modules.ts";
+import { goalOf, pagesOfGoals, snapshotOf } from "../../modules.ts";
 import { lazyPage } from "../../shell/lazyPage.tsx";
 import { modulePage } from "../../shell/page.ts";
 import type { PickLink } from "./pickLinks.ts";
@@ -52,8 +52,8 @@ export const notePages = [
       return left || undefined;
     },
     summary: (snapshot, state) => {
-      // A long-term thing's pages are counted on that thing, not here.
-      const { hidden } = thingPages(state);
+      // A goal's pages are counted on that goal, not here.
+      const { hidden } = pagesOfGoals(state);
       const pages = snapshot?.pages.filter((page) => page.file && !hidden.has(page.id)) ?? [];
       return pages.length ? t("notes.sum", { n: pages.length }) : t("notes.sum.none");
     },
@@ -65,8 +65,8 @@ export const notePages = [
     // Tidying is first among the sayings until the page has a button of its own for it (7.6, D3).
     hint: (snapshot, _state, item) => pageAt(snapshot, item) ? ["line.notes.job", "line.notes.rest"] : undefined,
     suggestions: (snapshot, _state, item) => pageAt(snapshot, item) ? ["sug.notes.tidy", "sug.notes.points", "sug.notes.about"] : [],
-    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} hidden={thingPages(state).hidden} covers={thingPages(state).covers} things={thingsOf(snapshotOf(state, "goal"))}
-      thingOf={(page) => { const thing = thingOf(state, page); return thing && { name: thing.name, open: () => go("goal.home", thing.item) }; }} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
+    render: ({ snapshot, item, go, side, head, state, line }) => <Notes snapshot={snapshot} item={item} go={go} side={side} head={head} todos={snapshotOf(state, "todo")?.todos} savedLinks={savedLinks(snapshotOf(state, "link"))} hidden={pagesOfGoals(state).hidden} covers={pagesOfGoals(state).covers} things={thingsOf(snapshotOf(state, "goal"))}
+      thingOf={(page) => { const goal = goalOf(state, page); return goal && { name: goal.name, open: () => go("goal.home", goal.address) }; }} runs={state.runs} receipts={state.receipts} proposals={state.proposals} line={line} conversations={state.conversations} />,
     settings: ({ state, local }) => <NotesFolder state={state} local={local} />,
   }),
 ];

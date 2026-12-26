@@ -1,8 +1,8 @@
 /** A workbench's address, and which workbenches were open lately on this device. */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { deskItem, thingPlace } from "../src/modules.ts";
-import { recentDesks, visited } from "../src/pages/goal/desks.ts";
+import { itemAddress, goalPlace } from "../src/modules.ts";
+import { recentBenches, visited } from "../src/pages/goal/benches.ts";
 
 function storage(t: TestContext) {
   const map = new Map<string, string>();
@@ -11,16 +11,16 @@ function storage(t: TestContext) {
 }
 
 test("a workbench's address round trips a page, an anchor, a web page, a conversation and nothing", () => {
-  for (const thing of [null, "folder/test#item", "outside/sub", "https://example.org/p/q?q=a#b", "talk:abc"]) {
+  for (const item of [null, "folder/test#item", "outside/sub", "https://example.org/p/q?q=a#b", "talk:abc"]) {
     const goal = { id: "g", folder: "folder" };
-    assert.deepEqual(thingPlace(deskItem(goal, thing, "a-1")), { ...thingPlace(deskItem(goal, thing)), deskId: "a-1" });
+    assert.deepEqual(goalPlace(itemAddress(goal, item, "a-1")), { ...goalPlace(itemAddress(goal, item)), benchId: "a-1" });
   }
 });
 
 test("the ones open lately, the latest first and each once", (t) => {
   storage(t);
   visited("g", null); visited("g", "a"); visited("h", null); visited("g", null);
-  assert.deepEqual(recentDesks(), [{ goal: "g", id: null }, { goal: "h", id: null }, { goal: "g", id: "a" }]);
+  assert.deepEqual(recentBenches(), [{ goal: "g", id: null }, { goal: "h", id: null }, { goal: "g", id: "a" }]);
   for (let i = 0; i < 40; i++) visited(`g${i}`, null);
-  assert.equal(recentDesks().length, 24);
+  assert.equal(recentBenches().length, 24);
 });

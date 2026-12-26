@@ -51,7 +51,7 @@ function keptByTheGoal(world: World, notes: NotesPages, lang: Lang, goal: GoalSu
 
 interface NewBench { id: string; name: string; items?: readonly BenchItem[] }
 
-/** A new bench, after the others. Its id is the device's (desks.ts): asked again with the same one, as after a
+/** A new bench, after the others. Its id is the device's (packages/ui benches.ts): asked again with the same one, as after a
  * connection lost before the answer, there is still one. */
 export function makeBench(world: World, notes: NotesPages, lang: Lang, id: string, input: NewBench): BenchesAnswer {
   return changing(world, notes, id, (goal, library) => {

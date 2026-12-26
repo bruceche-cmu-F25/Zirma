@@ -43,7 +43,7 @@ test("a site is named by its host", () => {
   assert.equal(hostOf("not an address"), "not an address");
 });
 
-test("a goal's workbench is the cover of its folder: lists of the notes' pages leave only that page out", () => {
+test("a goal's overview is the cover of its folder: lists of the notes' pages leave only that page out", () => {
   const pages = [page("目标/求职/工作台"), page("目标/求职/计划"), page("目标/求职/资料/工作台"), page("Goals/Learn ML/Workbench"), page("手冲/工作台"), page("工作台"), page("目标/求职")];
   const state = (goals: GoalSummary[]) => ({ modules: { goal: { goals }, note: { pages } } });
   assert.deepEqual([...coverPages(state([goal("g1", "目标/求职"), goal("g2", "Goals/Learn ML")]))].sort(), ["Goals/Learn ML/Workbench", "目标/求职/工作台"]);
