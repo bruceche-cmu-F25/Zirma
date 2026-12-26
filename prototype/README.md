@@ -32,6 +32,7 @@
 | [notes-links-chats-sketch.html](notes-links-chats-sketch.html) | [notes-links-chats.md](../docs/design/notes-links-chats.md) |
 | [today-tidy-sketch.html](today-tidy-sketch.html)、[today-messages-sketch.html](today-messages-sketch.html)、[plan.html](plan.html)（排一下今天） | [today-and-inbox.md](../docs/design/today-and-inbox.md) |
 | [talk-views-sketch.html](talk-views-sketch.html)（图在 `talk-views/`） | [talk-views.md](../docs/design/talk-views.md) |
+| [thinking-sketch.html](thinking-sketch.html) | [thinking.md](../docs/design/thinking.md) |
 | [notes-agent.html](notes-agent.html)、[notes-margin.html](notes-margin.html) | [notes-agent.md](../docs/design/notes-agent.md) |
 | [align.html](align.html) | [align.md](../docs/design/align.md) |
 | [in-control.html](in-control.html) | [in-control.md](../docs/design/in-control.md) |

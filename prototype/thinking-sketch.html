@@ -1,0 +1,196 @@
+<!doctype html>
+<!--
+  Zirma: what the model thought, as one line that opens (docs/design/thinking.md v0.1, 2026-12-25), a sketch.
+    Code page   one line per thought, in order among the steps: "Thought for 12s". Open, its head stays at the top
+                of the turns while the words scroll under it. A thought the model gave no words for cannot be opened.
+    At work     the "Thinking" line can be opened, and its words come as they are written.
+    Chats       one line a turn, over the reply: how long the turn thought in all.
+  The black strip switches language, light / dark and the width. Nothing is stored or called.
+-->
+<html lang="zh-CN" data-theme="paper" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zirma：思考过程</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif; --mono: ui-monospace, Menlo, monospace; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--wash); color: var(--ink); font: 14px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+p, h2, ol { margin: 0; padding: 0; }
+ol { list-style: none; }
+svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.strip { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: var(--s-6) var(--s-16); padding: var(--s-8) var(--s-16); background: #111; color: #ddd; font-size: 12px; }
+.strip span { display: flex; align-items: center; gap: var(--s-6); }
+.strip button { padding: 1px 8px; border-radius: 99px; color: #bbb; }
+.strip button[aria-pressed="true"] { background: #eee; color: #111; }
+
+.frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: var(--s-32); padding: var(--s-32) var(--s-24) var(--s-64); max-width: 1500px; margin: 0 auto; }
+body[data-w="narrow"] .frames { max-width: 400px; padding-inline: var(--s-8); }
+.frame h2 { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: var(--s-8); }
+.frame .note { font-size: 12px; color: var(--muted); margin-top: var(--s-8); }
+
+/* the list of turns: it scrolls, and an open head stays at its top */
+.turns { height: 440px; overflow-y: auto; padding: var(--s-16) var(--s-24) var(--s-12); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: var(--s-16); }
+body[data-w="narrow"] .turns { padding-inline: var(--s-12); }
+.turns > * { flex: none; }
+.said { align-self: flex-end; max-width: 80%; padding: 6px 12px; border-radius: 14px; background: var(--wash); color: var(--copy); }
+.reply { color: var(--ink); }
+.reply p + p { margin-top: var(--s-8); }
+.meta { font-size: 12px; color: var(--muted); }
+
+.steps { display: flex; flex-direction: column; gap: var(--s-2); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.step { display: flex; gap: var(--s-6); align-items: baseline; }
+.step b { font-weight: 500; }
+.step code { font: 12px var(--mono); }
+
+/* a thought: one line, its words under it */
+.thought > summary { display: flex; align-items: center; gap: var(--s-6); min-height: 24px; list-style: none; cursor: pointer; color: var(--muted); font-size: 13px; }
+.thought > summary::-webkit-details-marker { display: none; }
+.thought > summary:hover { color: var(--ink); }
+.thought > summary svg { transition: transform 160ms var(--ease); }
+.thought[open] > summary { position: sticky; top: calc(-1 * var(--s-16)); z-index: 1; background: var(--bg); }
+.thought[open] > summary svg { transform: rotate(180deg); }
+.thought .words { margin: 0 0 var(--s-6) var(--s-12); font: 13px/1.6 var(--sans); color: var(--copy); white-space: pre-wrap; overflow-wrap: anywhere; }
+.thought .cut { display: block; color: var(--muted); margin-bottom: var(--s-6); }
+.thought.mute > summary { cursor: default; }
+.thought.mute > summary:hover { color: var(--muted); }
+.thought.mute > summary svg { display: none; }
+.thought.live > summary { color: var(--copy); }
+
+[data-en] { display: none; }
+html[lang="en"] [data-en] { display: revert; }
+html[lang="en"] [data-zh] { display: none; }
+</style>
+</head>
+<body>
+<div class="strip">
+  <span>语言 <button data-set="lang" data-v="zh-CN" aria-pressed="true">中文</button><button data-set="lang" data-v="en" aria-pressed="false">English</button></span>
+  <span>明暗 <button data-set="scheme" data-v="light" aria-pressed="true">浅</button><button data-set="scheme" data-v="dark" aria-pressed="false">深</button></span>
+  <span>宽度 <button data-set="w" data-v="wide" aria-pressed="true">宽</button><button data-set="w" data-v="narrow" aria-pressed="false">窄</button></span>
+</div>
+
+<div class="frames">
+
+  <section class="frame">
+    <h2><span data-zh>代码页 · 做完的一轮：每段思考一行，夹在步骤中间</span><span data-en>Code · a finished turn: one line per thought, among the steps</span></h2>
+    <div class="turns">
+      <p class="said"><span data-zh>登录页一直转圈，查一下</span><span data-en>The sign-in page spins forever, have a look</span></p>
+      <ol class="steps">
+        <li><details class="thought" open><summary><span data-zh>想了 12 秒</span><span data-en>Thought for 12s</span><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></summary>
+<p class="words" data-zh>登录页转圈，先看是请求没回来，还是回来了但页面没处理。
+入口应该在 src/auth 下面。先找提交表单的那个函数，看它等的是哪个请求。
+如果是 /session 没回来，再去看服务端；如果回来了是 401，那是页面把错误吞了。
+先不猜，读文件。
+
+表单在 SignIn.tsx，提交以后等 useSession 的 refresh。refresh 里有一个 while 循环在等 token，没有超时。
+token 取不到的时候它会一直等下去，这就是转圈。
+要确认：token 为什么取不到。可能是 cookie 的域不对，也可能是本地开发时接口换了端口。
+跑一下测试看现在是什么样，再改。
+
+还有一种可能：refresh 被调了两次，第二次把第一次的结果清掉了。先记下，等看了测试输出再说。
+改法大概是给等待加一个上限，到了就报错，让页面显示「登录没成功」。
+这个改动只在 useSession 里，不用动表单。</p>
+<p class="words" data-en>The sign-in page spins. First: did the request never come back, or did it come back and the page drop it?
+The entry should be under src/auth. Find the function that submits the form and see which request it waits on.
+If /session never answers, look at the server; if it answers 401, the page is swallowing the error.
+No guessing yet: read the file.
+
+The form is in SignIn.tsx; after submit it waits on useSession's refresh. refresh has a while loop waiting for a token, with no timeout.
+When the token never arrives it waits forever: that is the spinner.
+To confirm: why the token is missing. The cookie's domain may be wrong, or the API moved to another port in development.
+Run the tests to see where things stand, then change it.
+
+One more possibility: refresh is called twice and the second call clears the first one's result. Noted; decide after the test output.
+The fix is probably a limit on the wait, and an error once it is reached, so the page says the sign-in failed.
+That change stays inside useSession; the form is untouched.</p>
+        </details></li>
+        <li class="step"><b data-zh>读文件</b><b data-en>Read</b><code>src/auth/SignIn.tsx</code></li>
+        <li class="step"><b data-zh>读文件</b><b data-en>Read</b><code>src/auth/useSession.ts</code></li>
+        <li><details class="thought"><summary><span data-zh>想了 3 秒</span><span data-en>Thought for 3s</span><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></summary>
+<p class="words" data-zh>循环在第 41 行，没有超时。先跑测试，看有没有覆盖到取不到 token 的情形。</p>
+<p class="words" data-en>The loop is on line 41, no timeout. Run the tests first and see whether a missing token is covered.</p>
+        </details></li>
+        <li class="step"><b data-zh>运行</b><b data-en>Run</b><code>npm test -- auth</code></li>
+        <li><details class="thought mute"><summary title="这个模型没有交出思考的文字"><span data-zh>想了 5 秒</span><span data-en>Thought for 5s</span></summary></details></li>
+        <li class="step"><b data-zh>改文件</b><b data-en>Edit</b><code>src/auth/useSession.ts</code></li>
+      </ol>
+      <div class="reply">
+        <p data-zh>转圈是因为 <code>useSession</code> 等 token 的循环没有上限。我加了 10 秒的上限，到了就报「登录没成功」。测试过了。</p>
+        <p data-en>It spun because the loop in <code>useSession</code> waited for a token without a limit. I added a 10 second limit; past it the page says the sign-in failed. Tests pass.</p>
+      </div>
+      <p class="meta">1m 12s · ↑ 18k ↓ 2.1k</p>
+    </div>
+    <p class="note"><span data-zh>第一段开着：往下滚，「想了 12 秒」停在顶上。第三段模型没给文字，点不开。</span><span data-en>The first is open: scroll, and "Thought for 12s" stays at the top. The third came with no words and cannot be opened.</span></p>
+  </section>
+
+  <section class="frame">
+    <h2><span data-zh>代码页 · 在想：那一行可以点开，字边写边出</span><span data-en>Code · at work: the line opens, the words come as written</span></h2>
+    <div class="turns">
+      <p class="said"><span data-zh>把超时改成能配置的</span><span data-en>Make the timeout configurable</span></p>
+      <ol class="steps">
+        <li><details class="thought"><summary><span data-zh>想了 4 秒</span><span data-en>Thought for 4s</span><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></summary>
+<p class="words" data-zh>先看现在 10 秒写在哪。</p><p class="words" data-en>See where the 10 seconds is written now.</p></details></li>
+        <li class="step"><b data-zh>读文件</b><b data-en>Read</b><code>src/auth/useSession.ts</code></li>
+        <li><details class="thought live" open><summary><span data-zh>在想</span><span data-en>Thinking</span><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></summary>
+<p class="words" data-zh>上限现在是一个常量。能配置的话，放在哪？项目里别的设置都从 config.ts 读，照着放一项 sessionTimeoutMs，默认 10000。
+useSession 改成读它；测试里</p>
+<p class="words" data-en>The limit is a constant today. Where should a setting go? The project's other settings are read from config.ts, so add sessionTimeoutMs there, default 10000.
+useSession reads it; in the tests</p>
+        </details></li>
+      </ol>
+    </div>
+    <p class="note"><span data-zh>默认收着，只有一行「在想」。想完了变成「想了 N 秒」，开着的还开着。</span><span data-en>Shut by default: only the line "Thinking". Once done it reads "Thought for Ns"; an open one stays open.</span></p>
+  </section>
+
+  <section class="frame">
+    <h2><span data-zh>对话页、旁边的面板：一轮一行，在回复上面</span><span data-en>Chats and the panel: one line a turn, over the reply</span></h2>
+    <div class="turns">
+      <p class="said"><span data-zh>下周三下午能不能空出两小时写报告</span><span data-en>Can I free two hours on Wednesday afternoon for the report</span></p>
+      <div>
+        <details class="thought"><summary><span data-zh>想了 9 秒</span><span data-en>Thought for 9s</span><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></summary>
+<p class="words" data-zh>要看下周三下午的日程。先查那天有什么。
+
+两点到三点有组会，四点有一个电话。连着的两小时只有三点到四点前后，不够。
+组会挪不了；电话是自己约的，可以问能不能改到五点。那样三点到五点就空了。
+不替他改，只说有哪两种办法。</p>
+<p class="words" data-en>Look at Wednesday afternoon. First see what is on that day.
+
+A group meeting from two to three and a call at four. The only gap is around three to four: not enough.
+The meeting cannot move; the call is his own, so it could go to five. Then three to five is free.
+Do not move anything for him: say the two ways.</p>
+        </details>
+        <div class="reply">
+          <p data-zh>周三下午两点到三点有组会，四点有一个电话，中间只有一小时。</p>
+          <p data-zh>两种办法：把电话改到五点，三点到五点就空了；或者改在上午，九点到十一点没有安排。</p>
+          <p data-en>Wednesday has a group meeting from two to three and a call at four, with an hour between.</p>
+          <p data-en>Two ways: move the call to five and three to five is free; or take the morning, nine to eleven is empty.</p>
+        </div>
+      </div>
+      <p class="said"><span data-zh>那就上午</span><span data-en>Morning then</span></p>
+      <div class="reply">
+        <p data-zh>好，周三九点到十一点「写报告」，要我写进日历吗？</p>
+        <p data-en>Fine: Wednesday nine to eleven, "Write the report". Shall I put it in the calendar?</p>
+      </div>
+    </div>
+    <p class="note"><span data-zh>这里不列步骤，所以只多一行。没想的一轮（第二轮）什么都不多。</span><span data-en>Steps are not listed here, so only one line is added. A turn that did not think (the second) adds nothing.</span></p>
+  </section>
+
+</div>
+<script>
+const root = document.documentElement;
+for (const button of document.querySelectorAll(".strip button")) button.addEventListener("click", () => {
+  const { set, v } = button.dataset;
+  if (set === "lang") root.lang = v;
+  else if (set === "scheme") root.dataset.scheme = v;
+  else document.body.dataset.w = v;
+  for (const other of document.querySelectorAll(`.strip button[data-set="${set}"]`)) other.setAttribute("aria-pressed", String(other === button));
+});
+// A thought with no words does not open.
+for (const mute of document.querySelectorAll(".thought.mute > summary")) mute.addEventListener("click", (event) => event.preventDefault());
+</script>
+</body>
+</html>
