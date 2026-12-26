@@ -2,7 +2,7 @@
  * since (benchBook.ts); and what is its own without being on a list, the pages of its folder and the conversations begun
  * in it. */
 import { useEffect, useMemo } from "react";
-import type { GoalHands, GoalSummary, GoalThings } from "@zirma/module-goals/types";
+import type { GoalHands, GoalSummary, GoalItems } from "@zirma/module-goals/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import type { StateResponse, ThingConversation } from "@zirma/protocol";
 import { query } from "../../reads.ts";
@@ -12,14 +12,14 @@ import { useBooksVersion } from "./useBenches.ts";
 
 interface ListsOf {
   /** Undefined until they are read. */
-  lists: GoalThings | undefined;
+  lists: GoalItems | undefined;
   /** Why they could not be read, while there is nothing to show. */
   failed: unknown;
   again(): void;
 }
 export function useLists(goal: GoalBenches): ListsOf {
   const version = useBooksVersion();
-  const { data, failed, again } = useRead<GoalThings>(query("goal.things", { id: goal.id }));
+  const { data, failed, again } = useRead<GoalItems>(query("goal.items", { id: goal.id }));
   useEffect(() => { if (data) listsRead(goal, data); }, [goal, data]);
   const lists = useMemo(() => listsNow(goal, data), [goal, data, version]);
   return { lists, failed: lists ? null : failed, again: () => void again() };
@@ -40,5 +40,5 @@ const talksChange = (state: StateResponse) => `${state.conversations.length} ${s
 const NO_TALKS: readonly ThingConversation[] = [];
 /** The conversations begun in a goal: on its overview, its main thread, or a page of its folder. */
 export function useTalksIn(goal: string): readonly ThingConversation[] {
-  return useRead<readonly ThingConversation[]>(query("goal.talks", { id: goal }, { follows: talksChange })).data ?? NO_TALKS;
+  return useRead<readonly ThingConversation[]>(query("goal.chats", { id: goal }, { follows: talksChange })).data ?? NO_TALKS;
 }

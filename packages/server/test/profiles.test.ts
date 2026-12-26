@@ -35,7 +35,7 @@ test("an automation's run gets exactly these tools", (t) => {
   const all = open(t);
   assert.deepEqual(given(all[AUTOMATION_PROFILE]!), [
     "area_list", "automation_list", "calendar_list", "chat_read", "chat_search",
-    "goal_attach", "goal_desk", "goal_detach", "goal_hands", "goal_list", "goal_tidy", "goal_web",
+    "goal_attach", "goal_detach", "goal_hands", "goal_list", "goal_read", "goal_tidy", "goal_web",
     "link_list", "link_pin", "link_save", "link_update", "mail_list", "mail_read",
     "note_add", "note_list", "note_offer", "note_put", "note_read", "note_remember", "note_search",
     "propose", "session_list", "show_view",

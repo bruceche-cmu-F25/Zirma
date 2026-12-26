@@ -34,7 +34,7 @@ export function OnPhone({ goal, refresh, pages, covers, things, conversations, p
     return { ...has, goal, desk: EMPTY, there: (page) => shared.known.has(page) || !!things.page(page), open, beside: open };
   }, [has, goal, shared, things, onPage]);
   const near = useMemo(() => (pages ?? []).filter((one) => ownPage(one, goal, covers)).sort((a, b) => b.mtime - a.mtime).map((one) => one.id), [pages, goal, covers]);
-  const cover = goal.pages.bench;
+  const cover = goal.pages.overview;
   return <Overview theme={theme} refresh={refresh} cover={cover} icon={(cover && things.page(cover)?.icon) || null} work={null} near={near} failed={failed} problem={problem}
     start={<button type="button" className="dk-chip" onClick={onCard} title={t("goals.obj.title")}><Icon name="folder" /><b>{goal.name}</b></button>} />;
 }

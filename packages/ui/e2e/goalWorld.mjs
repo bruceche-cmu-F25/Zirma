@@ -140,7 +140,7 @@ export async function goalWorld(t, { locale, width, height = 820, colorScheme = 
     /** A row's ···, or a picture's or a tile's: its menu open. */
     async menu(of) { await of.hover(); await of.locator(":scope > [aria-haspopup=menu]").click(); await tab.locator("[role=menuitem]").first().waitFor(); },
     /** The theme's two lists, and its workbenches, as the home node has them. */
-    things: async () => (await (await fetch(`${base}/api/queries/goal.things`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: goal } }) })).json()).result,
+    things: async () => (await (await fetch(`${base}/api/queries/goal.items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id: goal } }) })).json()).result,
     benches: async () => (await (await fetch(`${base}/api/state`)).json()).modules.goal.goals.find((one) => one.id === goal).benches,
     /** 接着做: the names of the pictures, 上次 among them; and one of them. */
     pictures: () => tab.locator(".ov-card-main > b").allTextContents(),

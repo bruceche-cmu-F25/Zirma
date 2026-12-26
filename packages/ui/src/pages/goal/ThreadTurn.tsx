@@ -12,7 +12,7 @@
  * The first turn also works with no model to answer it: what they have with the same words in it is listed then, and
  * said to be found that way, and their words can be put on the overview by hand. */
 import { useState, type ReactNode } from "react";
-import { SENTENCE_MAX, type FoundThing, type GoalListed, type GoalResult, type GoalSummary } from "@zirma/module-goals/types";
+import { SENTENCE_MAX, type FoundItem, type GoalListed, type GoalResult, type GoalSummary } from "@zirma/module-goals/types";
 import type { Todo } from "@zirma/module-todo/types";
 import type { CoreEvent, Proposal, StateResponse } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
@@ -73,7 +73,7 @@ export function ThreadTurn({ turn: { run, receipts, next, first }, theme, propos
   const list = snapshotOf(useWidgetWorld(), "todo"), today = list?.today ?? null;
   const of = (kind: string) => receipts.filter((event) => event.kind === kind);
   const worded = of("goal.worded").at(-1)?.payload as { sentence: string; was: string } | undefined;
-  const found = of("goal.found").at(-1)?.payload.items as FoundThing[] | undefined;
+  const found = of("goal.found").at(-1)?.payload.items as FoundItem[] | undefined;
   const told = of("todo.added").flatMap((event) => list?.todos.find((todo) => `todo:${todo.id}` === event.subject) ?? []);
   const waiting = proposals?.find((one) => one.runId === run.id && waitingList(one)), agreed = listed.filter((one) => one.runId === run.id);
   const said = run.goal.replace(/\s+/g, " ").trim();
@@ -99,7 +99,7 @@ function Worded({ goal, was }: { goal: GoalSummary; was: string }) {
 }
 
 /** What they have that fits, each with the way to make it the theme's; one no longer there is left out. */
-function Found({ items, theme, note }: { items: readonly FoundThing[]; theme: Theme; note?: ReactNode }) {
+function Found({ items, theme, note }: { items: readonly FoundItem[]; theme: Theme; note?: ReactNode }) {
   const { things } = theme.pool;
   const rows = items.map((one) => ({ ...one, thing: isWeb(one.ref) ? webThing(one.ref) : one.ref })).filter(({ thing }) => !isPage(thing) || theme.there(thing));
   if (!rows.length) return null;
@@ -125,7 +125,7 @@ function Found({ items, theme, note }: { items: readonly FoundThing[]; theme: Th
  * it is for, they put it on the overview themselves. */
 function ByLetter({ theme, said }: { theme: Theme; said: string }) {
   const { goal } = theme, api = useClient(), act = useAct();
-  const { data } = useRead<FoundThing[]>(query("goal.look", { id: goal.id, said: said.slice(0, 4000) }));
+  const { data } = useRead<FoundItem[]>(query("goal.look", { id: goal.id, said: said.slice(0, 4000) }));
   const put = act(async () => { await api.op("goal.update", { id: goal.id, sentence: said }); });
   return (
     <>

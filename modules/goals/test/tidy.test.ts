@@ -1,4 +1,4 @@
-/** Tidying a goal's desk (docs/design/one-place.md §4.1): the rules that are code, not words to a model. When a tidy
+/** Tidying a goal (docs/design/one-place.md §4.1): the rules that are code, not words to a model. When a tidy
  * is due and when no model is called at all; what the request carries; which piece is next; that the note is the
  * only page written, in its fixed shape, and that a line with a source it was not given writes nothing; that a look
  * with nothing recorded opens no file, and that a fault is thrown to the home node and not kept quiet. The note's
@@ -231,7 +231,7 @@ test("a new day calls for a tidy only when something of the goal has a date or w
   const nextNoon = new Date(then.getFullYear(), then.getMonth(), then.getDate() + 1, 12, 0, 0).getTime();
   const daily = due(nextNoon);
   assert.ok(daily);
-  assert.match(daily.goal, /^Tidy the desk of the goal “A backend offer by March”\./);
+  assert.match(daily.goal, /^Tidy the goal “A backend offer by March”\./);
   assert.match(daily.goal, /Why now: a new day/);
   // A day, or two when the first tidy's clock had already gone past midnight.
   assert.match(daily.goal, new RegExp(`waiting on D's recruiter, ${daysWaiting(world, "Hear back from D", nextNoon)} day\\(s\\) now`));
@@ -370,7 +370,7 @@ test("a fault while one goal is looked at is thrown to the home node, and that g
 
   const next = due(now + MINUTE / 2);
   assert.ok(next, "the goal after it waited one asking, no longer");
-  assert.match(next.goal, /^Tidy the desk of the goal “Read more poetry”\./);
+  assert.match(next.goal, /^Tidy the goal “Read more poetry”\./);
   start(next);
   assert.equal(due(now + MINUTE), null, "and the log is not written to every half minute");
   assert.throws(() => due(now + 31 * MINUTE), /Tidying “A backend offer by March”/, "after the wait it is tried, and said, again");
@@ -403,9 +403,9 @@ test("the workbench a new goal starts with is not shown to the model; a quick no
   const { goal, detail, library, write, due, start, stop } = setup();
   const ml = goal("Train a small model on my own");
   const pages = detail(ml).pages;
-  assert.ok(pages.bench && library.read(pages.bench), "the goal was made with its cover");
+  assert.ok(pages.overview && library.read(pages.overview), "the goal was made with its overview");
   const first = due(Date.now() + 6 * MINUTE)!;
-  assert.doesNotMatch(first.goal, /Workbench|widget:/, "the first tidy is not given the cover, by its name or by its words");
+  assert.doesNotMatch(first.goal, /Workbench|widget:/, "the first tidy is not given the overview, by its name or by its words");
   stop(start(first), "completed");
 
   write(`${pages.folder}/Quick notes`, "## 2026-12-06\n\nAsk Sam which chapter the group is on.\n");
@@ -423,7 +423,7 @@ test("arranging the workbench is not something happening to the goal", () => {
 
   const doors = "```zirma\nwidget: doors\n- Course | https://example.com/course\n```\n";
   write(`${folder}/Workbench`, doors);
-  assert.equal(due(Date.now() + 6 * MINUTE), null, "putting a door on the desk is not working at the goal");
+  assert.equal(due(Date.now() + 6 * MINUTE), null, "putting a door on the overview is not working at the goal");
 
   write(`${folder}/Chapter 3`, "Forward pass: done.\n");
   write(`${folder}/Chapter 3`, "Forward pass: done.\nBackprop: the chain rule still does not click.\n");

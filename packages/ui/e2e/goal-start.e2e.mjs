@@ -85,7 +85,7 @@ async function open(t, { locale, width, height = 820, answers = true, colorSchem
     item: () => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get("item")),
     /** The theme as the home node has it. */
     goal: async () => (await (await fetch(`${base}/api/state`)).json()).modules.goal.goals[0],
-    kept: async (id) => (await (await fetch(`${base}/api/queries/goal.things`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id } }) })).json()).result.kept,
+    kept: async (id) => (await (await fetch(`${base}/api/queries/goal.items`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: { id } }) })).json()).result.kept,
     todos: () => listTodos(home.world).map((todo) => todo.title).toSorted(),
     async say(words) { await field.fill(words); await field.press("Enter"); await talk.locator(".said", { hasText: words }).waitFor(); },
     /** An automation run now. */

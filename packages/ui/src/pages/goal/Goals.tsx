@@ -3,7 +3,7 @@
  * a new folder and of a goal are here. */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
-import { GOAL_HUES, MAIN_CHAT, type GoalDetail, type GoalHue, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
+import { GOAL_HUES, MAIN_THREAD, type GoalDetail, type GoalHue, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
 import type { NotesSnapshot } from "@zirma/module-notes/types";
 import type { Area } from "@zirma/protocol";
 import { PickerPill } from "../../shell/AddBar.tsx";
@@ -140,7 +140,7 @@ export function Goals({ snapshot, refresh, notes, things, modules, areas, item, 
 
   /* ── What there is to find ── */
   const { pages } = world, { runs } = forNotes;
-  const talkName = useCallback((id: string) => (id === MAIN_CHAT ? t("theme.main") : talkTitle(id, conversations, runs)), [conversations, runs]);
+  const talkName = useCallback((id: string) => (id === MAIN_THREAD ? t("theme.main") : talkTitle(id, conversations, runs)), [conversations, runs]);
   const named = useThings(pages, snapshotOf(world, "link")?.clips, talkName);
   const shelved = useMemo<Shelved>(() => {
     const byId = new Map(goals.map((goal) => [goal.id, goal])), rows = rowsOf(goals, snapshot?.groups ?? []);

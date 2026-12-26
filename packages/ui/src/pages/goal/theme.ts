@@ -2,7 +2,7 @@
  * from its side, its overview and its middle. A thing pressed fills the middle; put beside, it makes two (onDesk.ts). What
  * the theme has is on its two lists (benchBook.ts): a page of its folder is its own without being on one. */
 import { useMemo, useRef } from "react";
-import { isOwn, type BenchItem, type GoalSummary, type GoalThings } from "@zirma/module-goals/types";
+import { isOwn, type BenchItem, type GoalSummary, type GoalItems } from "@zirma/module-goals/types";
 import type { Clip } from "@zirma/module-links/types";
 import type { NotePage } from "@zirma/module-notes/types";
 import type { Conversation } from "@zirma/protocol";
@@ -41,7 +41,7 @@ export interface Theme extends ThemeActs {
   making: Making;
   desk: OnDesk;
   /** What the theme has from outside its folder, and what is at hand. */
-  lists: GoalThings;
+  lists: GoalItems;
   /** Whether a page is still in the notes. */
   there(page: string): boolean;
   /** Pressed: it fills the middle. */
@@ -70,7 +70,7 @@ export function useThemeThings(goal: GoalSummary, { pages, covers, things, conve
   return { has, listed: !!read, failed: error ? { error, again } : null };
 }
 
-function useThemeActs(goal: GoalSummary, lists: GoalThings, nameOf: (thing: string) => string): ThemeActs {
+function useThemeActs(goal: GoalSummary, lists: GoalItems, nameOf: (thing: string) => string): ThemeActs {
   const tell = useTell();
   // The lists as they are when something is done, not as they were when the button was drawn.
   const now = useRef({ goal, lists, nameOf });
