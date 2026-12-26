@@ -321,7 +321,7 @@ button.talk-head-pick[aria-expanded="true"] { background: var(--wash); }
    bubble, Zirma's side plain text, nothing about the model. While it works, the line says what it is doing; the
    list of steps and the cost of the turn are for the Code page. */
 .conversation[data-slim] .said { padding: 6px 12px; border-radius: 14px; background: var(--wash); box-shadow: none; color: var(--copy); }
-.conversation[data-slim] :is(.turn-dot, .run-meta > .meta-part, .steps) { display: none; }
+.conversation[data-slim] :is(.turn-dot, .run-meta > .meta-part, .steps, .steps-fold) { display: none; }
 .conversation[data-slim] .reply { padding: 0; border-radius: 0; background: none; box-shadow: none; }
 /* What Zirma says beside a page is lighter than the page itself: its words in the softer ink, its headings and bold
    words still in the full one, so the emphasis stands out and the page stays the main thing. */

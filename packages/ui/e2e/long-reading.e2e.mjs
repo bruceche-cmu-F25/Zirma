@@ -122,13 +122,15 @@ for (const locale of ["en", "zh"]) for (const width of [1280, 420]) {
     await page.route("**/api/**", (route) => {
       const { pathname } = new URL(route.request().url());
       if (pathname === "/api/models") return route.fulfill({ json: { models: [] } });
-      if (pathname === "/api/conversations/work") return route.fulfill({ json: { conversation, runs: [run(zh, { profile: "chat" })], activity: {}, receipts: {}, nextCursor: null } });
+      if (pathname === "/api/conversations/work") return route.fulfill({ json: { conversation, runs: [run(zh, { profile: "chat" })], activity: { r1: steps(zh) }, receipts: {}, nextCursor: null } });
       return route.fallback();
     });
     await page.goto("https://zirma.test/#p=core.chat&c=work");
     // Narrow, the page is the list first: tap in.
     if (width < 600) await page.locator(".chats > .ch-list .ch-row").first().click();
     await page.locator(".md-code").waitFor();
+    // An everyday chat does not list its steps: not the list, and not the head they fold under either.
+    assert.equal(await page.locator(".steps-fold > summary:visible, .steps:visible").count(), 0, "no steps and no head of steps");
     await toMiddleOf(page, ".md-code");
     const at = await places(page, { head: ".md-code-head", block: ".md-code-block" });
     assert.ok(at.block.top < -200, "the block began well above");
