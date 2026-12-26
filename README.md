@@ -98,7 +98,7 @@ And these are yours to change:
 ### Start
 
 ```bash
-git clone https://github.com/bruceche-cmu-F25/Zirma.git
+git clone https://github.com/Zirma-dev/Zirma.git
 cd Zirma
 npm install
 npm run desktop
