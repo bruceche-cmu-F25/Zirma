@@ -125,9 +125,10 @@ export function flipHistory(world: World, library: Library, entryId: string, red
   const page = row.page as string;
   const extra = (row.extra ? JSON.parse(row.extra as string) : {}) as Record<string, string> & Trashed;
   const before = row.before as string | null, after = row.after as string | null;
-  const mark = () => world.tx(() => {
+  /** `moved`: the page is somewhere else now, which the event tells as a rename's does (moves.ts `moveOf`). */
+  const mark = (moved?: { from: string; to: string }) => world.tx(() => {
     world.db.prepare("UPDATE note_history SET undone = ? WHERE id = ?").run(redo ? 0 : 1, entryId);
-    recordDomainEvent(world, { kind: redo ? "note.redone" : "note.undone", subject: `note:${page}`, payload: { entry: entryId, page } });
+    recordDomainEvent(world, { kind: redo ? "note.redone" : "note.undone", subject: `note:${page}`, payload: { entry: entryId, page, ...moved } });
   });
   /** The page goes to the trash (its making taken back, or its delete done again): the entry says what puts it back. */
   const trashAgain = () => world.db.prepare("UPDATE note_history SET extra = ? WHERE id = ?").run(JSON.stringify({ ...extra, ...toTrash(world, library, page) }), entryId);
@@ -207,7 +208,7 @@ export function flipHistory(world: World, library: Library, entryId: string, red
           pageWrites(world, library).move(now, back);
           followPage(world, { from: now, to: back, under: true });
           indexLibrary(world, library);
-          mark();
+          mark({ from: now, to: back });
           relink(world, library, names, now, back);
         });
         return { ok: true };

@@ -12,6 +12,7 @@ import { parsePage } from "../src/markdown/index.ts";
 import { applyStep, assistantTools, invokeOp, runQuery } from "@zirma/module-kit";
 import { createNotesModule, createPage, indexLibrary, Library, listHistory, listPages, savePage, ZIRMA_DIR, type DeletedPage, type NotesSnapshot, type PageDetail } from "../src/index.ts";
 import { fingerprint } from "../src/library.ts";
+import { moveOf } from "../src/moves.ts";
 import { pageDetail, syncLibrary } from "../src/page-index.ts";
 import { searchPages } from "../src/search.ts";
 import { flipHistory, swapBack } from "../src/history.ts";
@@ -386,6 +387,28 @@ test("undoing a rename, a delete and a new page", () => {
   const created = listHistory(world, "页").find((entry) => entry.kind === "create")!;
   assert.deepEqual(op("note.undo", { entry: created.id }), { ok: true });
   assert.ok(!existsSync(join(root, "页.md")));
+});
+
+test("every way a page is renamed or moved is told to devices with where it went, and no other change is", () => {
+  const { write, index, world, op } = setup();
+  write("计划", "先看。\n");
+  write("计划/细节", "再写。\n");
+  write("归档", "旧的。\n");
+  index();
+  const last = () => moveOf(listEvents(world, { limit: 500 }).events.filter((event) => event.kind.startsWith("note.")).at(-1)!);
+  op("note.move", { id: "计划", title: "安排" });
+  assert.deepEqual(last(), { from: "计划", to: "安排", under: true });
+  const rename = listHistory(world, "安排").find((entry) => entry.kind === "rename")!;
+  op("note.undo", { entry: rename.id });
+  assert.deepEqual(last(), { from: "安排", to: "计划", under: true });
+  op("note.undo", { entry: rename.id, redo: true });
+  assert.deepEqual(last(), { from: "计划", to: "安排", under: true });
+  op("note.move", { id: "安排", parent: "归档" });
+  assert.deepEqual(last(), { from: "安排", to: "归档/安排", under: true });
+  op("note.delete", { id: "归档/安排" });
+  assert.equal(last(), null);
+  op("note.undo", { entry: listHistory(world, "归档/安排").find((entry) => entry.kind === "delete")!.id });
+  assert.equal(last(), null, "put back, it is where it was");
 });
 
 test("a rename the page has moved on from is not taken back from the page that has its old name now", () => {

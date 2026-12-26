@@ -271,7 +271,7 @@ export function NoteEditor(props: NoteEditorProps) {
   };
   const hooks = { list: () => latest.current.zirma?.suggestions ?? [], decide: (one: Suggestion, accept: boolean) => latest.current.zirma?.onDecide?.(one, accept), mark: iconMarkup("zirma") };
   const context = (): PageContext => ({
-    page: detail.id, library: detail.library, exists: (target) => latest.current.links.exists(target),
+    get page() { return latest.current.here; }, library: detail.library, exists: (target) => latest.current.links.exists(target),
     ...(latest.current.links.onSquare ? { square: (at: HTMLElement, material: Material) => latest.current.links.onSquare?.(at, material) } : {}),
     source: (target: string) => latest.current.links.onSource?.(target),
     card: notes.card,
@@ -283,7 +283,7 @@ export function NoteEditor(props: NoteEditorProps) {
   });
   /** Files into the page where they landed; then the page hears what was kept. */
   const putHere = (editor: EditorView, chosen: File[], at: number) => {
-    void putFiles(editor, chosen, at, detail.id, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.input?.onFiled?.(kept); });
+    void putFiles(editor, chosen, at, latest.current.here, notes.attach, (message) => latest.current.onError(message)).then((kept) => { if (kept.length) latest.current.input?.onFiled?.(kept); });
   };
 
   const load = (text: string, fp: string | null) => {
@@ -361,15 +361,14 @@ export function NoteEditor(props: NoteEditorProps) {
     doc: blocksToDoc(parsed.blocks.map((source) => source.block), blanksBefore(parsed)), plugins: pluginsFor(),
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: made again only for another page, library or read-only state: remaking it at every render would lose the cursor and the undo history
+  // biome-ignore lint/correctness/useExhaustiveDependencies: made again only for another library or read-only state: remaking it at every render would lose the cursor and the undo history
   useEffect(() => {
     const editable = !readOnly;
-    const key = JSON.stringify([detail.library, detail.id]);
     // Words not saved when this page last closed (back or forward, another module): they are put back, and saved.
-    const taken = readOnly ? null : heldEdits.take(key);
+    const taken = readOnly ? null : heldEdits.take(detail.library, detail.id);
     if (taken) {
       keptDoc.current = taken.edit.doc;
-      saving.page.current = standingOn(taken.edit.text, taken.edit.fp);
+      saving.page.current = standingOn(taken.edit.page.text, taken.edit.page.fp);
     }
     const editor = new EditorView(host.current!, {
       // Made again for the same page: the same words, with what was not saved yet.
@@ -391,7 +390,7 @@ export function NoteEditor(props: NoteEditorProps) {
         if (!node.attrs.embed && fileTarget(node.attrs.target as string)) return true;
         if (isFileName(name)) {
           if (node.attrs.embed && isImageName(name)) return false;
-          window.open(fileUrl(name, detail.id), "_blank", "noopener,noreferrer");
+          window.open(fileUrl(name, latest.current.here), "_blank", "noopener,noreferrer");
           return true;
         }
         latest.current.links.onLink(node.attrs.target as string);
@@ -505,7 +504,7 @@ export function NoteEditor(props: NoteEditorProps) {
       void taken.landed.then((written) => {
         // A save from heldEdits wrote them while the page opened: the page stands on that version, so its own save is
         // not refused as changed elsewhere.
-        if (written && saving.page.current === standing && standing.fp === taken.edit.fp && !standing.busy) {
+        if (written && saving.page.current === standing && standing.fp === taken.edit.page.fp && !standing.busy) {
           standing.text = written.text;
           standing.fp = written.fp;
           standing.parsed = parsePage(written.text);
@@ -550,13 +549,15 @@ export function NoteEditor(props: NoteEditorProps) {
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("pagehide", leave);
       // Words not saved yet are held in this window (heldEdits.ts).
-      saving.close(editor, key);
+      saving.close(editor);
       keptDoc.current = editor.state.doc;
       editor.destroy();
       view.current = null;
     };
-    // One editor per page: the page's id and library pick it; later changes to the detail are loaded on purpose.
-  }, [detail.id, detail.library, readOnly]);
+    // One editor per page. Another page is another NoteEditor (its `key`); another id on the same one is this page
+    // renamed or moved elsewhere, and the editor stays, with the cursor, ⌘Z and a word half typed. Later changes to the
+    // detail are loaded on purpose.
+  }, [detail.library, readOnly]);
 
   // New or answered suggestions: drawn again.
   useEffect(() => {

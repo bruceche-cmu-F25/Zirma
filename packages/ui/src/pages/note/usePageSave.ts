@@ -2,17 +2,20 @@
  * not changed are copied from the file and the changed ones written, and only when the result reads back as what is
  * shown. One save is on its way at a time, each from the version the last one left. A file changed elsewhere is
  * never written over: its changes are brought in beside the user's when they touch other blocks (merge.ts), else the
- * user chooses (SaveBanner). Words not saved when the page closes are held in this window (heldEdits.ts). */
-import { useRef, type RefObject } from "react";
+ * user chooses (SaveBanner). A page renamed or moved elsewhere while it is written is saved where it is now
+ * (pageMoves.ts). Words not saved when the page closes are held in this window (heldEdits.ts). */
+import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
 import type { Node as PmNode } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 import { assignSources, blanksBefore, compose, parsePage, type ParsedPage } from "@zirma/module-notes/markdown";
+import { movedPath } from "@zirma/module-notes/moves";
 import type { PageDetail } from "@zirma/module-notes/types";
 import type { ApiError } from "../../api.ts";
 import { blocksToDoc, docToBlocks } from "./schema.ts";
 import { changedPage, notesReason, type SaveAnswer, saveRefused, useNotesAddresses } from "./addresses.ts";
 import { changedRuns, mergeBlocks } from "./merge.ts";
 import { heldEdits, type HeldEdit, type Save } from "./heldEdits.ts";
+import { movedPage, pageMoves } from "./pageMoves.ts";
 
 export type SaveState =
   | { kind: "saved" }
@@ -81,8 +84,8 @@ export interface PageSave {
   /** The user kept these words as a separate page: only later edits are held when it closes. */
   copied(doc: PmNode | null): void;
   /** The page closes and `editor` with it: words not saved yet are held in this window, and saved from there if this
-   * last save does not get through (heldEdits.ts). `key`: the page in its library. */
-  close(editor: EditorView, key: string): void;
+   * last save does not get through (heldEdits.ts). */
+  close(editor: EditorView): void;
 }
 
 export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
@@ -103,6 +106,8 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
   report.current = onState;
   const merged = useRef(onMerged);
   merged.current = onMerged;
+  /** The page's id now. It follows a move from the moment this window hears of it, before the page drawn does. */
+  const where = useRef(detail.id);
 
   const dirty = () => {
     const editor = view.current;
@@ -126,11 +131,12 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
     if (composed.text === current.text) { report.current({ kind: "saved" }); return true; }
     current.busy = true;
     report.current({ kind: "saving" });
+    const sentTo = where.current;
     // Saved; refused by the notes, which only the user can settle; or failed, which a later save may get past
     // (`saveRefused`).
     let answer: SaveAnswer | { refused: ApiError } | { failed: unknown };
     try {
-      answer = await notes.save({ library: detail.library, id: detail.id, base: current.fp, text: composed.text });
+      answer = await notes.save({ library: detail.library, id: sentTo, base: current.fp, text: composed.text });
     } catch (error) {
       answer = saveRefused(error) ? { refused: error } : { failed: error };
     }
@@ -151,6 +157,9 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
       // Typing during a slow save may still be inside the debounce interval when navigation resumes.
       if (editor.state.doc !== sent) current.again = true;
       else report.current({ kind: "saved" });
+    } else if (where.current !== sentTo) {
+      // The page moved while this was on its way: saved again at once, where it is now.
+      current.again = true;
     } else {
       const now = changedPage(answer.refused);
       if (now && bringIn(editor, current, now)) {
@@ -170,6 +179,17 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
     return saved;
   };
 
+  /** The page is somewhere else now: a save refused where it was is made again there. */
+  const goTo = useEffectEvent((id: string) => {
+    if (id === where.current) return;
+    where.current = id;
+    if (!page.current.stuck) return;
+    page.current.stuck = false;
+    void flush();
+  });
+  useEffect(() => goTo(detail.id), [detail.id]);
+  useEffect(() => pageMoves.onMove((move) => goTo(movedPath(where.current, move) ?? where.current)), []);
+
   return {
     page,
     flush,
@@ -184,11 +204,11 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
     },
     follow: (theirs) => !!view.current && bringIn(view.current, page.current, theirs),
     copied(doc) { kept.current = doc; },
-    close(editor, key) {
+    close(editor) {
       const current = page.current;
       if (kept.current === editor.state.doc || !(current.busy || dirty())) return;
       // Held in this window, and saved from there if this last save does not get through (heldEdits.ts).
-      const edit: HeldEdit = { key, library: detail.library, id: detail.id, title: detail.title, doc: editor.state.doc, text: current.text, fp: current.fp };
+      const edit: HeldEdit = { page: { ...movedPage(detail, where.current), text: current.text, fp: current.fp }, doc: editor.state.doc };
       // A refused save is handed over as such (`Save`): the held edit then waits for the user.
       const save: Save = (body) => notes.save(body).catch((error: unknown) => {
         if (!saveRefused(error)) throw error;

@@ -2,7 +2,7 @@
  * its history and its menu. The page's own state is `useOpenPage`; each group of things done to it is a hook of its
  * own (usePageActs, usePageTidy, usePagePut, usePageDecisions). This puts them together for the page's views
  * (NoteSheet.tsx). */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { chatOf, runIs, type Conversation, type CoreEvent, type Proposal, type Run } from "@zirma/protocol";
 import type { NotePage, NotesSnapshot, PageMark } from "@zirma/module-notes/types";
 import { videoOf } from "@zirma/module-notes/media";
@@ -70,9 +70,14 @@ export function useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, f
   const tidyAll = useMemo(() => snapshot?.tidy ?? [], [snapshot]);
   const tidying = useTidying({ at, tidyAll, close: act((id: string) => op("note.tidy_close", { id })), onRenamed: (from, to) => moves.openMoved(from, to) });
   const { tidy, renamed, starting, offers, offer, madeFor } = tidying;
-  // The open page's file is gone (deleted or renamed elsewhere): no longer in the list and not because its tidying gave
-  // it a name, or, with pages under it, still a page there but one with no file.
-  const gone = (open.unlisted && !renamed) || open.fileGone;
+  // The open page is in the list under another id, renamed or moved elsewhere: the window goes with it. Not when its
+  // tidying gave it the name: that one is followed above, and read anew.
+  const wentTo = renamed ? null : open.wentTo;
+  const goWith = useEffectEvent(open.goWith);
+  useEffect(() => { if (wentTo) goWith(wentTo); }, [wentTo]);
+  // The open page's file is gone (deleted, or renamed by another app): no longer in the list under any id this window
+  // knows it by, or, with pages under it, still a page there but one with no file.
+  const gone = (open.unlisted && !renamed && !wentTo) || open.fileGone;
 
   const listed = useMemo(() => new Set((todos ?? []).filter((todo) => todo.source?.kind === "note").map((todo) => todo.source!.ref)), [todos]);
   const exists = (target: string) => {
@@ -80,8 +85,8 @@ export function useNoteSheet({ snapshot, pages, yours, open, moves, makes, go, f
     return pages.some((one) => one.id.toLowerCase() === name || one.title.toLowerCase() === name);
   };
   const [menu, setMenu] = useState<PageMenuOpen>(null);
-  // Another page: its menu is shut.
-  useEffect(() => setMenu(null), [at]);
+  // Another page: its menu is shut. Not the same page gone on under another id.
+  useEffect(() => setMenu(null), [open.opening]);
   /** Words shown as they are written, in a sheet over the page: the page's Markdown, the page as it was. */
   const [text, setText] = useState<{ path: string; text: string } | null>(null);
   /** The user's ways to start a page (notes-agent.md §3.3b): on an empty page, and above the input once files are in. */

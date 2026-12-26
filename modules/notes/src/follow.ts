@@ -7,11 +7,9 @@
  * listed, so a new table cannot be forgotten. */
 import { followRefs, orElse, type World } from "@zirma/module-kit";
 import { parentOf } from "./library.ts";
+import { movedPath, type Move } from "./moves.ts";
 
-/** A page that moved from one path to another. `under`: the pages under it moved with it, as they do when it is
- * renamed or moved in Zirma; false when only this one page is known to have moved (a file seen moved in the folder,
- * a page of Zirma's taken by the user). */
-export interface Move { from: string; to: string; under: boolean }
+export { movedPath, type Move };
 
 /** What keeps something outside the notes by a page's path, told of each move in a world (the module's `onMoved`). */
 export type OutsideFollow = (world: World, move: Move) => void;
@@ -23,13 +21,6 @@ const outside = new WeakMap<World, OutsideFollow>();
  * Zirma, an undo, a file seen moved in the folder. */
 export function followOutside(world: World, follow: OutsideFollow): void {
   outside.set(world, follow);
-}
-
-/** Where a path is after the move, or null when the move does not touch it. */
-export function movedPath(path: string, move: Move): string | null {
-  if (path === move.from) return move.to;
-  if (move.under && path.startsWith(`${move.from}/`)) return move.to + path.slice(move.from.length);
-  return null;
 }
 
 type Follow = (world: World, move: Move) => void;

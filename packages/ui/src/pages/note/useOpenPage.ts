@@ -5,9 +5,11 @@ import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "rea
 import type { NotePage, NotesSnapshot, PageDetail } from "@zirma/module-notes/types";
 import { query } from "../../reads.ts";
 import { useRead } from "../../useRead.ts";
+import { heldEdits } from "./heldEdits.ts";
 import { usePageHistory, type PageHistory } from "./History.tsx";
 import type { EditorHandle } from "./NoteEditor.tsx";
-import type { PageMoves } from "./usePageMoves.ts";
+import { movedPage } from "./pageMoves.ts";
+import { useWent, type PageMoves } from "./usePageMoves.ts";
 import type { SaveState } from "./usePageSave.ts";
 
 /** Words to bring into view in a page as it opens: some of its words, or one of its headings. */
@@ -18,6 +20,9 @@ export interface OpenPage {
   at: string | null;
   /** Its words and what is around them, once read. A page that was open stays here when it vanishes from the library. */
   detail: PageDetail | null;
+  /** Counts the pages opened: each gets an editor of its own. A page that goes on under another id keeps the one it
+   * has, and the user may be in the middle of a word in it. */
+  opening: number;
   title: string;
   setTitle(title: string): void;
   save: SaveState;
@@ -29,6 +34,11 @@ export interface OpenPage {
   readAgain(): Promise<boolean>;
   /** The open page is no longer in the list of pages (deleted or renamed elsewhere). */
   unlisted: boolean;
+  /** The id the open page is in the list under now, when it is no longer there under its own: it, or a page it is
+   * under, was renamed or moved elsewhere. */
+  wentTo: string | null;
+  /** The window goes with the open page to the id it has now: the same page and the same editor. */
+  goWith(to: string): void;
   /** The open page is still a page (it has pages under it), but its file is gone. */
   fileGone: boolean;
   /** Saves the editor's words now. False when they could not be saved, or the editor is no longer the same one: a blur
@@ -56,9 +66,11 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   tuck(): void;
 }): OpenPage {
   // A page that was open stays open when it vanishes from the library (deleted or renamed elsewhere): its words may
-  // not be saved yet, and the page says what happened instead of dropping them.
+  // not be saved yet, and the page says what happened instead of dropping them. Closed with words not saved, it opens
+  // again for as long as they are held (heldEdits.ts).
   const [detail, setDetail] = useState<PageDetail | null>(null);
-  const at = item && (pages.some((page) => page.id === item) || !snapshot || detail?.id === item || moves.isKnown(item)) ? item : null;
+  const heldOf = (id: string) => (snapshot && !pages.some((page) => page.id === id) ? heldEdits.page(snapshot.library.id, id) : null);
+  const at = item && (pages.some((page) => page.id === item) || !snapshot || detail?.id === item || moves.isKnown(item) || heldOf(item)) ? item : null;
   const [title, setTitle] = useState("");
   const [save, setSave] = useState<SaveState>({ kind: "saved" });
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -71,10 +83,27 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   const here = !!(at && detail && detail.fp !== null);
   const unlisted = !!(here && snapshot && !pages.some((page) => page.id === at) && !moves.isKnown(at!));
   const fileGone = here && opened.data?.id === at && opened.data.fp === null;
-  useEffect(() => {
-    setDetail(null);
+  // No longer in the list under its own id, but there under the one this window heard it was given (`useWent`).
+  const went = useWent(at);
+  const wentTo = at && detail && snapshot && !pages.some((page) => page.id === at) && pages.some((page) => page.id === went) ? went : null;
+  const goWith = (to: string) => {
+    if (!detail) return;
+    const now = movedPage(detail, to);
+    setDetail(now);
+    if (now.title !== detail.title) setTitle(now.title);
+    moves.openMoved(detail.id, to);
+  };
+  const [opening, setOpening] = useState(0);
+  const opens = useEffectEvent((id: string | null) => {
+    // The page that was open, gone on under its new id (`goWith`).
+    if (id && detail?.id === id) return;
+    const held = id ? heldOf(id) : null;
+    setDetail(held);
+    if (held) setTitle(held.title);
+    setOpening((n) => n + 1);
     setSave({ kind: "saved" });
-  }, [at]);
+  });
+  useEffect(() => opens(at), [at]);
   /** Saves of this window's that landed and have not been read past yet: an answer asked before one of them holds the
    * words as they were before it. */
   const writes = useRef(0);
@@ -119,7 +148,7 @@ export function useOpenPage({ item, snapshot, pages, moves, go, tuck }: {
   };
 
   return {
-    at, detail, title, setTitle, save, onSave, editor, readFailed: opened.failed, readAgain: opened.again, unlisted, fileGone, saved,
+    at, detail, opening, title, setTitle, save, onSave, editor, readFailed: opened.failed, readAgain: opened.again, unlisted, wentTo, goWith, fileGone, saved,
     reload: (id) => (id === at ? opened.again() : Promise.resolve()),
     history, flash, openPage,
   };
