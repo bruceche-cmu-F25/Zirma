@@ -10,7 +10,8 @@ export interface TodoRepeat { days: number[]; at?: string }
 /** Where a todo came from, when the user did not write it: a calendar event Zirma mirrors, a mail Zirma picked it
  * out of, or a to-do in one of the user's notes they put on the list. `ref` names that one thing
  * (`calendar:<account>:<event id>`, or `calendar:<account>:repeat:<repeating event>` for one that repeats weekly;
- * `mail:<message id>`; `note:<library>:<page>#<words key>:<which of the same words>`): it never makes a second todo
+ * `mail:<mailbox address>:<message id>`, or `mail:<message id>` when the mailbox was not said (there was one, or the
+ * todo is from before mailboxes were told apart); `note:<library>:<page>#<words key>:<which of the same words>`): it never makes a second todo
  * at a time, and a todo the user removed is not made again by itself. */
 export interface TodoSource {
   kind: "calendar" | "mail" | "note";

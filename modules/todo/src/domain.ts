@@ -426,11 +426,30 @@ export function setTodoSettings(world: World, patch: Partial<TodoSettings>): Tod
   });
 }
 
+/** A mail's ref (docs/design/mail-accounts.md §4.2): `mail:<mailbox address>:<message id>` when the run said which
+ * mailbox the message is in, `mail:<message id>` when it did not. Neither an address nor an id has a colon in it. */
+export function mailRef(id: string, mailbox?: string): string {
+  return mailbox ? `mail:${mailbox.trim().toLowerCase()}:${id}` : `mail:${id}`;
+}
+
+/** What is kept of a source under this ref. One mail is one source however it was written down: a ref that names
+ * the mailbox and one that does not are the same mail when their ids are (two that name different mailboxes are
+ * not), so a mail suggested before mailboxes were told apart is not suggested again. */
+function knownSource(db: World["db"], ref: string): { state: string } | undefined {
+  const exact = db.prepare("SELECT state FROM todo_sources WHERE ref = ?").get(ref) as { state: string } | undefined;
+  if (exact || !ref.startsWith("mail:")) return exact;
+  const id = ref.slice(ref.lastIndexOf(":") + 1), bare = `mail:${id}`;
+  const other = ref === bare
+    ? db.prepare("SELECT state FROM todo_sources WHERE ref LIKE 'mail:%' AND length(ref) > ? AND substr(ref, -?) = ?").get(bare.length, id.length + 1, `:${id}`)
+    : db.prepare("SELECT state FROM todo_sources WHERE ref = ?").get(bare);
+  return other as { state: string } | undefined;
+}
+
 /** Zirma's suggestion from one thing it read (a mail): a todo that waits, marked as a suggestion, for the user to
  * keep or drop. The same thing is suggested once: not again while its todo is there, and not after the user said no. */
 export function suggestTodo(world: World, input: { title: string; due?: string; area?: string; source: TodoSource }): Todo {
   return world.tx((db) => {
-    const known = db.prepare("SELECT state FROM todo_sources WHERE ref = ?").get(input.source.ref);
+    const known = knownSource(db, input.source.ref);
     if (known) throw new Refused("exists", known.state === "dismissed" ? "The user already said no to a todo from this; do not suggest it again." : "A todo from this was already suggested.");
     const source: TodoSource = { ...input.source, label: input.source.label.replace(/\s+/g, " ").trim().slice(0, 200) };
     return insertTodo(world, { title: input.title, ...(input.due ? { due: input.due } : {}), ...(input.area ? { area: input.area } : {}) }, "suggested", { source }).todo;
