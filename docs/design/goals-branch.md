@@ -67,8 +67,8 @@
 
 - **空壳 `modules/goals`。** 模块 id 还是 `goal`，只装 `goal:1`–`goal:3` 三条迁移，原文不动。现在它们分在 `domain.ts` 和 `templates.ts` 里，搬进同一个文件。`migration-lock.ts` 和 `cli.ts` 照样登记这个空壳。理由是：合进去的迁移不能删（[WORKFLOW.md](../WORKFLOW.md) §2 第 6 步）。`goal:1`、`goal:2` 已经随 v0.1.16 进了正式版的世界；`goal:3`（#266）还没发布过，但已经合进主线，开发版的世界跑过。
 - **核心的 parts**（一件工作归在哪件事下面）：核心不知道「事」是什么，留着不碍事。没有目标模块，就没有谁往里挂东西。
-- **笔记模块里的块（widget）、速记和 `BENCH_NAMES`**：这些是笔记自己的。旧目标文件夹里的「工作台」页，还要能在笔记里打开。
-- **笔记页「只看一个文件夹」的参数**（`Notes.tsx` 的 `scope`、`part` 等）：拆分时留着，等合回时再看。**2026-12-25 改了：主线上删掉了。** 主线没有任何地方传它们，`feat/goals` 那边的 `Notes.tsx` 也已经改成另一个样子，主线带着的是一份跑不到的旧版。现在笔记页拆成了几块（[notes-seams.md](notes-seams.md) 3.8），目标模式同步以后直接拼这几块，见 4.2。树、页菜单、编辑器里只有目标模式用得到的部分（`NoteTree` 的 `scope`、`desk`，`PageMenu` 的 `things`，`useKeptPlace.ts`，编辑器的 `mode="bench"` 和 `widgets/`）这次没动。
+- **笔记模块里的块（widget）、速记和 `BENCH_NAMES`**：这些是笔记自己的。旧目标文件夹里的「工作台」页，还要能在笔记里打开。**2026-12-25 改了：界面上画旧工作台的那部分删掉了**（`pages/note/widgets/`，编辑器的 `mode="bench"`）。#486 以后两条分支都没有地方再用它；「工作台」页照样能打开，块照文件里写的字显示。模块里读写块的代码（`markdown/widget.ts`）没动，`feat/goals` 的目标模块还在用。
+- **笔记页「只看一个文件夹」的参数**（`Notes.tsx` 的 `scope`、`part` 等）：拆分时留着，等合回时再看。**2026-12-25 改了：主线上删掉了。** 主线没有任何地方传它们，`feat/goals` 那边的 `Notes.tsx` 也已经改成另一个样子，主线带着的是一份跑不到的旧版。现在笔记页拆成了几块（[notes-seams.md](notes-seams.md) 3.8），目标模式同步以后直接拼这几块，见 4.2。树、页菜单、编辑器里只有目标模式用得到的部分（`NoteTree` 的 `scope`、`desk`，`PageMenu` 的「放进一件事」，`useKeptPlace.ts` 和 `place.ts`）同一天也删掉了（你说「先清其余残留」），同步时哪些要在那边留住，见 4.2 的表。
 
 **拆分 PR 要验收的三件事：**
 
@@ -106,7 +106,20 @@
 
 - `Notes.tsx` 取主线的（只做拼装）。目标模式原来靠角色参数做的三件事，改成在 `pages/goal` 里自己拼：侧栏直接用 `NotesSide`（`NoteTree.tsx`），工作台里的一张纸用 `useOpenPage` + `useNoteSheet` + `NoteSheet.tsx` 的几个视图，各自要的不同之处（链接在旁边打开、不画上一页下一页、记住读到哪）在目标模式自己的那层做。
 - 笔记自己那一页要知道目标文件夹的地方（哪些页不列出来、「在某件事里」那一行、「放进一件事」）在 `feat/goals` 上加回去，现在落在 `Notes.tsx`（列哪些页）、`NoteSheet.tsx`（页头那一行）和 `usePageActs.ts`（放进一件事）。
-- 这是 `feat/goals` 上那份草稿 `goals-before-merge.md`（#497，还没批）第 2 节的第 4 步。
+- 这是 `feat/goals` 上 `goals-before-merge.md`（#497）第 2 节的第 4 步。
+
+**同一次同步里还有「清残留」。** 主线删掉了只有目标模式够得到的几样。其中几处 `feat/goals` 没改过，合并时 git 不报冲突，会照主线悄悄删掉，要照下表留住那边自己的那份。合并以后先跑 `npm run typecheck`：表里「留住」「加回去」的每一处漏了都会报错，只有样式那一行不会。
+
+| 主线上删了 | `feat/goals` 上 | 合并时 |
+| --- | --- | --- |
+| 旧工作台的界面：`widgets/` 的 `view.ts`、`Widget.tsx`、`QuickNote.tsx`、`kinds.ts`、`bench.css`，编辑器的 `mode`、`arranging` | 也没人用，浏览器测试还断言它不出现 | 照主线删。`kinds.ts` 那边改过两行，会报「一边改、一边删」，选删 |
+| `widgets/where.ts`、`widgets/world.ts` | 在用：`hostOf`、`WidgetWorldContext`、`useWidgetWorld`，和测试 `bench-where.test.ts` | 会被悄悄删掉。留住，搬进 `pages/goal`（它们本来就不是笔记的） |
+| `place.ts`、`useKeptPlace.ts`，编辑器的 `placeIn`、`goTo` | 工作台里的纸靠它们记住读到哪 | 两个文件留住，搬进 `pages/goal`；编辑器的两个方法加回去 |
+| `NoteTree.tsx` 的 `scope`、`desk` | 那边的文件已经不同（有自己的 `FolderTree`，不用 `desk`） | 会冲突。`desk` 照主线删；手机上那条路要的 `scope`（从哪个文件夹起、上面放什么）留那边的 |
+| `PageMenu.tsx` 的「放进一件事」 | 在用 | 会被悄悄删掉，加回去 |
+| 文案 34 个键 | 9 个在用（`desk.beside`、`thing.home`、`notes.backDesk`、`notes.desk.*`、`notes.thing.*`） | 加回这 9 个 |
+| 样式 `.nt-desk-of`（三行） | 「在某件事里」那一行在用 | **没有检查会点出来。** 跟那一行一起加回去 |
+| 样式 `.nt-by`，`shell/pagePick.ts` 的 `DRAG_SHEET` | 那边已经没有了 | 照主线删 |
 
 ## 5. 什么时候合回（建议，待你定）
 
