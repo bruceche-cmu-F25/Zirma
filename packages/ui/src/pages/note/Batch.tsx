@@ -4,12 +4,13 @@
  * read. Only "start" sends anything to the model. Files left out, or the whole list cancelled, go to the trash. While
  * it runs, and after, the course's page has one line: how far, stop, go on, take it all back. */
 import { useState } from "react";
-import type { BatchState, NotePage } from "@zirma/module-notes/types";
+import type { BatchState, NotePage, UndoBatchAnswer } from "@zirma/module-notes/types";
 import { useClient } from "../../client.tsx";
 import { getLocale, t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { Pop } from "../../shell/Pop.tsx";
 import { notesReason, useNotesAddresses, type FileInfo } from "./addresses.ts";
+import { useNoteOps } from "./ops.ts";
 import { Slip } from "./Slip.tsx";
 import { count } from "./Tidy.tsx";
 import { failureWhy, quietly } from "../../failure.ts";
@@ -232,5 +233,23 @@ export function BatchLine({ state, onStop, onGo, onUndo, onClose, onRetry, onOpe
         </ol>
       )}
     </Slip>
+  );
+}
+
+/** A batch's line with what its buttons do: stop it, let it go on, take all of it back, put it away, try one file
+ * again. Drawn where the batch was put: on its page, or on Recent for one put at the top. */
+export function BatchLineOf({ state, onOpen }: { state: BatchState; onOpen(page: string): void }) {
+  const { api, tell, act, op } = useNoteOps();
+  return (
+    <BatchLine state={state}
+      onStop={() => void act(async () => { const { run } = await op("note.batch_stop", { id: state.id }) as { run?: string | null }; if (run) await api.cancel(run); })()}
+      onGo={() => void act(op)("note.batch_go", { id: state.id })}
+      onUndo={() => void act(async () => {
+        const answer = await op("note.batch_undo", { id: state.id }) as UndoBatchAnswer;
+        tell.say({ text: answer.conflicts.length ? t("notes.batch.undoPartial", { n: answer.conflicts.length }) : t("notes.batch.undone", { n: answer.pages }) });
+      })()}
+      onClose={() => void act(op)("note.batch_close", { id: state.id })}
+      onRetry={(index) => void act(op)("note.batch_retry", { id: state.id, index })}
+      onOpen={onOpen} />
   );
 }

@@ -1,6 +1,6 @@
 /** What the notes page reads from its pages, their history and what is proposed for them: which page is above or
  * beside one, which a link names, where a dragged page lands, when a page was last written. Nothing here draws;
- * Notes.tsx and its parts draw what these return. */
+ * the notes page and its parts draw what these return. */
 import { ASSISTANT_ACTOR, chatOfLine } from "@zirma/protocol";
 import type { Proposal } from "@zirma/protocol";
 import type { HistoryEntry, NotePage, PageDetail, Suggestion } from "@zirma/module-notes/types";
