@@ -14,7 +14,7 @@ import { calendarModule } from "@zirma/module-calendar";
 import { mailModule } from "@zirma/module-mail";
 import { linksModule } from "@zirma/module-links";
 import { aboutId, createNotesModule, openSuggestions, readKept, rememberSaid } from "@zirma/module-notes";
-import type { GoogleService } from "@zirma/module-kit";
+import { invokeOp, type GoogleService } from "@zirma/module-kit";
 import type { HandOff } from "@zirma/protocol";
 import { openHome } from "../../packages/server/src/home.ts";
 import { readPdfPages } from "../../packages/server/src/pdf.ts";
@@ -99,6 +99,8 @@ export interface Scenario {
   landed?: boolean;
   /** Said in a development session (always allow) of an empty project, not in an everyday conversation. */
   session?: boolean;
+  /** After the first thing said, the user presses Undo on the line about the last fact noted. */
+  takeBack?: boolean;
   /** What to answer if Zirma asks; otherwise its first option, or "你看着办". */
   answer?: string;
   /** The page it is said from, and what is open on it. A list: one for each thing said, in turn (a click's first
@@ -238,7 +240,8 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
     const locale = (options.locale ?? "zh") === "zh" ? "zh" : "en";
     const library = notes?.library(world).library;
     // Written as if the user had said each one, by the same code a conversation uses.
-    if (library) for (const fact of (scenario.seed ?? BASE_SEED).about ?? []) rememberSaid(world, library, { fact, quote: `我${fact}` }, { runId: "seed", conversationId: "seed", asked: true, words: [`我${fact}`] }, locale);
+    const seededAt = new Date(0).toISOString();
+    if (library) for (const fact of (scenario.seed ?? BASE_SEED).about ?? []) rememberSaid(world, library, { fact, quote: `我${fact}`, both_true: true }, { runId: "seed", conversationId: "seed", asked: true, at: seededAt, words: [{ text: `我${fact}`, at: seededAt }] }, locale);
     await home.syncModule("calendar");
     if (pages.length || files.length) await home.syncModule("note");
     const before = new Map(listTodos(world, { includeDone: true, includeArchived: true }).map((todo) => [todo.id, todo]));
@@ -293,6 +296,10 @@ export async function runScenario(scenario: Scenario, options: { root: string; m
         if (Date.now() > deadline) { result.state = "timeout"; break; }
       }
       if (result.state !== "completed") break;
+      if (scenario.takeBack && turn === 0 && notes) {
+        const noted = getRun(world, run.id).events.findLast((event) => event.kind === "note.remembered");
+        if (noted) withCoreContext({ actor: "user" }, () => invokeOp(world, [notes], { op: "note.undo", requestId: `${scenario.id}-undo`, input: { entry: noted.payload.entry } }));
+      }
     }
     result.saidMs = Date.now() - said;
     result.reply = replies.join("\n---\n");

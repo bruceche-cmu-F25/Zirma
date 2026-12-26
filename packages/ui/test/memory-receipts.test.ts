@@ -17,6 +17,12 @@ test("a fact written, asked or forgotten is a line of its own; other notes event
     memoryReceipt(event("note.suggested", { page: ABOUT, kind: "remember", id: "s1", fact: "护照 12 月到期", from: "来自一封邮件：机票确认" })),
     { how: "asked", fact: "护照 12 月到期", page: ABOUT, suggestion: "s1", from: "来自一封邮件：机票确认" },
   );
+  // A fact that took another's place, or would: with the one it was.
+  assert.deepEqual(memoryReceipt(event("note.remembered", { page: ABOUT, entry: "h3", fact: "住在北京", was: "住在上海" })), { how: "noted", fact: "住在北京", was: "住在上海", page: ABOUT, entry: "h3" });
+  assert.deepEqual(
+    memoryReceipt(event("note.suggested", { page: ABOUT, kind: "remember", id: "s4", fact: "例会在四点", was: "例会在三点", from: "来自一封邮件" })),
+    { how: "asked", fact: "例会在四点", was: "例会在三点", page: ABOUT, suggestion: "s4", from: "来自一封邮件" },
+  );
   // A suggestion to change a page, and one recorded before the fact was part of the event, stay plain.
   assert.equal(memoryReceipt(event("note.suggested", { page: "手冲", kind: "edit", id: "s2" })), null);
   assert.equal(memoryReceipt(event("note.suggested", { page: ABOUT, kind: "remember", id: "s3" })), null);
@@ -39,6 +45,8 @@ test("where a line cannot be drawn, the receipt still reads as what happened, in
   setLocale("zh");
   assert.equal(describeReceipt(event("note.remembered", { page: ABOUT, entry: "h1", fact: "12 月 3 日飞大阪" })), "记下了：12 月 3 日飞大阪");
   assert.equal(describeReceipt(event("note.forgotten", { page: ABOUT, entry: "h2", fact: "吃素" })), "忘掉了：吃素");
+  assert.equal(describeReceipt(event("note.remembered", { page: ABOUT, entry: "h3", fact: "住在北京", was: "住在上海" })), "改成了：住在北京（原来：住在上海）");
   setLocale("en");
+  assert.equal(describeReceipt(event("note.remembered", { page: ABOUT, entry: "h3", fact: "Lives in Berlin", was: "Lives in Rome" })), "Changed to: Lives in Berlin (was: Lives in Rome)");
   assert.equal(describeReceipt(event("note.suggested", { page: ABOUT, kind: "remember", id: "s1", fact: "Passport expires in December", from: "from a mail" })), "Note: Passport expires in December");
 });

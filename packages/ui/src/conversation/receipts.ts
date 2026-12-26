@@ -7,20 +7,22 @@ const FIELD: Record<string, Key> = {
 };
 
 /** A receipt about what Zirma knows of the user (docs/design/memory.md 4.3): a fact written from what they said,
- * a fact read elsewhere that waits for their yes, a fact forgotten on their asking. Each is drawn as a line that can
- * be answered or taken back (KeptReceipt.tsx). */
+ * a fact read elsewhere that waits for their yes, a fact forgotten on their asking. `was`: the fact it takes the place
+ * of. Each is drawn as a line that can be answered or taken back (KeptReceipt.tsx). */
 export type MemoryReceipt =
-  | { how: "noted" | "forgot"; fact: string; page: string; entry: string | null }
-  | { how: "asked"; fact: string; page: string; suggestion: string; from: string };
+  | { how: "noted"; fact: string; was?: string; page: string; entry: string | null }
+  | { how: "forgot"; fact: string; page: string; entry: string | null }
+  | { how: "asked"; fact: string; was?: string; page: string; suggestion: string; from: string };
 
 export function memoryReceipt(event: CoreEvent): MemoryReceipt | null {
   const { fact, page } = event.payload;
   if (typeof fact !== "string" || !fact || typeof page !== "string") return null;
   const entry = typeof event.payload.entry === "string" ? event.payload.entry : null;
-  if (event.kind === "note.remembered") return { how: "noted", fact, page, entry };
+  const was = typeof event.payload.was === "string" && event.payload.was ? { was: event.payload.was } : {};
+  if (event.kind === "note.remembered") return { how: "noted", fact, ...was, page, entry };
   if (event.kind === "note.forgotten") return { how: "forgot", fact, page, entry };
   if (event.kind === "note.suggested" && event.payload.kind === "remember" && typeof event.payload.id === "string") {
-    return { how: "asked", fact, page, suggestion: event.payload.id, from: typeof event.payload.from === "string" ? event.payload.from : "" };
+    return { how: "asked", fact, ...was, page, suggestion: event.payload.id, from: typeof event.payload.from === "string" ? event.payload.from : "" };
   }
   return null;
 }
@@ -62,7 +64,9 @@ export function describeReceipt(event: CoreEvent): string {
     case "note.remembered": case "note.forgotten": case "note.suggested": {
       const memory = memoryReceipt(event);
       if (!memory) return event.kind;
-      return t(memory.how === "noted" ? "mem.noted" : memory.how === "forgot" ? "mem.forgot" : "mem.ask") + memory.fact;
+      if (memory.how === "forgot") return t("mem.forgot") + memory.fact;
+      const lead = memory.how === "noted" ? (memory.was ? "mem.changed" : "mem.noted") : memory.was ? "mem.askChange" : "mem.ask";
+      return t(lead) + memory.fact + (memory.was ? t("mem.was", { was: memory.was }) : "");
     }
     // A page of the notes, by its name (the last part of its path).
     case "note.created": return t("rcpt.note.created", { title: String(event.payload.page ?? "").split("/").pop() ?? "" });

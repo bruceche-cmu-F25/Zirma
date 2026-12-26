@@ -38,7 +38,7 @@ export {
   userLocale, savedLocale, localeOf, localeTag, acceptLanguage,
   enqueueOutbound, listOutbound,
   getProposal, amendProposal, withdrawProposals, refusedSteps, ProposalStateError,
-  saidHere, userSaid, plainSaid, type SaidHere,
+  saidHere, whenSaid, plainSaid, type SaidHere,
   carryTicket, closeTicket, doneTicket, getTicket, latestTicket, retryAt, ticketOf, TICKET_KEY, type JobTicket, type TicketEnding,
   actingRun, runScope, runIs, type RunGroup, type RunPhase, type RunState, conversationWords, SCOPE_PAGES, type Scope, assistantNameOf,
   actingTurn, followRefs, recordRef, type RefHow,

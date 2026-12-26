@@ -45,7 +45,7 @@ export {
   searchChats, readChat, readTurn, recentSessions, firstTurn, conversationWords, recallTerms, RECALL_LIMIT, type ChatHit, type ChatLine, type ChatPart, type ChatTurn,
   type Recallable, type SessionStand, type TurnPiece,
 } from "./recall.ts";
-export { saidHere, userSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
+export { saidHere, whenSaid, plainSaid, QUOTE_MIN, type SaidHere } from "./said.ts";
 export {
   listNotices, undeliveredNotices, isOpen, claimNotice, releaseNotice, presentNotice, acknowledgeNotice, createNotice, NoticeStateError, WELCOME_HOLDER,
   type Notice,

@@ -125,10 +125,11 @@ export function isSkipped(world: World, name: string): boolean {
 
 /* ── Lines the user said no to ── */
 
-export interface Reject { id: number; page: string; words: string; sources: string[] }
+export interface Reject { id: number; page: string; words: string; sources: string[]; at: string }
 
-export function addReject(world: World, page: string, words: string, sources: readonly string[]): number {
-  const result = world.db.prepare("INSERT INTO note_rejects (page, words, sources, at) VALUES (?, ?, ?, ?)").run(page, words, JSON.stringify(sources), now());
+/** `at`: when the user said no, if that was not just now (they asked for it in a message). */
+export function addReject(world: World, page: string, words: string, sources: readonly string[], at = now()): number {
+  const result = world.db.prepare("INSERT INTO note_rejects (page, words, sources, at) VALUES (?, ?, ?, ?)").run(page, words, JSON.stringify(sources), at);
   return Number(result.lastInsertRowid);
 }
 
@@ -138,7 +139,7 @@ export function removeReject(world: World, id: number): void {
 
 export function rejectsOf(world: World, page: string): Reject[] {
   return world.db.prepare("SELECT * FROM note_rejects WHERE page = ?").all(page).map((row) => ({
-    id: row.id as number, page: row.page as string, words: row.words as string, sources: JSON.parse(row.sources as string) as string[],
+    id: row.id as number, page: row.page as string, words: row.words as string, sources: JSON.parse(row.sources as string) as string[], at: row.at as string,
   }));
 }
 
@@ -163,14 +164,25 @@ export function alike(a: string, b: string): number {
   return (2 * shared) / (x.length - 1 + y.length - 1);
 }
 
+/** From here on two lines are much alike: they may say the same, or differ in the one word that matters (an hour, a
+ * "not"). Which of the two, their words cannot tell. */
+export const MUCH_ALIKE = 0.6;
+
 /** Whether a line is one the user already said no to: the same words, or nearly the same from the same place. */
 export function isRejected(rejects: readonly Reject[], words: string, sources: readonly string[]): boolean {
   return rejects.some((reject) => {
     const score = alike(reject.words, words);
     if (score === 1) return true;
-    if (score < 0.6) return false;
+    if (score < MUCH_ALIKE) return false;
     return !reject.sources.length || reject.sources.some((source) => sources.includes(source));
   });
+}
+
+/** Whether an earlier "no" holds back a fact the user said themself, in a message sent at `saidAt`. Their latest word
+ * counts: a "no" holds back what was said before it, in the same words or nearly, and nothing said after it. In the
+ * very message that asked to forget a line, only that line itself is held back ("forget Tuesday at 3, it is at 4"). */
+export function heldBack(rejects: readonly Reject[], fact: string, saidAt: string): boolean {
+  return rejects.some((reject) => (saidAt === reject.at ? plainWords(reject.words) === plainWords(fact) : saidAt < reject.at && isRejected([reject], fact, [])));
 }
 
 /* ── Keys ── */
