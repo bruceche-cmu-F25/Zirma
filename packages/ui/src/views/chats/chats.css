@@ -4,7 +4,7 @@
 .chats { flex: 1; min-height: 0; display: flex; }
 .chats .ch-open { flex: 1; min-width: 0; grid-area: auto; border-left: 0; }
 .chats .ch-open .conversation { --read-w: 720px; --side: max(16px, calc((100% - var(--read-w)) / 2)); }
-.chats .ch-open .turns { padding-top: 22px; }
+.chats .ch-open .turns { --turns-top: 22px; padding-top: var(--turns-top); }
 .chats .ch-open .empty { padding-inline: var(--side); text-align: left; align-items: flex-start; }
 .chats .ch-open .talk-head { padding-left: var(--side); }
 .chats[data-narrow] .ch-open .talk-head:has(> .icon-btn:first-child) { padding-left: 8px; gap: 6px; }

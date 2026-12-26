@@ -38,11 +38,12 @@ export function titleFrom(goal: string): string {
   return line.length > 40 ? `${line.slice(0, 39)}…` : line || "新对话";
 }
 
-/** A new everyday conversation that can be given a better title than the start of its first message: one finished
- * exchange, no other, and still the title cut from that message (nobody renamed it). What it said, for naming it. */
+/** A new conversation, an everyday one or a development session, that can be given a better title than the start of
+ * its first message: one finished exchange, no other, and still the title cut from that message (nobody renamed it,
+ * and it was not started under a name of its own, as work handed over is). What it said, for naming it. */
 export function untitledExchange(world: World, conversationId: string): { goal: string; reply: string; model: string | null } | null {
-  const conversation = world.db.prepare("SELECT title, project_id, model FROM core_conversations WHERE id = ? AND archived_at IS NULL").get(conversationId);
-  if (!conversation || conversation.project_id) return null;
+  const conversation = world.db.prepare("SELECT title, model FROM core_conversations WHERE id = ? AND archived_at IS NULL").get(conversationId);
+  if (!conversation) return null;
   const runs = world.db.prepare("SELECT goal, state, outcome, automation_id FROM core_runs WHERE conversation_id = ? ORDER BY created_at LIMIT 2").all(conversationId);
   if (runs.length !== 1 || runs[0].automation_id || runs[0].state !== "completed") return null;
   const goal = runs[0].goal as string;

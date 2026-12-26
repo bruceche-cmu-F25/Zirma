@@ -1,7 +1,8 @@
-/** A new chat's title. A conversation starts named after the start of its first message (core titleFrom); once its
- * first reply is in, the engine is asked for a short title, written in the user's language, and it replaces that,
- * unless the user renamed the conversation meanwhile or said more. Tried once per conversation while the node runs;
- * a model that cannot answer leaves the first title. */
+/** A new chat's title, and a new development session's. A conversation starts named after the start of its first
+ * message (core titleFrom); once its first reply is in, the engine is asked for a short title, written in the user's
+ * language, and it replaces that, unless the user renamed the conversation meanwhile or said more, or it was started
+ * under a name of its own. Tried once per conversation while the node runs; a model that cannot answer leaves the
+ * first title. */
 import { cleanTitle, untitledExchange, updateConversation, type EnginePort, type Run, type World } from "@zirma/core";
 import { titleAsk } from "./turn-prompt.ts";
 
