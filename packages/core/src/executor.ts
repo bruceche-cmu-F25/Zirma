@@ -26,6 +26,7 @@ import {
   type Run,
 } from "./runs.ts";
 import { keepRunSources, splitAnswer, type ToolAnswer } from "./run-sources.ts";
+import { thoughtRecord, type EngineThought } from "./thoughts.ts";
 import { localDate, localTime } from "./time.ts";
 import type { World } from "./world.ts";
 import {
@@ -147,6 +148,10 @@ export interface EngineRequest {
   /** What the model is doing before anything shows (RunDoing). A tool is named by `name`; the core gives its label.
    * Optional for engines. */
   onDoing?(doing: { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; name: string; label?: string }): void;
+  /** One of the model's thoughts has ended (or the turn was stopped in the middle of it): its words, whole, and how
+   * long it took. The core records it and decides how much to keep (thoughts.ts). Optional for engines: one that
+   * never reports a thought is shown as before. */
+  onThought?(thought: EngineThought): void;
   /** For tools the engine brings itself (reading and changing files, commands, MCP tools and resources): every call
    * that reads or changes anything is reported here before it runs and after, and the core decides and records it
    * (gate.ts). An adapter that cannot report a capability this way does not offer it to the model: that is its part
@@ -350,6 +355,18 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     });
   };
   const toolContext: RunToolContext = { ask, note };
+  /** The model's thoughts, numbered within the run: a later attempt goes on from the ones recorded before it. Only
+   * while the engine is at work under this executor's lease: a late report, or one from a lapsed executor, records
+   * nothing. A thought cut short by the user's stop is still the run's. */
+  let thoughts: number | null = null;
+  let atWork = true;
+  const thought = (said: EngineThought) => {
+    if (!atWork || (controller.signal.reason instanceof Stop && controller.signal.reason.reason === "lease")) return;
+    try {
+      thoughts ??= Number(world.db.prepare("SELECT count(*) AS n FROM core_events WHERE run_id = ? AND kind = 'run.thought'").get(run.id)!.n);
+    } catch { return; /* like a note, not worth failing the run */ }
+    note("thought", thoughtRecord(++thoughts, said));
+  };
   // The run's folders, resolved once; the session's mode and allowed commands are read at each call.
   const root = workspace ? realPath(workspace.root) : null;
   const others = (workspace?.others ?? []).map((other) => realPath(other.root)).filter((other) => other !== root);
@@ -492,6 +509,7 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       runId: run.id, conversationId: run.conversationId,
       doing: doing.kind === "tool" ? { kind: "tool", label: tools.find((tool) => tool.name === doing.name)?.label || doing.label || doing.name } : doing,
     }) : undefined,
+    onThought: thought,
     external: gate,
   };
   // The local Stop action wakes this executor as soon as its transaction commits; the timer still catches a cancel
@@ -504,10 +522,12 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
     controller.signal.throwIfAborted();
     // An engine that finished despite a cancel request reports what it actually did.
     const { reply } = await withCoreContext(context, () => engine.submit(request, controller.signal));
+    atWork = false;
     gate.settle();
     await finishSteering?.();
     return finishRun(world, run.id, options.owner, { status: "completed", reply });
   } catch (error) {
+    atWork = false;
     const stop = controller.signal.reason instanceof Stop ? controller.signal.reason.reason : null;
     if (!stop) options.onEngineError?.(run, error);
     if (stop === "lease") return { ...run, state: "interrupted" };

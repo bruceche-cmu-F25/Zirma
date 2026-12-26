@@ -55,6 +55,9 @@ export interface UsageInfo {
 /** What the model is doing (core RunDoing); a tool by its name, the core finds its label. */
 export type Doing = { kind: "waiting" } | { kind: "thinking" } | { kind: "tool"; name: string; label?: string };
 
+/** One of the model's thoughts, whole (core EngineThought). `hidden`: it has no words that can be read. */
+export interface Thought { text: string; ms: number; hidden?: true }
+
 export type ToParent =
   | { type: "tool"; run: string; call: string; name: string; params: Record<string, unknown> }
   /** One of the engine's own tools is about to be called: the facts, for the core to decide on (core gate.ts). */
@@ -64,6 +67,8 @@ export type ToParent =
   | { type: "text"; run: string; text: string }
   /** What the model is doing before its words or a step show (doing.ts). */
   | { type: "doing"; run: string; doing: Doing }
+  /** One of the model's thoughts has ended, or the turn stopped in the middle of it (thoughts.ts). */
+  | ({ type: "thought"; run: string } & Thought)
   | { type: "usage"; run: string; usage: UsageInfo }
   | { type: "steered"; run: string; ok: boolean }
   | { type: "models_result"; id: string; models: ModelInfo[]; error?: string }

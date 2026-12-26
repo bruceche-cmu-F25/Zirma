@@ -44,6 +44,22 @@ test("a tool call travels to the home node and its result goes back to the model
   assert.deepEqual(texts, ["thinking"]);
 });
 
+test("the model's thoughts reach the core one by one, whole, before the reply; an engine asked by nobody who listens just answers", async () => {
+  const pool = engine({ abortGraceMs: 2000 });
+  const thoughts: unknown[] = [];
+  const result = await pool.submit({ ...request("think about the kite"), onThought: (thought) => thoughts.push(thought) }, signal());
+  assert.equal(result.reply, "thought it over", "a thought is not part of the reply");
+  assert.deepEqual(thoughts, [{ text: "about the kite", ms: 12 }, { text: "", ms: 3, hidden: true }]);
+  assert.equal((await pool.submit(request("think unheard"), signal())).reply, "thought it over");
+
+  // Stopped in the middle of a thought: what there is of it arrives before the turn's end.
+  const stop = new AbortController();
+  const musing = pool.submit({ ...request("muse"), onThought: (thought) => thoughts.push(thought) }, stop.signal);
+  setTimeout(() => stop.abort(), 50);
+  await assert.rejects(musing);
+  assert.deepEqual(thoughts.at(-1), { text: "half a thou", ms: 70 });
+});
+
 test("a tool that fails reports its error to the model instead of crashing the run", async () => {
   const broken: EngineTool = { name: "broken", label: "", description: "", parameters: {}, execute: () => { throw new Error("disk full"); } };
   const result = await engine().submit(request("tool broken {}", [broken]), new AbortController().signal);
