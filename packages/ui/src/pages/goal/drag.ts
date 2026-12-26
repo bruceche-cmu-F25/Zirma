@@ -1,34 +1,34 @@
-/** Dragging on a goal (docs/design/desk.md §17.1, §17.2, §17.4). A row carries a thing of the goal's (a page, a web page, a
- * conversation: onDesk.ts), which the desk's middle, the overview's list and a workbench's row take; a workbench's row in
+/** Dragging on a goal (docs/design/desk.md §17.1, §17.2, §17.4). A row carries an item of the goal's (a page, a web page, a
+ * conversation: middle.ts), which the middle, the overview's list and a workbench's row take; a workbench's row in
  * the tree carries the workbench. An address dragged from elsewhere and files are taken in the same places, once they are
  * saved (making.ts). What a drag carries can be read only as it is let go; until then a place knows its kind, and what this
- * window itself is holding (`heldThing`, `heldBench`). */
+ * window itself is holding (`heldItem`, `heldBench`). */
 import { useState, type DragEvent, type DragEventHandler } from "react";
 import { DRAG_PAGE } from "../../shell/pagePick.ts";
 import type { Making } from "./making.ts";
-import { isPage, isWeb } from "./onDesk.ts";
+import { isPage, isWeb } from "./middle.ts";
 
-const DRAG_THING = "application/x-zirma-thing";
+const DRAG_ITEM = "application/x-zirma-item";
 const DRAG_BENCH = "application/x-zirma-bench";
 
-let held: { thing?: string; bench?: string } = {};
+let held: { item?: string; bench?: string } = {};
 /** Held until this drag ends, wherever it is let go. */
 function hold(event: DragEvent, what: typeof held): void {
   held = what;
   event.currentTarget.addEventListener("dragend", () => { held = {}; }, { once: true });
 }
-/** What is held, if it is a thing, or a workbench, of this window's. */
-export const heldThing = (): string | null => held.thing ?? null;
+/** What is held, if it is an item, or a workbench, of this window's. */
+export const heldItem = (): string | null => held.item ?? null;
 export const heldBench = (): string | null => held.bench ?? null;
 
-export function holdThing(event: DragEvent, thing: string, name: string): void {
-  hold(event, { thing });
+export function holdItem(event: DragEvent, item: string, name: string): void {
+  hold(event, { item });
   const data = event.dataTransfer;
-  data.setData(DRAG_THING, thing);
+  data.setData(DRAG_ITEM, item);
   // An input takes a page into the question; another app, the address of a web page.
-  if (isPage(thing)) data.setData(DRAG_PAGE, thing);
-  if (isWeb(thing)) data.setData("text/uri-list", thing);
-  data.setData("text/plain", isWeb(thing) ? thing : name);
+  if (isPage(item)) data.setData(DRAG_PAGE, item);
+  if (isWeb(item)) data.setData("text/uri-list", item);
+  data.setData("text/plain", isWeb(item) ? item : name);
   data.effectAllowed = "copyMove";
 }
 export function holdBench(event: DragEvent, bench: string, name: string): void {
@@ -38,11 +38,11 @@ export function holdBench(event: DragEvent, bench: string, name: string): void {
   event.dataTransfer.effectAllowed = "move";
 }
 
-export type Carried = "thing" | "bench" | "address" | "files";
-/** What kind of thing a drag carries that a goal can take; null for anything else (words, a picture). */
+export type Carried = "item" | "bench" | "address" | "files";
+/** What kind of item a drag carries that a goal can take; null for anything else (words, a picture). */
 export function carried(data: Pick<DataTransfer, "types"> | null): Carried | null {
   const types = data?.types ?? [];
-  if (types.includes(DRAG_THING)) return "thing";
+  if (types.includes(DRAG_ITEM)) return "item";
   if (types.includes(DRAG_BENCH)) return "bench";
   if (types.includes("text/uri-list")) return "address";
   return types.includes("Files") ? "files" : null;
@@ -54,13 +54,13 @@ function addressIn(data: DataTransfer): string | null {
   if (!url || !isWeb(url)) return null;
   try { return new URL(url).origin === location.origin ? null : url; } catch { return null; }
 }
-/** The things let go here: this window's own, an address saved in Links, files put in the goal's folder. Read from the
+/** The items let go here: this window's own, an address saved in Links, files put in the goal's folder. Read from the
  * event at once; what has to be saved first comes later. */
 export function dropped(event: DragEvent, making: Making): Promise<string[]> {
   const data = event.dataTransfer;
   switch (carried(data)) {
-    case "thing": { const thing = data.getData(DRAG_THING); return Promise.resolve(thing ? [thing] : []); }
-    case "address": { const url = addressIn(data); return url ? making.link(url).then((saved) => (saved ? [saved.thing] : [])) : Promise.resolve([]); }
+    case "item": { const item = data.getData(DRAG_ITEM); return Promise.resolve(item ? [item] : []); }
+    case "address": { const url = addressIn(data); return url ? making.link(url).then((saved) => (saved ? [saved.item] : [])) : Promise.resolve([]); }
     case "files": return making.files([...data.files]);
     default: return Promise.resolve([]);
   }

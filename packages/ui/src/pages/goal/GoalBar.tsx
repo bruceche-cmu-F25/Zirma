@@ -1,6 +1,6 @@
-/** The top bar while a theme is open (docs/design/desk.md §17.1, §17.4): the theme's icon and name; with a workbench open,
+/** The top bar while a goal is open (docs/design/desk.md §17.1, §17.4): the goal's icon and name; with a workbench open,
  * its name too; with two side by side that have no name, 「留作工作台」. Pressed, that is a field with a name in it already:
- * Enter, or going elsewhere, keeps the two under it; Esc lets it be. */
+ * Enter, or going elsewhere, saves the two under it; Esc lets it be. */
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { BENCH_MAX } from "@zirma/module-goals/types";
@@ -8,17 +8,17 @@ import { t } from "../../i18n/index.ts";
 import { Icon } from "../../shell/icons.tsx";
 import { useInPlace } from "../../shell/inPlace.ts";
 import type { PageBar } from "../../shell/page.ts";
-import { onUnsaved, unsaved } from "./deskStore.ts";
-import { BenchMark, ThemeMark } from "./names.tsx";
+import { onUnsaved, unsaved } from "./deviceStore.ts";
+import { BenchMark, GoalMark } from "./names.tsx";
 
-export function ThemeBar({ bar, name, icon, hue, bench, called, onKeep }: {
+export function GoalBar({ bar, name, icon, hue, bench, called, onSave }: {
   bar: PageBar | null;
   name: string; icon: string | null; hue: string;
   /** The name of the workbench that is open. */
   bench: string | null;
-  /** What the two out would be called, when they can be kept; null when they cannot. */
+  /** What the two out would be called, when they can be saved as a workbench; null when they cannot. */
   called: string | null;
-  onKeep(name: string): void;
+  onSave(name: string): void;
 }) {
   const warning = useSyncExternalStore(onUnsaved, unsaved);
   const [naming, setNaming] = useState(false);
@@ -30,11 +30,11 @@ export function ThemeBar({ bar, name, icon, hue, bench, called, onKeep }: {
   }, [bar]);
   const top = (
     <div className="gl-top">
-      <h1 className="topbar-title"><ThemeMark icon={icon} hue={hue} /><span>{name}</span></h1>
+      <h1 className="topbar-title"><GoalMark icon={icon} hue={hue} /><span>{name}</span></h1>
       {bench !== null && <><i className="gl-top-sep" aria-hidden="true">/</i><b className="gl-top-bench"><BenchMark hue={hue} /><span>{bench}</span></b></>}
       {bench === null && called !== null && <>
         <i className="gl-top-sep" aria-hidden="true">/</i>
-        {naming ? <Naming called={called} done={(said) => { setNaming(false); if (said) onKeep(said); }} />
+        {naming ? <Naming called={called} done={(said) => { setNaming(false); if (said) onSave(said); }} />
           : <button type="button" className="gl-top-keep" onClick={() => setNaming(true)}><Icon name="desk" /><span>{t("bench.keep")}</span></button>}
       </>}
     </div>

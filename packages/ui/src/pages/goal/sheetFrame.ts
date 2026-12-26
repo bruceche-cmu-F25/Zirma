@@ -1,10 +1,10 @@
-/** Where a sheet stands in the middle of a theme (Desk.tsx), the same for each kind of sheet: a page of the notes, a web
- * page (WebSheet.tsx), a conversation (TalkSheet.tsx). Its outer element carries it (`sheetFrame`), and the desk finds
+/** Where a sheet stands in the middle of a goal (MiddleSheets.tsx), the same for each kind of sheet: a page of the notes, a web
+ * page (WebSheet.tsx), a conversation (ChatSheet.tsx). Its outer element carries it (`sheetFrame`), and the middle finds
  * each sheet in the middle by its key. */
 import type { CSSProperties } from "react";
 
 export interface SheetPlace {
-  /** The sheet's key (onDesk.ts `Sheet`): it stays while the sheet is out, whatever it shows. */
+  /** The sheet's key (middle.ts `Sheet`): it stays while the sheet is out, whatever it shows. */
   key: number;
   /** Which side it stands on: 0 the left, or alone; 1 the right. */
   at: number;

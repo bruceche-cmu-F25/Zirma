@@ -1,9 +1,9 @@
-/** Where something dragged can be let go over the middle of a theme (docs/design/desk.md §17.4): nothing until it is held
- * over the page, then a place for each thing letting go would do, with what that is said on it. The desk and the overview
+/** Where something dragged can be let go over the middle of a goal (docs/design/desk.md §17.4): nothing until it is held
+ * over the page, then a place for each thing letting go would do, with what that is said on it. The middle and the overview
  * have different places (`measure`), drawn and taken alike. */
 import { useEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 import { Icon, type IconName } from "../../shell/icons.tsx";
-import { carried, heldThing, leftFor } from "./drag.ts";
+import { carried, heldItem, leftFor } from "./drag.ts";
 
 export interface Zone<Way> {
   key: string;
@@ -13,12 +13,12 @@ export interface Zone<Way> {
   /** Measured from the element the zones are drawn in. */
   left: number; top: number; width: number; height: number;
 }
-/** What is held, as far as it is known before it is let go: a thing of this app's, some web page (its address cannot be
+/** What is held, as far as it is known before it is let go: an item of this app's, some web page (its address cannot be
  * read yet), or files. */
-export type Held = { thing: string } | "address" | "files";
+export type Held = { item: string } | "address" | "files";
 function heldNow(data: DataTransfer | null): Held | null {
-  const kind = carried(data), thing = heldThing();
-  return kind === "thing" ? (thing ? { thing } : null) : kind === "address" || kind === "files" ? kind : null;
+  const kind = carried(data), item = heldItem();
+  return kind === "item" ? (item ? { item } : null) : kind === "address" || kind === "files" ? kind : null;
 }
 
 /** The zones while something is held over the window: measured as it comes (`measure`), gone when it is let go or taken

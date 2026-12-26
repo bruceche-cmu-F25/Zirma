@@ -1,10 +1,11 @@
-/** How two sheets side by side share a desk's middle (docs/design/workbench.md §16.16). A web page beside a page is
+/** How two sheets side by side share the middle (docs/design/desk.md §17.4). A web page beside a page is
  * the bigger one, since a site is laid out for a wide window and a page reads well narrower; two of a kind share it
  * evenly. The seam between them can be dragged: it is drawn to a third, the half and two thirds, and leaves each
- * sheet room to be read. Where it was left is kept on this device, one place a desk, until it is set back.
+ * sheet room to be read. Where it was left is stored on this device, one place for each workbench and one for a goal's
+ * two with no name, until it is set back.
  *
  * The share is the left sheet's part of the room the two have (the middle less the seam). Nothing here draws. */
-import { readValue as storedJson, writeValue as storeJson } from "./deskStore.ts";
+import { readValue as storedJson, writeValue as storeJson } from "./deviceStore.ts";
 
 export type SheetKind = "page" | "web";
 
@@ -36,23 +37,23 @@ export function bounds(room: number): [number, number] {
 /** Where the seam settles for a share asked in a room this wide: inside the bounds, and onto a snap near enough. */
 export function settle(share: number, room: number): number {
   const [low, high] = bounds(room);
-  const kept = Math.min(high, Math.max(low, Number.isFinite(share) ? share : EVEN));
-  for (const snap of SNAPS) if (snap >= low && snap <= high && Math.abs(kept - snap) * room <= PULL) return snap;
-  return kept;
+  const inside = Math.min(high, Math.max(low, Number.isFinite(share) ? share : EVEN));
+  for (const snap of SNAPS) if (snap >= low && snap <= high && Math.abs(inside - snap) * room <= PULL) return snap;
+  return inside;
 }
 
-/* ── Kept on this device ── */
+/* ── Stored on this device ── */
 
 const KEY = (goal: string) => `zirma.desk-split.${goal}`;
 
-/** A share as it was kept, read as carefully as anything kept in the browser: null when none was, or it is not one. */
-export function restoredShare(kept: unknown): number | null {
-  return typeof kept === "number" && Number.isFinite(kept) && kept > 0 && kept < 1 ? kept : null;
+/** A share as it was stored, read as carefully as anything stored in the browser: null when none was, or it is not one. */
+export function restoredShare(stored: unknown): number | null {
+  return typeof stored === "number" && Number.isFinite(stored) && stored > 0 && stored < 1 ? stored : null;
 }
 
 export const readShare = (goal: string): number | null => restoredShare(storedJson(KEY(goal)));
-/** Keeps where the seam was left; null sets the desk back to the share its pair is given. */
-export function keepShare(goal: string, share: number | null): void {
+/** Stores where the seam was left; null sets the two back to the share their pair is given. */
+export function storeShare(goal: string, share: number | null): void {
   if (share === null) storeJson(KEY(goal), null);
   else storeJson(KEY(goal), Math.round(share * 1000) / 1000);
 }

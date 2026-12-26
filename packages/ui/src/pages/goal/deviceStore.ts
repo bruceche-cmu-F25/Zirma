@@ -1,4 +1,4 @@
-/** Local-only desk data. A full or disabled localStorage must not turn a tab switch into a data loss. */
+/** What goal mode stores on this device only. A full or disabled localStorage must not turn a tab switch into a data loss. */
 import { stored, store } from "../../stored.ts";
 
 const pending = new Map<string, string | null>();

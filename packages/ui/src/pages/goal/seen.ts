@@ -1,6 +1,6 @@
-/** Up to when the user has seen what a theme's automations came back with, on this device: its main thread was open then.
+/** Up to when the user has seen what a goal's automations came back with, on this device: its main thread was open then.
  * What came since is a dot on the thread's row in the side (docs/design/desk.md §17.3). */
-import { readValue, writeValue } from "./deskStore.ts";
+import { readValue, writeValue } from "./deviceStore.ts";
 
 const KEY = (goal: string) => `zirma.thread.seen:${goal}`;
 

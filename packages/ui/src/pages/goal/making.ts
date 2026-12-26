@@ -1,6 +1,6 @@
 /** Putting something new on a goal (docs/design/desk.md §17.2, §17.4): a page written there, files dropped in, an address
  * pasted or dragged. A page and a file go into the goal's folder; an address is saved in Links, as anywhere. What comes of
- * each is a thing to list or to open (onDesk.ts). A failure is told, and nothing is answered. */
+ * each is an item to list or to open (middle.ts). A failure is told, and nothing is answered. */
 import { useMemo } from "react";
 import type { GoalSummary } from "@zirma/module-goals/types";
 import type { Clip } from "@zirma/module-links/types";
@@ -12,7 +12,7 @@ import { useTell, type Tell } from "../../shell/Tell.tsx";
 import { useNotesAddresses, type NotesAddresses } from "../note/addresses.ts";
 import type { NotesShared } from "../note/Notes.tsx";
 import { unfoldGroup } from "./folds.ts";
-import { webThing } from "./onDesk.ts";
+import { webItem } from "./middle.ts";
 
 /** No more files than this at once, as on the notes' own page (Notes.tsx `DROP_MAX`). */
 const FILES_MAX = 40;
@@ -24,7 +24,7 @@ export interface Making {
   files(files: readonly File[]): Promise<string[]>;
   /** The address in what was typed, pasted or dragged, saved in Links; `undo` takes that back, when it was not there
    * already. Null when there is no address in it. */
-  link(said: string): Promise<{ thing: string; undo?(): Promise<void> } | null>;
+  link(said: string): Promise<{ item: string; undo?(): Promise<void> } | null>;
 }
 
 /** `came`: a page was put in the folder. */
@@ -56,7 +56,7 @@ export function making(api: Pick<Client, "op">, notes: Pick<NotesAddresses, "dro
       if (!paste) return null;
       try {
         const { clip, existing } = (await api.op("link.save", { url: paste.url, ...(paste.title ? { sharedTitle: paste.title } : {}), ...(paste.note ? { note: paste.note } : {}) })).result as { clip: Clip; existing: boolean };
-        return { thing: webThing(clip.url), ...(existing ? {} : { undo: async () => { await api.op("link.remove", { id: clip.id }); } }) };
+        return { item: webItem(clip.url), ...(existing ? {} : { undo: async () => { await api.op("link.remove", { id: clip.id }); } }) };
       } catch (error) { tell.failed(error); return null; }
     },
   };

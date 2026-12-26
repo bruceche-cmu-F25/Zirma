@@ -1,6 +1,6 @@
-/** The one way to choose a thing for a goal (docs/design/desk.md §17.2, §17.4): 「添加」 on the overview, ＋ by a group's
- * name on a workbench's side, 「放在旁边」 on the desk. A small card with a field. Before anything is typed it lists what is
- * nearest (the rest of this goal's things); typed words search all the notes, Links and conversations; an address is
+/** The one way to choose an item for a goal (docs/design/desk.md §17.2, §17.4): 「添加」 on the overview, ＋ by a group's
+ * name on a workbench's side, 「放在旁边」 in the middle. A small card with a field. Before anything is typed it lists what is
+ * nearest (the rest of this goal's items); typed words search all the notes, Links and conversations; an address is
  * saved in Links and taken; words no note has can become one. What is there already is ticked. Enter takes the first. */
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { Clip } from "@zirma/module-links/types";
@@ -13,12 +13,12 @@ import { hasWords } from "../note/pickLinks.ts";
 import { hostOf } from "../note/widgets/where.ts";
 import { Float } from "./Float.tsx";
 import type { Making } from "./making.ts";
-import { ThingMark, type ThingKind, type Things } from "./names.tsx";
-import { talkThing, webThing } from "./onDesk.ts";
+import { ItemMark, type ItemKind, type ItemInfo } from "./names.tsx";
+import { chatItem, webItem } from "./middle.ts";
 
 /** Everything the app has that can be put on a goal. */
 export interface Pool {
-  things: Things;
+  info: ItemInfo;
   pages: readonly NotePage[];
   clips: readonly Clip[];
   chats: readonly PickChat[];
@@ -27,30 +27,30 @@ export interface Pool {
 const FOUND_MAX = 40;
 
 /** What of `kinds` has every word typed, those of `first` before the rest. */
-export function found(pool: Pool, kinds: readonly ThingKind[], query: string, first: ReadonlySet<string> = new Set()): string[] {
+export function found(pool: Pool, kinds: readonly ItemKind[], query: string, first: ReadonlySet<string> = new Set()): string[] {
   const out = [
     ...(kinds.includes("page") ? pool.pages.filter((one) => hasWords(one.id, query)).map((one) => one.id) : []),
-    ...(kinds.includes("web") ? pool.clips.filter((one) => hasWords(`${one.title} ${one.site} ${one.url}`, query)).map((one) => webThing(one.url)) : []),
-    ...(kinds.includes("talk") ? pool.chats.filter((one) => hasWords(one.title, query)).map((one) => talkThing(one.id)) : []),
+    ...(kinds.includes("web") ? pool.clips.filter((one) => hasWords(`${one.title} ${one.site} ${one.url}`, query)).map((one) => webItem(one.url)) : []),
+    ...(kinds.includes("chat") ? pool.chats.filter((one) => hasWords(one.title, query)).map((one) => chatItem(one.id)) : []),
   ];
   return [...out.filter((one) => first.has(one)), ...out.filter((one) => !first.has(one))].slice(0, FOUND_MAX);
 }
 
-export function ThingPick({ by, label, kinds, near, nearName, has, pool, making, blank, onPick, onMade, onClose }: {
+export function ItemPick({ by, label, kinds, near, nearName, has, pool, making, blank, onPick, onMade, onClose }: {
   by: HTMLElement;
   /** What the card is for. */
   label: string;
-  kinds: readonly ThingKind[];
+  kinds: readonly ItemKind[];
   /** What it lists before anything is typed, and what that is. */
   near: readonly string[]; nearName: string;
   /** What is there already. */
-  has(thing: string): boolean;
+  has(item: string): boolean;
   pool: Pool;
   making: Making;
   /** It offers a new page before a name is typed too: where one can be written at once. */
   blank?: boolean;
   /** Takes these. The card stays open for more, unless this shuts it. */
-  onPick(things: readonly string[]): void;
+  onPick(items: readonly string[]): void;
   /** A page just made. */
   onMade(page: string): void;
   onClose(): void;
@@ -64,9 +64,9 @@ export function ThingPick({ by, label, kinds, near, nearName, has, pool, making,
   const pages = kinds.includes("page");
   const exact = pages && pool.pages.some((one) => one.title.trim().toLowerCase() === words.toLowerCase());
 
-  /** One thing at a time that has to be made or saved first. */
+  /** One item at a time that has to be made or saved first. */
   const wait = (work: () => Promise<void>) => { if (busy) return; setBusy(true); void work().finally(() => setBusy(false)); };
-  const save = () => wait(async () => { const saved = await making.link(words); if (saved) { onPick([saved.thing]); setSaid(""); } });
+  const save = () => wait(async () => { const saved = await making.link(words); if (saved) { onPick([saved.item]); setSaid(""); } });
   const make = (name?: string) => wait(async () => { const page = await making.page(name); if (page) { onClose(); onMade(page); } });
   const put = (list: FileList | null) => { const chosen = [...(list ?? [])]; if (chosen.length) wait(async () => { const made = await making.files(chosen); if (made.length) onPick(made); }); };
   const enter = () => {
@@ -92,7 +92,7 @@ export function ThingPick({ by, label, kinds, near, nearName, has, pool, making,
         {!words && pages && act("clip", t("desk.pick.file"), () => files.current?.click())}
         {address && act("link", t("desk.pick.save", { site: hostOf(address) }), save)}
         {!words && !!listed.length && <p>{nearName}</p>}
-        {listed.map((one) => row(one, <ThingMark thing={one} things={pool.things} />, pool.things.name(one), () => onPick([one]), { about: pool.things.about(one), there: has(one) }))}
+        {listed.map((one) => row(one, <ItemMark item={one} info={pool.info} />, pool.info.name(one), () => onPick([one]), { about: pool.info.about(one), there: has(one) }))}
         {words && !address && pages && !exact && act("plus", t("desk.pick.make", { name: words }), () => make(words))}
         {words && !address && !pages && !listed.length && <p>{t("desk.pick.none")}</p>}
       </div>

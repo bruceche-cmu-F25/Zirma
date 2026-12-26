@@ -1,4 +1,4 @@
-/** The small clock in the main thread's head (docs/design/desk.md §17.3): the automations this theme has, each with when it
+/** The small clock in the main thread's head (docs/design/desk.md §17.3): the automations this goal has, each with when it
  * next runs. One can be stopped here; changing one is the Automations page's. No clock while there is none. */
 import { useState } from "react";
 import { useClient } from "../../client.tsx";

@@ -40,7 +40,7 @@ const ORDER = "benches";
  * interface call it. The overview has the same name, one level up: it is told by its place, and this one by its id. */
 export const UNNAMED = { zh: "工作台", en: "Workbench" } as const;
 
-/** An id for a page that has another's; a device makes its own the same way (desks.ts `newId`). */
+/** An id for a page that has another's; a device makes its own the same way (packages/ui benches.ts `newId`). */
 const newBenchId = () => `b${newId().replace(/[^A-Za-z0-9]/g, "").slice(-16)}`;
 /** A property as it was given to `setProperty`, which writes words with a quote or a backslash in them as JSON. */
 function said(value: string | undefined): string {

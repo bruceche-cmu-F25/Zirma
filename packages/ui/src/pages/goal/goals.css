@@ -1,5 +1,5 @@
-/* The place for long-term things (docs/design/workbench.md §3): a folder for each, on a desk that is the whole
-   window under the top bar, and a folder open on its workbench. Everything lays out by the page column's width
+/* The place for goals (docs/design/desk.md §17.1): a folder for each, on a shelf that is the whole
+   window under the top bar, and a folder open on its overview. Everything lays out by the page column's width
    (@container page), not the window's; nothing here may overlap at 320px in Chinese or English. Colours are
    tokens.css only; a folder's colour is its data-k. */
 .goals { position: relative; flex: 1; min-height: 0; display: flex; background: var(--bg); }
@@ -200,7 +200,7 @@ html[data-folder]::view-transition-old(root), html[data-folder]::view-transition
 .gl-top-find { margin-left: auto; }
 
 /* A theme open: the top bar has its icon and name, then the workbench's while one is open, or the way to keep the two that
-   are out as one (docs/design/desk.md §17.1, §17.4; ThemeBar.tsx). */
+   are out as one (docs/design/desk.md §17.1, §17.4; GoalBar.tsx). */
 .gl-top { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding-left: 4px; }
 .gl-top .topbar-title { flex: 0 1 auto; }
 .gl-top .topbar-title .gl-mark, .gl-top .topbar-title :is(svg, .nt-glyph) { width: 20px; height: 20px; }

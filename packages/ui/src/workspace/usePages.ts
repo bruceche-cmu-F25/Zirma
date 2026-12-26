@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 import type { StateResponse } from "@zirma/protocol";
-import { thingOf } from "../modules.ts";
+import { goalOf } from "../modules.ts";
 import { availablePages, listedPages, type PageDef } from "../shell/pages.tsx";
 import type { Mode } from "../shell/Topbar.tsx";
 import { useRoute } from "../shell/useRoute.ts";
@@ -48,13 +48,13 @@ export function usePages(state: StateResponse, revealPage: () => void): Pages {
     go({ page: "core.today", item });
     revealPage();
   }, [go, revealPage]);
-  // A page of the notes that is in a long-term thing's folder opens in that thing's own place (docs/design/
+  // A page of the notes that is in a goal's folder opens in that goal's own place (docs/design/
   // workbench.md §3), from wherever it was asked for: a link, ⌘K, a to-do's source, the notes themselves.
   const latest = useRef(state);
   latest.current = state;
   const goTo = useCallback((key: string, item?: string) => {
-    const thing = key === "note.list" && item ? thingOf(latest.current, item) : null;
-    go(thing ? { page: "goal.home", item: thing.item } : { page: key, item: item ?? null });
+    const goal = key === "note.list" && item ? goalOf(latest.current, item) : null;
+    go(goal ? { page: "goal.home", item: goal.address } : { page: key, item: item ?? null });
     revealPage();
   }, [go, revealPage]);
   const clearItem = useCallback(() => { go({ item: null }); }, [go]);

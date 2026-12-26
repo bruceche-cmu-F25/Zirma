@@ -1,5 +1,5 @@
 /** Goals: the folders on the shelf (Shelf.tsx), and one open (Inside.tsx; docs/design/desk.md §17.1), which opens on its
- * overview. A phone has no desk: a folder there is its overview (OnPhone.tsx) and its pages. The search over the page (⌘K; on a phone, the button in its head) and the cards of
+ * overview. A phone has no middle: a folder there is its overview (OnPhone.tsx) and its pages. The search over the page (⌘K; on a phone, the button in its head) and the cards of
  * a new folder and of a goal are here. */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Conversation, CoreEvent, Proposal, Run } from "@zirma/protocol";
@@ -10,7 +10,7 @@ import { PickerPill } from "../../shell/AddBar.tsx";
 import { useAct, useTell } from "../../shell/Tell.tsx";
 import { ApiError } from "../../api.ts";
 import { intlLocale, t } from "../../i18n/index.ts";
-import { ARCHIVED, deskItem, snapshotOf, thingPlace, type ThingPages, type ThingPlace } from "../../modules.ts";
+import { ARCHIVED, itemAddress, snapshotOf, goalPlace, type PagesOfGoals, type GoalPlace } from "../../modules.ts";
 import { PHONE, useMedia } from "../../shell/layout.ts";
 import type { PageLine } from "../../shell/about.ts";
 import { Notes } from "../note/Notes.tsx";
@@ -27,13 +27,13 @@ import "./goals.css";
 import "./side.css";
 import { useArchiving } from "./archiving.ts";
 import { useGoalOp } from "./goalOp.ts";
-import { Inside, type FolderActions } from "./Inside.tsx";
-import type { DeskTalk } from "./TalkSheet.tsx";
+import { Inside, type GoalActions } from "./Inside.tsx";
+import type { SheetChat } from "./ChatSheet.tsx";
 import { useBenchesSent } from "./useBenches.ts";
 import { Finder, type FindTo, type Shelved } from "./Find.tsx";
 import { moving } from "./moving.ts";
-import { coverIcons, talkTitle, useThings, type Things } from "./names.tsx";
-import { isWeb, MAIN_TALK } from "./onDesk.ts";
+import { overviewIcons, chatTitle, useItemInfo, type ItemInfo } from "./names.tsx";
+import { isWeb, THREAD_ITEM } from "./middle.ts";
 import { OnPhone } from "./OnPhone.tsx";
 import { Shelf } from "./Shelf.tsx";
 import { orderOf, rowsOf } from "./shelfRows.ts";
@@ -54,46 +54,46 @@ function dateWord(day: string): string {
   return date.toLocaleDateString(intlLocale(), sameYear ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" });
 }
 
-/** What the notes' page needs besides the notes themselves, when it is shown inside a thing's folder. */
+/** What the notes' page needs besides the notes themselves, when it is shown inside a goal's folder. */
 interface NotesProps {
   todos?: ReadonlyArray<{ source?: { kind: string; ref: string } }>;
   savedLinks?: readonly PickLink[];
   runs?: readonly Run[];
   receipts?: Readonly<Record<string, readonly CoreEvent[]>>;
   proposals?: readonly Proposal[];
-  /** The bar under the page (docs/design/workbench.md §16.6; D1): a folder's pages ask Zirma as the notes' pages do. */
+  /** The bar under the page: a folder's pages ask Zirma as the notes' pages do. */
   line?: PageLine;
 }
 
-export function Goals({ snapshot, refresh, notes, things, modules, areas, item, go, side, bar, head, talk, conversations, ...forNotes }: {
+export function Goals({ snapshot, refresh, notes, goalPages, modules, areas, address, go, side, bar, head, chat, conversations, ...forNotes }: {
   snapshot: GoalsSnapshot | undefined;
   /** Reads everything again after something done here (PageProps.refresh). */
   refresh(): void;
   notes: NotesSnapshot | undefined;
-  /** Which pages of the notes are long-term things' (modules.ts `thingPages`): the covers among them are not listed. */
-  things: ThingPages;
+  /** Which pages of the notes are goals' (modules.ts `pagesOfGoals`): the covers among them are not listed. */
+  goalPages: PagesOfGoals;
   /** Every module's snapshot and the user's areas, for the components on a bench (note/widgets/world.ts). */
   modules: Readonly<Record<string, unknown>>;
   areas: readonly Area[];
-  item: string | null;
-  go(page: string, item?: string): void;
+  address: string | null;
+  go(page: string, address?: string): void;
   side: HTMLElement | null;
-  /** The top bar's part that is the page's (PageProps.bar): an open theme's name goes there. */
+  /** The top bar's part that is the page's (PageProps.bar): an open goal's name goes there. */
   bar: PageBar | null;
   /** On a phone, where the shelf's search goes (PageProps.head). */
   head: PageHeadSlots | null;
-  /** What a conversation on a folder's Desk or Home is drawn with (PageProps.chat). */
-  talk: DeskTalk;
-  /** Every conversation: a desk names its own by its title. */
+  /** What a conversation in a goal's middle is drawn with (PageProps.chat). */
+  chat: SheetChat;
+  /** Every conversation: a goal names its own by its title. */
   conversations?: readonly Conversation[];
 } & NotesProps) {
   const goals = useMemo(() => snapshot?.goals ?? [], [snapshot?.goals]);
   useBenchesSent(goals);
-  const where = thingPlace(item);
-  /** A phone has no desk (workbench.md §16.9): a folder there is its pages and its cover, one at a time. */
+  const where = goalPlace(address);
+  /** A phone has no middle: a folder there is its pages and its overview, one at a time. */
   const phone = useMedia(PHONE);
   const world = useMemo<WidgetWorld>(() => ({ pages: notes?.pages ?? [], modules, areas, open: (id) => go("note.list", id) }), [notes?.pages, modules, areas, go]);
-  const actions = useRef<FolderActions | null>(null);
+  const actions = useRef<GoalActions | null>(null);
   const [finding, setFinding] = useState(false);
   /** The search in the shelf's side, while that is there: ⌘K goes to it, and elsewhere brings the search over the page. */
   const field = useRef<HTMLInputElement>(null);
@@ -112,55 +112,55 @@ export function Goals({ snapshot, refresh, notes, things, modules, areas, item, 
 
   /* ── Going somewhere ── */
   const leaving = (open: () => void) => { if (actions.current) actions.current.leave(open); else open(); };
-  /** To a theme, at an address in it: out of its folder, from the shelf. */
-  const jump = (goal: Pick<GoalSummary, "id">, item: string) => {
+  /** To a goal, at an address in it: out of its folder, from the shelf. */
+  const jump = (goal: Pick<GoalSummary, "id">, address: string) => {
     setFinding(false);
-    const open = () => go(PAGE, item);
+    const open = () => go(PAGE, address);
     if (where.goal) leaving(open); else moving("open", goal.id, open);
   };
   /** The card for a new folder: the name it starts with, and the group it is made in. */
   const [starts, setStarts] = useState<{ name: string; group: string | null }>(NOTHING_SAID);
   const fresh = (name: string, group: string | null) => { setFinding(false); leaving(() => { setStarts({ name, group }); go(PAGE, "new"); }); };
   const to: FindTo = {
-    theme: (goal) => jump(goal, goal.id),
+    goal: (goal) => jump(goal, goal.id),
     ...(phone ? {} : {
-      view: (goal: GoalSummary, item: string) => jump(goal, item),
-      bench: (goal: GoalSummary, bench: string) => jump(goal, deskItem(goal, null, bench)),
+      view: (goal: GoalSummary, address: string) => jump(goal, address),
+      bench: (goal: GoalSummary, bench: string) => jump(goal, itemAddress(goal, null, bench)),
     }),
-    // As pressed in the theme: a web page where the app has no pane for it opens in the user's browser.
-    thing: (goal, thing) => {
-      if (isWeb(thing) && !hasPanes) { setFinding(false); window.open(thing, "_blank", "noopener"); }
-      else if (where.goal === goal.id && actions.current) { setFinding(false); actions.current.show(thing); }
-      // A phone has the notes' own page for each of them, in its theme or not (usePages.ts).
-      else if (phone) { setFinding(false); go("note.list", thing); }
-      else jump(goal, deskItem(goal, thing));
+    // As pressed in the goal: a web page where the app has no pane for it opens in the user's browser.
+    item: (goal, item) => {
+      if (isWeb(item) && !hasPanes) { setFinding(false); window.open(item, "_blank", "noopener"); }
+      else if (where.goal === goal.id && actions.current) { setFinding(false); actions.current.show(item); }
+      // A phone has the notes' own page for each of them, in its goal or not (usePages.ts).
+      else if (phone) { setFinding(false); go("note.list", item); }
+      else jump(goal, itemAddress(goal, item));
     },
     fresh: (name) => fresh(name, null),
   };
 
   /* ── What there is to find ── */
   const { pages } = world, { runs } = forNotes;
-  const talkName = useCallback((id: string) => (id === MAIN_THREAD ? t("theme.main") : talkTitle(id, conversations, runs)), [conversations, runs]);
-  const named = useThings(pages, snapshotOf(world, "link")?.clips, talkName);
+  const chatName = useCallback((id: string) => (id === MAIN_THREAD ? t("theme.main") : chatTitle(id, conversations, runs)), [conversations, runs]);
+  const info = useItemInfo(pages, snapshotOf(world, "link")?.clips, chatName);
   const shelved = useMemo<Shelved>(() => {
     const byId = new Map(goals.map((goal) => [goal.id, goal])), rows = rowsOf(goals, snapshot?.groups ?? []);
-    return { goals: [...orderOf(rows).map((id) => byId.get(id)!), ...goals.filter((goal) => goal.state !== "active")], rows, pages, covers: things.covers, icons: coverIcons(goals, pages), things: named };
-  }, [goals, snapshot?.groups, pages, things.covers, named]);
+    return { goals: [...orderOf(rows).map((id) => byId.get(id)!), ...goals.filter((goal) => goal.state !== "active")], rows, pages, covers: goalPages.covers, icons: overviewIcons(goals, pages), info };
+  }, [goals, snapshot?.groups, pages, goalPages.covers, info]);
 
   const listed = where.goal ? goals.find((goal) => goal.id === where.goal) : undefined;
-  // An address that names a thing opens its folder even while the list here does not have it: the list catches up a
-  // moment after a folder is made or brought back, here or elsewhere. The folder reads the thing itself, and only a
-  // thing the home node no longer has turns the address into the folders' own (Folder).
+  // An address that names a goal opens its folder even while the list here does not have it: the list catches up a
+  // moment after a folder is made or brought back, here or elsewhere. The folder reads the goal itself, and only a
+  // goal the home node no longer has turns the address into the folders' own (GoalOpen).
   return (
     <WidgetWorldContext value={world}>
       {where.goal
-        ? <Folder actions={actions} refresh={refresh} find={() => setFinding(true)} key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} things={things} side={side} bar={bar} names={named} go={go} phone={phone} talk={talk} conversations={conversations} {...forNotes} />
+        ? <GoalOpen actions={actions} refresh={refresh} find={() => setFinding(true)} key={where.goal} id={where.goal} where={where} listed={listed} notes={notes} goalPages={goalPages} side={side} bar={bar} info={info} go={go} phone={phone} chat={chat} conversations={conversations} {...forNotes} />
         : (
           <Shelf snapshot={snapshot} shelved={shelved} archived={!!where.archived} to={to} side={side} bar={bar} head={head} field={field} onFind={() => setFinding(true)}
             onAll={() => go(PAGE)} onArchived={() => go(PAGE, ARCHIVED)} onNew={(group) => fresh("", group)}>
             {where.fresh && (
               <NewCard starts={starts} onClose={() => { setStarts(NOTHING_SAID); go(PAGE); }}
-                onMade={(id) => { setStarts(NOTHING_SAID); jump({ id }, phone ? id : deskItem({ id, folder: "" }, MAIN_TALK)); }} />
+                onMade={(id) => { setStarts(NOTHING_SAID); jump({ id }, phone ? id : itemAddress({ id, folder: "" }, THREAD_ITEM)); }} />
             )}
           </Shelf>
         )}
@@ -211,25 +211,25 @@ function NewCard({ starts, onClose, onMade }: {
 
 /* ── An open folder ── */
 
-function Folder({ actions, refresh, find, id, where, listed, notes, things, names, side, bar, go, phone, talk, conversations, ...given }: {
-  actions: { current: FolderActions | null }; refresh(): void; find(): void; id: string; where: ThingPlace;
-  /** The thing as the home node lists it; undefined until the list here has it (a moment after it is made or brought
+function GoalOpen({ actions, refresh, find, id, where, listed, notes, goalPages, info, side, bar, go, phone, chat, conversations, ...given }: {
+  actions: { current: GoalActions | null }; refresh(): void; find(): void; id: string; where: GoalPlace;
+  /** The goal as the home node lists it; undefined until the list here has it (a moment after it is made or brought
    * back, here or elsewhere), or once it is gone. */
   listed: GoalSummary | undefined;
-  notes: NotesSnapshot | undefined; things: ThingPages;
+  notes: NotesSnapshot | undefined; goalPages: PagesOfGoals;
   /** What everything the app has is called. */
-  names: Things;
-  side: HTMLElement | null; bar: PageBar | null; go(page: string, item?: string): void;
-  phone: boolean; talk: DeskTalk; conversations?: readonly Conversation[];
+  info: ItemInfo;
+  side: HTMLElement | null; bar: PageBar | null; go(page: string, address?: string): void;
+  phone: boolean; chat: SheetChat; conversations?: readonly Conversation[];
 } & NotesProps) {
   // A page in the folder shows the conversations put in it as their cards (notes-links-chats.md §4).
   const forNotes = { ...given, conversations };
-  const covers = things.covers;
+  const covers = goalPages.covers;
   const op = useGoalOp();
   const tell = useTell();
   const act = useAct();
   const [card, setCard] = useState(false), openCard = () => setCard(true);
-  // The thing as its files say it now; read again when the goals or the notes change, and after a change made here.
+  // The goal as its files say it now; read again when the goals or the notes change, and after a change made here.
   const { data: goal = null, failed, again } = useRead<GoalDetail>(query("goal.detail", { id }));
   const reload = useCallback(() => void again(), [again]);
   // Gone (deleted elsewhere, or never there): back to the folders, which do not have it. One already read keeps what
@@ -240,12 +240,12 @@ function Folder({ actions, refresh, find, id, where, listed, notes, things, name
     if (missing || (wasListed.current && !listed)) go(PAGE);
     if (listed) wasListed.current = true;
   }, [missing, listed, go]);
-  /** Why the thing could not be read, while there is none to show (errors.md §4.4). */
+  /** Why the goal could not be read, while there is none to show (errors.md §4.4). */
   const readFailed = missing ? null : failed;
 
-  // Its desks as the list has them: the thing itself is read only now and then.
+  // Its workbenches as the list has them: the goal itself is read only now and then.
   const shown = useMemo<GoalSummary | null>(() => (goal && listed ? { ...goal, benches: listed.benches } : goal ?? listed ?? null), [goal, listed]);
-  /** 「让 Zirma 看这个网站」 on a web page of the desk: the sites it may read here, kept in the goal's file (D4). */
+  /** 「让 Zirma 看这个网站」 on a web page of the goal: the sites it may read here, kept in the goal's file (D4). */
   const setReads = useCallback((reads: string[]) => void act(async () => {
     await op("goal.update", { id, reads });
     reload();
@@ -258,7 +258,7 @@ function Folder({ actions, refresh, find, id, where, listed, notes, things, name
   }, [old, oldPage, goal, id, go]);
 
   // The notes' page, inside this folder, goes "to Recent" when it leaves a page: here that is the workbench.
-  const within = useCallback((page: string, item?: string) => { if (page === "note.list" && !item) go(PAGE, id); else go(page, item); }, [go, id]);
+  const within = useCallback((page: string, address?: string) => { if (page === "note.list" && !address) go(PAGE, id); else go(page, address); }, [go, id]);
   const openPage = useCallback((page: string) => go("note.list", page), [go]);
 
   if (!shown) {
@@ -289,9 +289,9 @@ function Folder({ actions, refresh, find, id, where, listed, notes, things, name
         ? <Notes snapshot={notes} item={where.page ? `${shown.folder}/${where.page}` : null} go={within} side={side} covers={covers}
           scope={{
             root: shown.folder, name: shown.name, head,
-            home: goal ? <OnPhone goal={goal} refresh={refresh} pages={notes?.pages} covers={covers} things={names} conversations={conversations} problem={failure} onPage={openPage} onCard={openCard} /> : failure && <div className="gl-col">{failure}</div>,
+            home: goal ? <OnPhone goal={goal} refresh={refresh} pages={notes?.pages} covers={covers} info={info} conversations={conversations} problem={failure} onPage={openPage} onCard={openCard} /> : failure && <div className="gl-col">{failure}</div>,
           }} {...forNotes} />
-        : <Inside actions={actions} refresh={refresh} thing={shown} main={goal} reread={reload} problem={failure} where={where} notes={notes} covers={covers} things={names} hidden={things.hidden} side={side} bar={bar} go={go} settings={settings} onAll={all} forNotes={forNotes} talk={talk} conversations={conversations}
+        : <Inside actions={actions} refresh={refresh} goal={shown} main={goal} reread={reload} problem={failure} where={where} notes={notes} covers={covers} info={info} hidden={goalPages.hidden} side={side} bar={bar} go={go} settings={settings} onAll={all} forNotes={forNotes} chat={chat} conversations={conversations}
           reads={goal?.reads ?? null} setReads={setReads} />}
       {card && goal && (
         <GoalCard goal={goal} onClose={() => setCard(false)} onSaved={reload} onFailed={(error) => tell.failed(error)}
@@ -310,7 +310,7 @@ function Folder({ actions, refresh, find, id, where, listed, notes, things, name
 const PACES = [1, 2, 3, 4, 5, 6, 7];
 const AHEAD = [3, 6, 12] as const;
 
-/** The thing's card: what the user wants to reach and why, in their words; a deadline and a pace if they want them; its
+/** The goal's card: what the user wants to reach and why, in their words; a deadline and a pace if they want them; its
  * colour and its name. Every field is theirs: Zirma writes none of them. At its foot, the folder is put away or deleted. */
 function GoalCard({ goal, onClose, onSaved, onArchived, onRemoved, onFailed }: {
   goal: GoalDetail; onClose(): void; onSaved(): void; onArchived(): void; onRemoved(entry: string | null): void; onFailed(error: unknown): void;

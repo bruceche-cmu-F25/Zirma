@@ -6,19 +6,19 @@ import { t } from "../../i18n/index.ts";
 import { useTell } from "../../shell/Tell.tsx";
 import { useGoalOp } from "./goalOp.ts";
 
-type Folder = Pick<GoalSummary, "id" | "name">;
+type Named = Pick<GoalSummary, "id" | "name">;
 
-export function useArchiving(): { archive(folder: Folder): Promise<boolean>; putBack(folder: Folder): Promise<boolean> } {
+export function useArchiving(): { archive(goal: Named): Promise<boolean>; putBack(goal: Named): Promise<boolean> } {
   const op = useGoalOp(), tell = useTell();
   return useMemo(() => {
-    const archive = async ({ id, name }: Folder) => {
+    const archive = async ({ id, name }: Named) => {
       try {
         const { stopped: n = 0 } = await op("goal.archive", { id });
         tell.say({ text: t(n ? "shelf.archived.stopped" : "shelf.archived.said", { name, n }), undo: () => void putBack({ id, name }) });
         return true;
       } catch (error) { tell.failed(error); return false; }
     };
-    const putBack = async ({ id, name }: Folder) => {
+    const putBack = async ({ id, name }: Named) => {
       try {
         const { started: n = 0 } = await op("goal.unarchive", { id });
         tell.say({ text: t(n ? "shelf.back.started" : "shelf.back.said", { name, n }), undo: () => void archive({ id, name }) });

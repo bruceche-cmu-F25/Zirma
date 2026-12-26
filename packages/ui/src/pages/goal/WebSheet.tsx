@@ -1,11 +1,11 @@
-/** A web page in the middle of an open theme (docs/design/desk.md §17.5; dev-terminal-browser.md §5). In the Mac app it is
+/** A web page in the middle of an open goal (docs/design/desk.md §17.5; dev-terminal-browser.md §5). In the Mac app it is
  * in a browser pane of its own (webPanes.ts), laid over the place this keeps for it, with a bar over it: back, the
  * address, reload, 「在浏览器里打开」, and, for a page come to from a link, 「收进这个主题」. Without panes (another device,
  * an older app) it is a card: the page's name, its address and 「在浏览器里打开」. In use, the ask bar is at its foot.
  *
- * The desk keeps where the page was browsed to (onDesk.ts `browsed`), for the side to name it by and for when the app is
+ * The middle remembers where the page was browsed to (middle.ts `browsed`), for the side to name it by and for when the app is
  * opened anew; until then its pane is where it was left. Zirma reads the page only for a site the user let it read in this
- * theme: the eye in the bar at its foot says so (WebEye.tsx), and the goal's file keeps it (`reads:`). */
+ * goal: the eye in the bar at its foot says so (WebEye.tsx), and the goal's file keeps it (`reads:`). */
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { BrowserPane, BrowserPaneState } from "../../desktop.ts";
 import { t } from "../../i18n/index.ts";
@@ -25,10 +25,10 @@ export function WebSheet({ pane, url, title, sheet, foot, onKeep, onBrowsed, sta
   sheet: SheetPlace;
   /** In use: where the ask bar goes, at its foot. */
   foot?: (place: HTMLDivElement | null) => void;
-  /** Makes it the theme's; absent when it is. */
+  /** Makes it the goal's; absent when it is. */
   onKeep?(): void;
   onBrowsed(url: string, title: string): void;
-  /** The desk's own buttons in this bar (Desk.tsx): before the rest where it stands at the left, after the rest where
+  /** The middle's own buttons in this bar (MiddleSheets.tsx): before the rest where it stands at the left, after the rest where
    * it stands at the right. */
   start?: ReactNode; end?: ReactNode;
 }) {
@@ -46,7 +46,7 @@ export function WebSheet({ pane, url, title, sheet, foot, onKeep, onBrowsed, sta
     const unhear = pane.onState((next) => {
       setState(next);
       if (!next.url) {
-        // Not opened since the app was: it goes where the desk last had it.
+        // Not opened since the app was: it goes where the middle last had it.
         if (!sent) { sent = true; pane.go(now.current.url); }
         return;
       }

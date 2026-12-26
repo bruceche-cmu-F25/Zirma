@@ -1,5 +1,5 @@
-/** What a long-term thing's main thread draws of Zirma's drafts (docs/design/desk.md v0.7 §4.1, §10.1): the one
- * conversation about the whole thing, begun on its overview (modules/goals thread.ts `threadOf`). Any other conversation
+/** What a goal's main thread draws of Zirma's drafts (docs/design/desk.md v0.7 §4.1, §10.1): the one
+ * conversation about the whole goal, begun on its overview (modules/goals thread.ts `threadOf`). Any other conversation
  * draws none of this.
  *
  * - A draft of the big picture or the plan waits under the turn that wrote it, as the notes draw a suggestion: a thin
@@ -42,7 +42,7 @@ export interface ThreadDrafts {
   said(runId: string): string | undefined;
 }
 
-/** The main thread's drafts, for the conversation that is it (thread.ts). `settled` and `revised` are the thing's as last
+/** The main thread's drafts, for the conversation that is it (thread.ts). `settled` and `revised` are the goal's as last
  * read (goal.detail); `reread` reads it again, which is done whenever a draft comes or goes. `open` shows one of the two
  * pages. */
 export function useThreadDrafts({ thread, settled, revised, proposals, line, reread, open }: {
@@ -60,11 +60,11 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
   const [opened, setOpened] = useState<string | null>(null);
   /** Drafts agreed here a moment ago: gone from those waiting at once, before the list of what waits says so. */
   const [agreedNow, setAgreedNow] = useState<ReadonlySet<string>>(() => new Set());
-  /** Changes asked here a moment ago, before the thing read again knows them. */
+  /** Changes asked here a moment ago, before the goal read again knows them. */
   const [changed, setChanged] = useState<ReadonlyArray<{ runId: string; request: string }>>([]);
   const drafts = useMemo(() => threadDrafts(proposals, thread), [proposals, thread]);
 
-  // A draft that came or went (written, written again, agreed elsewhere) is the thing read again: what was agreed and
+  // A draft that came or went (written, written again, agreed elsewhere) is the goal read again: what was agreed and
   // which turns asked for a change are drawn from it.
   const draftKey = drafts.map((one) => one.id).join(" ");
   const seen = useRef(draftKey);

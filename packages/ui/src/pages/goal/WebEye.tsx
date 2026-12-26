@@ -1,5 +1,5 @@
-/** A web page's eye, in the ask bar at the foot of its sheet on a goal's desk (docs/design/workbench.md §16.17 5): shut
- * while Zirma may not read what the page says, open once the user let it, for this site on this desk only (the goal's
+/** A web page's eye, in the ask bar at the foot of its sheet in a goal's middle (docs/design/desk.md §17.5): shut
+ * while Zirma may not read what the page says, open once the user let it, for this site in this goal only (the goal's
  * `reads:`). A press changes it at once; the goal's file says so a moment later. The first time a shut eye shows, a
  * tip over it says what a press does, until the eye is pressed or the tip closed (on this device, for good); while
  * the bar's own first tip (over its +) is up, it waits, so the two never lie over each other. */

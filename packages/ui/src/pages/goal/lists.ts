@@ -36,9 +36,9 @@ const handsChange = (state: StateResponse) => `${state.revisions?.goal} ${state.
 export const useHands = (goal: string) => useRead<GoalHands>(query("goal.hands", { id: goal }, { follows: handsChange }));
 
 /** When a conversation starts, ends or says something. */
-const talksChange = (state: StateResponse) => `${state.conversations.length} ${state.conversations.reduce((latest, one) => (one.updatedAt > latest ? one.updatedAt : latest), "")}`;
-const NO_TALKS: readonly ThingConversation[] = [];
+const chatsChange = (state: StateResponse) => `${state.conversations.length} ${state.conversations.reduce((latest, one) => (one.updatedAt > latest ? one.updatedAt : latest), "")}`;
+const NO_CHATS: readonly ThingConversation[] = [];
 /** The conversations begun in a goal: on its overview, its main thread, or a page of its folder. */
-export function useTalksIn(goal: string): readonly ThingConversation[] {
-  return useRead<readonly ThingConversation[]>(query("goal.chats", { id: goal }, { follows: talksChange })).data ?? NO_TALKS;
+export function useChatsIn(goal: string): readonly ThingConversation[] {
+  return useRead<readonly ThingConversation[]>(query("goal.chats", { id: goal }, { follows: chatsChange })).data ?? NO_CHATS;
 }

@@ -1,5 +1,5 @@
-/** What the goals' sides are made of (docs/design/desk.md §17.1). An open theme's (ThemeSide.tsx) has the way back above,
- * then rows, two of which hold what is the theme's; the shelf's (ShelfSide.tsx) has the same. The first rows are as large
+/** What the goals' sides are made of (docs/design/desk.md §17.1). An open goal's (GoalSide.tsx) has the way back above,
+ * then rows, two of which hold what is the goal's; the shelf's (ShelfSide.tsx) has the same. The first rows are as large
  * and stand where the pages of the other modes do (`.nav-item`); what is under one is a tree, further in, its rows the
  * notes' own (shell/side-tree.css), as the notes' tree stands among them. What else can be done with a row is at its
  * end while the pointer or the cursor is on it. */
@@ -37,7 +37,7 @@ export const SideKids = ({ children }: { children: ReactNode }) => <div classNam
 
 const Twist = () => <Icon name="forward" />;
 
-/** One of the first rows that holds things of one kind: the icon of the module they are from, in that module's colour, its
+/** One of the first rows that holds items of one kind: the icon of the module they are from, in that module's colour, its
  * name, which folds them away and out again once there are any, and at the right the way to add one. */
 export function SideGroup({ icon, hue, name, add, onAdd, acts, drop, fold, has, lit, children }: {
   icon: IconName; hue: string; name: string; add: string;
@@ -68,7 +68,7 @@ export function SideGroup({ icon, hue, name, add, onAdd, acts, drop, fold, has, 
 export function SideRow({ mark, name, under, title, depth, open, onToggle, current, lit, gone, onOpen, onDrag, onMenu, end, drop }: {
   mark?: ReactNode;
   name: string;
-  /** A small line under the name: the theme it is in. */
+  /** A small line under the name: the goal it is in. */
   under?: string;
   /** Said under the pointer; the name itself when there is nothing more to say. */
   title?: string;

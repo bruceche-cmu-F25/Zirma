@@ -35,7 +35,7 @@ export function moving(way: "open" | "close", id: string, change: () => void): v
     document.startViewTransition(async () => {
       flushSync(change);
       // Opening waits a moment for what the folder opens on to be read (its overview; a page on
-      // its desk; on a phone its cover), so that what grows out of the folder is that itself.
+      // its middle; on a phone its overview), so that what grows out of the folder is that itself.
       if (way === "open") await drawn(".ov-in, .dk-sheet .nt-doc, .gl-bench .bw, .gl-empty", 500);
       else { folder = find(); if (folder) folder.dataset.moving = ""; }
     }).finished.then(done, done);
