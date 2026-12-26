@@ -3,6 +3,7 @@ import { app, Menu, shell, type MenuItemConstructorOptions } from "electron";
 import { existsSync } from "node:fs";
 import type { StateResponse } from "@zirma/protocol";
 import { assistantNameFor, setAssistant } from "@zirma/words/dict";
+import { editMenu } from "./edit-menu.ts";
 import { restartHomeNode } from "./home-node.ts";
 import { restartZirma, toggleHomeNode, updateInstalledApp } from "./node.ts";
 import { setMuted } from "./notices.ts";
@@ -54,7 +55,7 @@ export function appMenu(): void {
         { label: say("mac.print"), accelerator: "CmdOrCtrl+P", click: () => { if (state.main && !state.main.isDestroyed()) state.main.webContents.send("print"); } },
       ],
     },
-    { role: "editMenu" },
+    editMenu(),
     {
       label: say("mac.view"), submenu: [
         { role: "reload" }, { label: say("mac.restart"), accelerator: "CmdOrCtrl+Shift+R", click: () => void restartZirma() },

@@ -2,7 +2,7 @@
  * blocks the home node reads (@zirma/module-notes/markdown). A list item is a block with its kind and depth, not a
  * nested list, so each item is written back on its own. What the editor cannot draw is a `raw` block, edited as its
  * source; links to pages and pieces kept as written are single inline nodes. Nothing here knows about saving. */
-import { Schema, Slice, type Mark as PmMark, type Node as PmNode } from "prosemirror-model";
+import { Fragment, Schema, Slice, type Mark as PmMark, type Node as PmNode } from "prosemirror-model";
 import { isTextColor, MARKS, normalizeInline, opensSafely, readBlocks, type Block, type EditBlock, type Inline, type TextColor } from "@zirma/module-notes/markdown";
 import { ownPicture } from "./ownPicture.ts";
 
@@ -284,6 +284,17 @@ export function markdownSlice(text: string): Slice {
   const open = (node: PmNode | null) => (node?.isTextblock ? 1 : 0);
   return new Slice(doc.content, open(doc.firstChild), open(doc.lastChild));
 }
+
+/** Plain text as words only: one block per line, nothing in it read as Markdown, and the formatting at the cursor not
+ * put on it. */
+export function wordsSlice(text: string): Slice {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n").filter((line) => line.trim());
+  const blocks = lines.map((line) => schema.nodes.paragraph.create(null, schema.text(line)));
+  return new Slice(Fragment.from(blocks.length ? blocks : [schema.nodes.paragraph.create()]), 1, 1);
+}
+
+/** Pasted plain text: read as Markdown if it was written as Markdown, else its words. */
+export const textSlice = (text: string): Slice => looksLikeMarkdown(text) ? markdownSlice(text) : wordsSlice(text);
 
 /** Pasted HTML with its lists flattened into what the editor holds: one block per item, with its kind (bullet,
  * numbered, to-do), its depth, and, for a to-do, whether it is done. Nested lists inside an item come after it. */

@@ -8,12 +8,12 @@ import { baseKeymap } from "prosemirror-commands";
 import { dropCursor } from "prosemirror-dropcursor";
 import { history, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import { Fragment, Slice, type Node as PmNode } from "prosemirror-model";
+import type { Node as PmNode } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { blanksBefore, isImageName, opensSafely, parsePage, writeBlocks, type ParsedPage } from "@zirma/module-notes/markdown";
 import type { PageDetail, PageMark, Suggestion } from "@zirma/module-notes/types";
-import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema } from "./schema.ts";
+import { blocksToDoc, docToBlocks, looksLikeMarkdown, markdownSlice, pastedHTML, schema, textSlice, wordsSlice } from "./schema.ts";
 import { iconMarkup } from "../../shell/icons.tsx";
 import { headingBlock, likeliestBlock, placeEdits, suggestionCard, suggestKey, suggestPlugin } from "./suggest.ts";
 import type { AskOn, Material } from "./square.ts";
@@ -371,6 +371,9 @@ export function NoteEditor(props: NoteEditorProps) {
       keptDoc.current = taken.edit.doc;
       saving.page.current = standingOn(taken.edit.text, taken.edit.fp);
     }
+    // Whether the paste in hand is of the words only (⇧⌘V). ProseMirror tells transformPasted, which runs just before
+    // handlePaste for every paste, and does not tell handlePaste.
+    let wordsOnly = false;
     const editor = new EditorView(host.current!, {
       // Made again for the same page: the same words, with what was not saved yet.
       state: keptDoc.current ? EditorState.create({ doc: keptDoc.current, plugins: pluginsFor() }) : stateFor(saving.page.current.parsed),
@@ -420,6 +423,7 @@ export function NoteEditor(props: NoteEditorProps) {
         },
       },
       handleScrollToSelection: revealCaret,
+      transformPasted(slice, _view, plain) { wordsOnly = plain; return slice; },
       handlePaste(view, event) {
         if (!editable) return false;
         // A picture copied out of a page comes with its bytes: it is the same picture, not a new file to keep.
@@ -441,14 +445,15 @@ export function NoteEditor(props: NoteEditorProps) {
         // Markdown copied from a code editor comes with HTML that is only its source, coloured: read the Markdown.
         const html = event.clipboardData?.getData("text/html") ?? "";
         const { $from } = view.state.selection;
-        if (html && !SEMANTIC_HTML.test(html) && looksLikeMarkdown(text) && !isTextish($from.parent) && $from.parent.type !== schema.nodes.table_cell) {
+        if (!wordsOnly && html && !SEMANTIC_HTML.test(html) && looksLikeMarkdown(text) && !isTextish($from.parent) && $from.parent.type !== schema.nodes.table_cell) {
           view.dispatch(view.state.tr.replaceSelection(markdownSlice(text)).scrollIntoView());
           return true;
         }
-        // An address pasted: a link on the words picked, or the address itself, which opens when clicked.
+        // An address pasted: a link on the words picked, or the address itself, which opens when clicked. Pasted as
+        // words only, it takes the place of the words picked.
         if (!ADDRESS.test(text)) return false;
         const { from, to, empty } = view.state.selection;
-        if (!empty && view.state.doc.resolve(from).parent.inlineContent && !isTextish(view.state.doc.resolve(from).parent)) {
+        if (!wordsOnly && !empty && view.state.doc.resolve(from).parent.inlineContent && !isTextish(view.state.doc.resolve(from).parent)) {
           view.dispatch(view.state.tr.addMark(from, to, schema.marks.link.create({ href: text })));
           return true;
         }
@@ -459,14 +464,8 @@ export function NoteEditor(props: NoteEditorProps) {
       // Lists from a web page stay lists (one block per item, with its depth); a table's cells keep their words.
       transformPastedHTML: (html) => pastedHTML(html),
       clipboardSerializer: clipboardSerializer(schema, () => latest.current.here),
-      // Plain text: Markdown is read as Markdown; other text is one block per line, as words only, and the formatting
-      // at the cursor is not put on it.
-      clipboardTextParser(text, $context) {
-        if ($context.parent.type !== schema.nodes.table_cell && looksLikeMarkdown(text)) return markdownSlice(text);
-        const lines = text.replace(/\r\n?/g, "\n").split("\n");
-        const blocks = lines.filter((line) => line.trim()).map((line) => schema.nodes.paragraph.create(null, schema.text(line)));
-        return new Slice(Fragment.from(blocks.length ? blocks : [schema.nodes.paragraph.create()]), 1, 1);
-      },
+      // Plain text: Markdown is read as Markdown, except in a table's cell and when only the words are wanted.
+      clipboardTextParser: (text, $context, plain) => plain || $context.parent.type === schema.nodes.table_cell ? wordsSlice(text) : textSlice(text),
       handleDrop(view, event) {
         if (!editable) return false;
         const transfer = (event as DragEvent).dataTransfer;
@@ -533,7 +532,7 @@ export function NoteEditor(props: NoteEditorProps) {
     if (pasted && isBlank(editor.state.doc)) {
       latest.current.input?.onPasted?.(pasted);
       if (ADDRESS.test(pasted)) editor.dispatch(editor.state.tr.replaceSelectionWith(schema.nodes.atom.create({ raw: pasted }), false));
-      else editor.pasteText(pasted);
+      else editor.dispatch(editor.state.tr.replaceSelection(textSlice(pasted)));
       pastedAs.current = writeBlocks(docToBlocks(editor.state.doc));
       void saving.flush();
     }

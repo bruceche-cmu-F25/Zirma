@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DOMParser as LinkeDOMParser } from "linkedom";
-import { looksLikeMarkdown, markedLines, pastedHTML, pastedMarkdown } from "../src/pages/note/schema.ts";
+import { looksLikeMarkdown, markedLines, pastedHTML, pastedMarkdown, textSlice, wordsSlice } from "../src/pages/note/schema.ts";
 
 // The paste helpers parse HTML with the browser's DOMParser; linkedom stands in for it here. A browser puts a bare
 // fragment in a whole document by itself; linkedom needs to be given one.
@@ -38,6 +38,15 @@ test("plain text: a line right after a list item is a line of its own, an indent
 
 test("plain text: code is left as it is", () => {
   assert.equal(pastedMarkdown("```\n• a\n- b\nc\n```"), "```\n• a\n- b\nc\n```");
+});
+
+test("plain text: Markdown is read as Markdown, or, when only the words are wanted, kept as written", () => {
+  const blocks = (slice: ReturnType<typeof wordsSlice>) => slice.content.content.map((node) => [node.type.name, node.textContent]);
+  const text = "# 标题\r\n\r\n- **项**\n普通一行";
+  assert.deepEqual(blocks(textSlice(text)).slice(0, 2), [["heading", "标题"], ["item", "项"]]);
+  assert.deepEqual(blocks(wordsSlice(text)), [["paragraph", "# 标题"], ["paragraph", "- **项**"], ["paragraph", "普通一行"]]);
+  assert.deepEqual(blocks(textSlice("一行\n又一行")), blocks(wordsSlice("一行\n又一行")));
+  assert.deepEqual(blocks(wordsSlice("\n")), [["paragraph", ""]]);
 });
 
 test("HTML: to-dos from a checkbox, aria-checked, or a checklist class", () => {

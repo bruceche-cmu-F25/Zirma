@@ -2001,6 +2001,7 @@ export const en: Record<keyof typeof zh, string> = {
   "notes.help.pasteImage": "Kept in your notes folder, put at the cursor",
   "notes.help.pasteUrlKey": "An address",
   "notes.help.pasteUrl": "Select words first, then paste: they become a link",
+  "notes.help.pasteWords": "Paste the words only, no formatting",
   "notes.help.foot": "What is saved is plain Markdown; Obsidian opens it too.",
   "notes.help.exPage": "Page",
   "notes.help.exName": "name",

@@ -2007,6 +2007,7 @@ export const zh = {
   "notes.help.pasteImage": "存进笔记文件夹，放在光标处",
   "notes.help.pasteUrlKey": "网址",
   "notes.help.pasteUrl": "先选中字再粘贴，字就变成链接",
+  "notes.help.pasteWords": "只贴文字，不带格式",
   "notes.help.foot": "存下来的就是普通的 Markdown，Obsidian 也能开。",
   "notes.help.exPage": "页面",
   "notes.help.exName": "名字",

@@ -26,6 +26,7 @@ function rows(): Array<{ group: Key; rows: Array<[string, Key]> }> {
     ] },
     { group: "notes.help.paste", rows: [
       [t("notes.help.pasteImageKey"), "notes.help.pasteImage"], [t("notes.help.pasteUrlKey"), "notes.help.pasteUrl"],
+      [`${MOD}⇧V`, "notes.help.pasteWords"],
     ] },
   ];
 }
