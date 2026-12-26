@@ -1,59 +1,101 @@
-# Zirma
-
-An open-source personal agent for your tasks, calendar, mail, notes and code. It runs on a computer you control and shares one workspace with you: you both see the same todos, the same calendar and the same pages, and what it would change outside Zirma, such as a calendar event or a reply, waits for your yes.
-
-**[zirma.dev](https://zirma.dev)** · [Architecture](docs/ARCHITECTURE.md) · [Design docs](docs/design/README.md) · [Develop](#develop)
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/todos-dark.png">
-  <img alt="The Todos page: todos by day, each in its area's colour, with the rest of today beside them" src="docs/media/todos-light.png">
-</picture>
-
-**Status: early (0.1.x).** Zirma is in daily use by its author and changes every week. There is no signed download yet: you run it from source, or build the Mac app yourself. Everything in the screenshots is sample data.
-
-## What it does
-
-- **Today.** One page that says what is next: the day's events, what is due, what is waiting on you.
-- **Todos, Calendar, Mail.** Todos by day or as a board, in areas you define. Google Calendar and Gmail are read in; an event Zirma wants to add or a reply it wants to send is a proposal you accept, change or decline.
-- **Notes.** Pages inside pages, kept as plain Markdown in a folder on your disk, with tables, callouts, to-dos and a history per page.
-- **Links.** What you saved from the web, in categories, with one search across all of it.
-- **Chats.** Ask in a sentence from any page. Each conversation keeps its own session and model, and you can add to a run while it works.
-- **Automations.** Things that happen on a schedule, such as a morning brief written before you sit down.
-- **Code.** A second mode for development: projects, sessions in their own git worktree, your terminal beside the conversation, and a permission mode you choose.
-- **Voice.** Dictate into any field, or hold a key and say it; Zirma can answer aloud.
-- **Every device.** Pair a phone or a laptop and open the same workspace there. A notice goes to the one device you are using.
-- **Your own tools.** Sign in to the model you want to use, and add MCP servers and skills, all in Settings.
-
-A note is a page of Markdown with pages inside it:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/notes-dark.png">
-  <img alt="A note page with a table, a to-do list and a callout" src="docs/media/notes-light.png">
-</picture>
-
-Links, and the same workspace on a phone:
-
-<p>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/links-dark.png"><img alt="The Links page: places, saved links and categories" src="docs/media/links-light.png" width="72%" align="top"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-dark.png"><img alt="The Todos page on a phone" src="docs/media/phone-light.png" width="24%" align="top"></picture>
+<p align="center">
+  <img src="docs/media/icon.png" width="128" alt="Zirma's icon: a wireframe cube inside a cube">
 </p>
 
-## How it is put together
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/wordmark-dark.png">
+    <img alt="Zirma" src="docs/media/wordmark-light.png" width="150">
+  </picture>
+</p>
 
-One **home node** on your computer holds your world: what you asked for, what got done, and the proof that it got done. The Mac app, a browser tab and your phone are windows onto that same node. Closing a window stops nothing; the node keeps working and starts again at login.
+<p align="center">
+  <b>An open-source personal agent that takes on the upkeep, so you can get started.</b><br>
+  Calendar, todos, mail, notes, links and code, on a computer you control.
+</p>
 
-- **A sentence becomes a run.** Submitting one returns at once; the conversation never blocks while a run works.
-- **Results are backed by receipts:** the events a run actually wrote, recorded in the same transaction as each change. If the model says "done" but called no tool, the run has no receipts.
-- **Retries are safe.** Every command and run carries a request id; sending it again returns the first result.
-- **A crash never repeats work.** A run cut off in the middle comes back marked *interrupted* and runs again only if you continue it.
-- **You decide what a tool may do.** Tools that only read run freely. Any other tool call asks you first, for that one call, and if you say no the assistant is told not to try another way. Deleting for good always asks.
-- **The node listens only on this machine.** Other devices reach it over your own Tailscale network after pairing with a one-time code, and you can remove a device at any time.
+<p align="center">
+  <a href="https://github.com/bruceche-cmu-F25/Zirma/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/bruceche-cmu-F25/Zirma/ci.yml?branch=zirma&label=CI&style=flat-square"></a>
+  <a href="https://github.com/bruceche-cmu-F25/Zirma/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/bruceche-cmu-F25/Zirma?filter=v*&sort=semver&label=version&style=flat-square&color=4967c5"></a>
+  <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-4967c5?style=flat-square"></a>
+  <a href="#requirements"><img alt="Runs on macOS and Linux" src="https://img.shields.io/badge/runs%20on-macOS%20%7C%20Linux-4967c5?style=flat-square"></a>
+  <a href="#requirements"><img alt="Node 24 or newer" src="https://img.shields.io/badge/Node-24%2B-4967c5?style=flat-square"></a>
+</p>
 
-The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+<p align="center">
+  <a href="https://zirma.dev"><b>zirma.dev</b></a> ·
+  <a href="#what-is-in-it">What is in it</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="#what-leaves-your-computer">Privacy</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#contribute">Contribute</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/today-dark.png">
+  <img alt="The Today page. Zirma asks whether to move a meeting that overlaps another; under it are the hours of the day, the morning brief, events, todos, mail and what Zirma has just finished" src="docs/media/today-light.png">
+</picture>
+
+> [!NOTE]
+> **Early days (0.1.x).** The author uses Zirma every day, and it changes every week. There is no signed download yet: you run it from source or build the Mac app yourself. The screenshots show made-up data.
+
+You and Zirma share one workspace: you see the same pages, and either of you can change them. A mail it wants to send or a meeting it wants to move waits for your yes.
+
+## You stay in control
+
+Zirma helps you do what you decided to do. It does not hand you tasks or check up on you. Three things it holds to:
+
+- **You know what it did.** Work shows its progress as it goes, and a finished request lists the changes it really made. If a model says "done" but changed nothing, that list is empty.
+- **You decide what matters.** Sending a mail, moving a meeting or answering an invitation is a proposal: accept it, ask for a change, or say no. Deleting something for good asks first.
+- **You can take it back.** What it puts in your todos, calendar and notes comes with an undo, and every note keeps its history.
+
+Here is the same proposal on the calendar, dashed until you accept it:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/calendar-dark.png">
+  <img alt="The Calendar page: a week of events, with the proposed new time for the design review drawn as a dashed block on Thursday" src="docs/media/calendar-light.png">
+</picture>
+
+## What is in it
+
+| Page&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | What it does |
+|:---|:---|
+| <img src="docs/media/icons/today.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Today** | Opens first: what waits for your answer, the hours ahead, what is due, and what Zirma has finished. |
+| <img src="docs/media/icons/calendar.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Calendar** | Your Google Calendar. Type "lunch with Ana Wednesday 12:30" and it goes in, with an undo. If Zirma had to guess the hour, or something is already there, it waits as a dashed block. |
+| <img src="docs/media/icons/todos.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Todos** | By day or as a board, in areas you define. A plain sentence is enough here too. |
+| <img src="docs/media/icons/mail.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Mail** | Reads Gmail and points out what may need a reply. Zirma drafts one when you ask, and sends it only when you accept. |
+| <img src="docs/media/icons/notes.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Notes** | Pages inside pages, stored as plain Markdown files in a folder on your disk. Ask Zirma to tidy a page, explain a passage, or turn a PDF into notes. |
+| <img src="docs/media/icons/links.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Links** | What you saved from the web, in categories you can let Zirma fill. |
+| <img src="docs/media/icons/automations.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Automations** | Work on a schedule, such as a morning brief. Nobody is watching those runs, so they only read or make changes you can undo; anything else becomes a proposal on Today. |
+| <img src="docs/media/icons/chats.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Chats** | Every conversation, found again by what was said in it, by you and by Zirma. What Zirma knows about you is a page in Notes that you can read and edit. |
+| <img src="docs/media/icons/code.svg" width="18" align="absmiddle" alt="">&nbsp;&nbsp;**Code** | A second mode for your projects: sessions with their own git worktree if you want one, a terminal and a browser beside the conversation, and three permission modes (*plan only*, *ask first*, *always allow*). |
+
+And these are yours to change:
+
+- **Models:** sign in to a subscription you have, or paste an API key. Each conversation can use its own.
+- **Tools:** MCP servers, skills, and the web search service you prefer.
+- **Voice:** dictate instead of typing, and have a reply read aloud.
+- **Devices:** pair a phone or another computer and open the same workspace there, in English or Chinese.
+
+<p>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/notes-dark.png"><img alt="A page in Notes with a table, a to-do list and a callout" src="docs/media/notes-light.png" width="73%" align="top"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-dark.png"><img alt="The Today page on a phone" src="docs/media/phone-light.png" width="24%" align="top"></picture>
+</p>
 
 ## Run it
 
-You need a Mac and Node 24 or newer. (The home node also runs on Linux; the app is Mac only.)
+### Requirements
+
+| You need | Details |
+|:---|:---|
+| **Computer** | A Mac for the app. Without the app, Linux works too. |
+| **Node** | [24 or newer](https://nodejs.org) |
+| **A model** | A subscription you can sign in with, or an API key. Zirma is free; the model's provider may charge you, and its terms decide whether a subscription may be used here. |
+| **Google** (optional) | For Calendar and Mail: an OAuth client from your own Google Cloud project |
+| **Tailscale** (optional) | For your phone and other computers: [Tailscale](https://tailscale.com) on each |
+| **Dictation** (optional) | Apple silicon and [uv](https://docs.astral.sh/uv/), for a speech model that runs on your Mac |
+
+### Start
 
 ```bash
 git clone https://github.com/bruceche-cmu-F25/Zirma.git
@@ -62,62 +104,54 @@ npm install
 npm run desktop
 ```
 
-On first open, the app installs the home node as a launchd user agent and shows a short walkthrough; each step can be skipped and done later in Settings. Connect a model in Settings → Models and, for Calendar and Mail, a Google account in Settings → Accounts. Without a model, the pages still work by hand.
+The first start downloads Electron. Then a short walkthrough helps you set up. You can skip any step and do it later in Settings:
 
-- Run from source, macOS shows the app as "Electron".
-- `⌥Space` opens Zirma from anywhere. The figure in the corner of the screen shows when Zirma is working or has something waiting.
-- To build `Zirma.app` and a disk image: `npm run package:mac`. The build is ad hoc signed, not notarized: on another Mac, open it the first time with right-click → Open. See [docs/packaging.md](docs/packaging.md).
+1. **Connect a model** (Settings → Models). Without one the pages still work by hand, but Zirma itself can do nothing.
+2. **Connect Google** (Settings → Accounts), if you want Calendar and Mail. Settings takes you through making the OAuth client, in four steps.
+3. **Pair your phone** (Settings → Devices), if you want it there.
 
-To run only the home node and use it in a browser:
+`⌥Space` opens Zirma from anywhere. Closing the window stops nothing: a background service keeps working and starts again when you log in.
 
-```bash
-npm start          # builds the interface, then serves http://127.0.0.1:7491
-```
+**On Linux,** run `npm start` instead of `npm run desktop`, and open http://127.0.0.1:7491 in a browser.
 
-**Development and production never share anything.** Anything run from this source tree is development; production is the installed Zirma.app.
+More: [other ways to run it](docs/how-it-works.md#other-ways-to-run-it) · [where your data lives](docs/how-it-works.md#where-your-data-lives) · [removing the background service](docs/how-it-works.md#removing-the-background-service)
 
-| | Production (Zirma.app) | Development (from source) |
-|---|---|---|
-| World | `~/Library/Application Support/Zirma/` | `~/Library/Application Support/Zirma Dev/` |
-| Port | 7480 | 7491 |
-| launchd agent | `zirma.home-node` | `zirma.home-node.dev` |
-| Keychain service | `Zirma` | `Zirma Dev` |
+## What leaves your computer
 
-To remove the development background service:
+Zirma has no server of its own. Your data stays in folders on your computer, and on a Mac your sign-ins and keys stay in the keychain. What goes out goes to services you connected:
 
-```bash
-launchctl bootout gui/$(id -u)/zirma.home-node.dev; rm ~/Library/LaunchAgents/zirma.home-node.dev.plist
-```
+- **The model you chose** gets what a request needs, such as your message and the pages, events or mail it reads to answer.
+- **Google**, your MCP servers, the web search service and a cloud voice get what you use them for.
+- **Your other devices** reach your computer over your own Tailscale network, after pairing with a one-time code. You can remove a device at any time.
 
-## Develop
+An everyday conversation cannot change files on your computer or run commands. A Code session can, and in *always allow* it does so without asking, with your own account's access: there is no sandbox yet. [What asks first](docs/how-it-works.md#what-asks-first) has the rules.
 
-```bash
-npm test             # every package and module, including a kill-mid-run test
-npm run typecheck
-npm run trial        # a throwaway node on a fresh temporary world, port 7520
-npm run dev:ui       # the interface with hot reload on :5173, talking to the trial node
-npm run prototype    # the clickable design prototypes on :4173
-```
+## How it works
 
-Read [AGENTS.md](AGENTS.md) before the first command and [docs/WORKFLOW.md](docs/WORKFLOW.md) before the first branch: one branch per task cut from `zirma`, merged back by a squash-merged pull request. A large feature starts as a design doc in [docs/design/](docs/design/README.md).
+One **home node** on your computer keeps your data and does the work. The Mac app, a browser tab and your phone are windows onto it. [How Zirma works](docs/how-it-works.md) has the rest: a diagram, where the code is, and the commands for development.
 
-```text
-packages/core        the world (events, state), runs, notices, attention, settings
-packages/module-kit  the module contract: operations, agent tools, permission levels
-packages/engine-pi   runs one run as a tool-scoped agent session; MCP servers and skills
-packages/server      the home node: HTTP + SSE, pairing, voice, web access, the CLI
-packages/protocol    the public client protocol types
-packages/ui          the interface every device opens (React + Vite), and the figure
-packages/desktop     the Mac app (Electron): launchd home node, figure, menu bar, hotkeys
-modules/             todo, calendar, mail, links, notes: each one a module on the kit
-prototype/           clickable studies made before a feature is built
-docs/                architecture, design docs, research, workflow
-```
+## Not there yet
+
+- A signed, notarized download.
+- A sandbox for the commands a Code session runs.
+- Mail and calendars from anyone but Google.
+- A desktop app for anything but the Mac.
+- Goal mode, a place of its own for each long-term thing. It is being built on the [`feat/goals`](https://github.com/bruceche-cmu-F25/Zirma/tree/feat/goals) branch.
+
+## Contribute
+
+- **Something broken or missing?** [Open an issue](https://github.com/bruceche-cmu-F25/Zirma/issues). Say what you did, what you expected and what happened, and leave out anything private.
+- **Want to change the code?** Read [AGENTS.md](AGENTS.md) first; it is short, and it is for people and coding agents alike. A large feature starts as a design doc, before any code.
+- **Found a security problem?** Please keep the details out of a public issue. Open one that only says you found something, and we will agree on a private way to talk.
 
 ## The name
 
-Zirma (say ZEER-ma) is a city in Italo Calvino's *Invisible Cities*. The assistant you talk with is called Zirma too; give it a name of your own and pick the voice it speaks in, in Settings → Voice. The app was called Alfred, then Isocline, until November 2026; an older install moves its data over by itself the first time the new app opens.
+Zirma (say *ZEER-ma*) is a city in Italo Calvino's *Invisible Cities*. The assistant is called Zirma too, until you give it another name in Settings → Voice.
+
+## Thanks
+
+Zirma is built on [Pi](https://github.com/earendil-works/pi) by Mario Zechner, and borrows from [pi-web](https://github.com/agegr/pi-web) by agegr and [pi-web-access](https://github.com/nicobailon/pi-web-access) by Nico Bailon. The wordmark is set in [Geist](https://github.com/vercel/geist-font) Serif. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the sources and their licences.
 
 ## Licence
 
-Apache-2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)); releases up to v0.1.15 were MIT. Zirma builds on [Pi](https://github.com/earendil-works/pi) (MIT, © Mario Zechner) and borrows code and designs from [pi-web](https://github.com/agegr/pi-web) (MIT, © agegr), among others: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[Apache-2.0](LICENSE). Versions up to v0.1.15 were MIT.
