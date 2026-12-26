@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bruceche-cmu-F25/Zirma/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/bruceche-cmu-F25/Zirma/ci.yml?branch=zirma&label=CI&style=flat-square"></a>
-  <a href="https://github.com/bruceche-cmu-F25/Zirma/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/bruceche-cmu-F25/Zirma?filter=v*&sort=semver&label=version&style=flat-square&color=4967c5"></a>
+  <a href="https://github.com/Zirma-dev/Zirma/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Zirma-dev/Zirma/ci.yml?branch=zirma&label=CI&style=flat-square"></a>
+  <a href="https://github.com/Zirma-dev/Zirma/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/Zirma-dev/Zirma?filter=v*&sort=semver&label=version&style=flat-square&color=4967c5"></a>
   <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-4967c5?style=flat-square"></a>
   <a href="#requirements"><img alt="Runs on macOS and Linux" src="https://img.shields.io/badge/runs%20on-macOS%20%7C%20Linux-4967c5?style=flat-square"></a>
   <a href="#requirements"><img alt="Node 24 or newer" src="https://img.shields.io/badge/Node-24%2B-4967c5?style=flat-square"></a>
@@ -136,11 +136,11 @@ One **home node** on your computer keeps your data and does the work. The Mac ap
 - A sandbox for the commands a Code session runs.
 - Mail and calendars from anyone but Google.
 - A desktop app for anything but the Mac.
-- Goal mode, a place of its own for each long-term thing. It is being built on the [`feat/goals`](https://github.com/bruceche-cmu-F25/Zirma/tree/feat/goals) branch.
+- Goal mode, a place of its own for each long-term thing. It is being built on the [`feat/goals`](https://github.com/Zirma-dev/Zirma/tree/feat/goals) branch.
 
 ## Contribute
 
-- **Something broken or missing?** [Open an issue](https://github.com/bruceche-cmu-F25/Zirma/issues). Say what you did, what you expected and what happened, and leave out anything private.
+- **Something broken or missing?** [Open an issue](https://github.com/Zirma-dev/Zirma/issues). Say what you did, what you expected and what happened, and leave out anything private.
 - **Want to change the code?** Read [AGENTS.md](AGENTS.md) first; it is short, and it is for people and coding agents alike. A large feature starts as a design doc, before any code.
 - **Found a security problem?** Please keep the details out of a public issue. Open one that only says you found something, and we will agree on a private way to talk.
 
