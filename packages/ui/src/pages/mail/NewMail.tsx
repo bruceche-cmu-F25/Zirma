@@ -8,6 +8,8 @@ import { useProblem } from "../../shell/Problem.tsx";
 interface Props {
   input: SendInput;
   accounts: string[];
+  /** The account a letter that names none goes from: the user's default sender. */
+  from: string;
   busy: boolean;
   onChange(input: SendInput): void;
   onBack(): void;
@@ -15,12 +17,12 @@ interface Props {
   onSend(input: SendInput): Promise<void>;
 }
 
-export function NewMail({ input, accounts, busy, onChange, onBack, onDiscard, onSend }: Props) {
+export function NewMail({ input, accounts, from, busy, onChange, onBack, onDiscard, onSend }: Props) {
   const [error, setError] = useProblem();
   const [showCc, setShowCc] = useState(() => input.cc.some(Boolean));
   const ccId = useId();
   const ccField = useRef<HTMLInputElement>(null);
-  const account = input.account || accounts[0] || "";
+  const account = input.account || from;
   const canSend = accounts.includes(account);
   const change = (patch: Partial<SendInput>) => {
     setError("");

@@ -28,10 +28,10 @@ export interface NewMailState {
   ask(): void;
 }
 
-export function useNewMail({ messages, senders, drafts, own, line, view, runs, sendOwn }: {
+export function useNewMail({ messages, from, drafts, own, line, view, runs, sendOwn }: {
   messages: readonly MailMessage[];
-  /** The accounts mail can be sent from. */
-  senders: readonly string[];
+  /** The account a new email goes from until another is picked: the user's default sender. Empty when none can send. */
+  from: string;
   drafts: Drafts; own: OwnDrafts; line: PageLine; view: MailView; runs: WritingRuns;
   sendOwn(draft: OwnDraft, input: SendInput): Promise<void>;
 }): NewMailState {
@@ -59,7 +59,7 @@ export function useNewMail({ messages, senders, drafts, own, line, view, runs, s
       line.attach(null);
       const blank = own.own.find(({ key, input }) => key.startsWith("compose:") && !input.to.some(Boolean) && !input.cc.some(Boolean) && !input.subject && !input.body);
       const key = blank?.key ?? `compose:${newRequestId()}`;
-      if (!blank) own.put({ key, at: new Date().toISOString(), input: { account: senders[0] ?? "", to: [], cc: [], subject: "", body: "" } });
+      if (!blank) own.put({ key, at: new Date().toISOString(), input: { account: from, to: [], cc: [], subject: "", body: "" } });
       view.showDraft(key);
     },
     async send(draft, input) {

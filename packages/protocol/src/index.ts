@@ -561,7 +561,7 @@ export interface UserSettings {
  * and not the connections, and a mailbox disconnected and connected again keeps its name. */
 export interface MailboxSettings {
   /** The names the user gave, by address in lower case. A mailbox without one goes by a name worked out from its
-   * address (the core's `mailboxNames`). */
+   * address (`mailboxNames`). */
   names: Record<string, string>;
   /** The address a new email goes from when none is named. Null, or an address that cannot send: the first that can. */
   defaultFrom: string | null;
@@ -1294,6 +1294,7 @@ export const DEV_PANE = "dev";
 
 /** Addresses (docs/design/notes-seams.md §3.1): when two ways of writing a web address or a conversation's are one. */
 export * from "./address.ts";
+export * from "./mailboxes.ts";
 
 /** Whether a model can write faster for a higher price, and how its provider is asked: Anthropic's fast mode
  * (`speed: "fast"`, on the models that take it without a beta), OpenAI's priority processing (`service_tier`).

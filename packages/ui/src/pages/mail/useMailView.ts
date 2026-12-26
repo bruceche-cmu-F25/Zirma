@@ -15,12 +15,21 @@ export interface MailView {
   unpick(key: string): void;
   chooseView(view: Filter): void;
   chooseCategory(category: CategoryFilter): void;
+  /** The mailboxes to choose among, each with what it is called: those that can be read, when there are two or more
+   * (docs/design/mail-accounts.md §4.1). With one mailbox there is nothing to choose and this is empty. */
+  mailboxes: ReadonlyArray<{ account: string; name: string }>;
+  /** The only mailbox looked at, by its address; null is all of them. */
+  mailbox: string | null;
+  chooseMailbox(account: string | null): void;
+  /** What to call the mailbox a listed message is in: every mailbox's name while several are listed together, none
+   * while every row would say the same. */
+  tags: ReadonlyMap<string, string>;
   /** Goes to the drafts and opens one of them. */
   showDraft(key: string): void;
   /** The messages of the view on screen, and the one open among all that are here. */
   shown: MailMessage[];
   open: MailMessage | undefined;
-  /** How many messages a view holds, under the category chosen. */
+  /** How many messages a view holds, under the category and the mailbox chosen. */
   countOf(view: Filter): number;
 }
 
@@ -33,9 +42,14 @@ export function useMailView({ snapshot, line, focus, onFocused }: {
 }): MailView {
   const [filter, setFilter] = useState<Filter>("inbox");
   const [category, setCategory] = useState<CategoryFilter | null>(null);
+  const [chosenMailbox, setMailbox] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const messages = snapshot?.messages ?? [];
+  const readable = (snapshot?.sources ?? []).filter((source) => source.canRead);
+  const mailboxes = readable.length > 1 ? readable.map((source) => ({ account: source.account, name: source.name ?? source.account })) : [];
+  // A mailbox that is no longer here (disconnected, or the last but one) is not looked at alone.
+  const mailbox = mailboxes.some((box) => box.account === chosenMailbox) ? chosenMailbox : null;
 
   // A letter opened in Unread stays listed there, read, until the view changes or the page is left (it unmounts).
   useEffect(() => {
@@ -53,6 +67,7 @@ export function useMailView({ snapshot, line, focus, onFocused }: {
         setFilter(view);
         setCategory(asked.inInbox !== false ? asked.category : "all");
       }
+      if (mailbox && asked.account !== mailbox) setMailbox(null);
       setPicked(messageKey(asked));
     }
     onFocused?.();
@@ -82,9 +97,12 @@ export function useMailView({ snapshot, line, focus, onFocused }: {
     unpick: (key) => setPicked((current) => current === key ? null : current),
     chooseView: (view) => { setFilter(view); setPicked(null); setOpened(new Set()); },
     chooseCategory: (next) => { setCategory(next); setPicked(null); setOpened(new Set()); },
+    mailboxes, mailbox,
+    chooseMailbox: (next) => { setMailbox(next); setPicked(null); setOpened(new Set()); },
+    tags: new Map(mailbox ? [] : mailboxes.map((box) => [box.account, box.name])),
     showDraft: (key) => { setFilter("drafts"); setPicked(`d:${key}`); },
-    shown: messages.filter((message) => matchesFilter(message, filter, category, opened)),
+    shown: messages.filter((message) => matchesFilter(message, filter, category, opened, mailbox)),
     open,
-    countOf: (view) => messages.filter((message) => matchesFilter(message, view, category)).length,
+    countOf: (view) => messages.filter((message) => matchesFilter(message, view, category, undefined, mailbox)).length,
   };
 }

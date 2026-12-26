@@ -10,7 +10,7 @@ import type { MessageActions } from "./useMessageActions.ts";
 type Picking = Pick<MailView, "picked" | "pick">;
 
 export function MessageRows({ view, drafts, replied, actions, phone }: {
-  view: Picking & Pick<MailView, "shown" | "filter">; drafts: Pick<Drafts, "answering">;
+  view: Picking & Pick<MailView, "shown" | "filter" | "tags">; drafts: Pick<Drafts, "answering">;
   /** The messages a reply has gone out to. */
   replied: ReadonlySet<string>;
   actions: MessageActions; phone: boolean;
@@ -30,6 +30,7 @@ export function MessageRows({ view, drafts, replied, actions, phone }: {
               <span className="mail-who">{message.from}</span>
               <span className="mail-meta">
                 {drafts.answering(key) ? <span className="tag" data-k="zirma">{t("mail.tag.draft")}</span> : replied.has(key) && <span className="tag">{t("mail.tag.replied")}</span>}
+                {view.tags.has(message.account) && <span className="mail-box" title={message.account}>{view.tags.get(message.account)}</span>}
                 <time>{when(message.receivedAt)}</time>
               </span>
               <span className="mail-subject">{message.subject}</span>

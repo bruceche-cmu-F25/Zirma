@@ -24,8 +24,10 @@ export function categoryFor(filter: Filter, selected: CategoryFilter | null): Ca
 
 export const isFavorite = (message: MailMessage) => message.starred || !!message.localSaved;
 /** `opened`: keys of letters opened in the Unread view during this visit. Opening one marks it read, and it stays listed
- * until the view changes or the page is left, so the row does not vanish under the pointer. */
-export function matchesFilter(message: MailMessage, filter: Filter, selected: CategoryFilter | null, opened: ReadonlySet<string> = new Set()) {
+ * until the view changes or the page is left, so the row does not vanish under the pointer. `mailbox`: the only
+ * mailbox looked at, by its address; none is all of them. */
+export function matchesFilter(message: MailMessage, filter: Filter, selected: CategoryFilter | null, opened: ReadonlySet<string> = new Set(), mailbox: string | null = null) {
+  if (mailbox && message.account !== mailbox) return false;
   const category = categoryFor(filter, selected);
   if (category !== "all" && message.category !== category) return false;
   if (filter === "favorites") return isFavorite(message);

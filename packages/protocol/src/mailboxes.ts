@@ -2,6 +2,9 @@
  * Settings, else one worked out from its address. A worked-out name is never kept, so it follows the mailboxes there
  * are: the first part of what comes after the `@` ("gmail", "school"); the part before the `@` for those that would
  * share a name; the whole address for those that still would.
+ *
+ * Here, with the protocol, because the home node (a module's tools, a page's snapshot) and a device (Settings, which
+ * lists accounts the mail module may not hold) must work out the same name.
  */
 
 /** The names a mailbox can go by, shortest first. */
@@ -25,4 +28,10 @@ export function mailboxNames(addresses: readonly string[], given: Readonly<Recor
     for (const address of shared) step.set(address, step.get(address)! + 1);
   }
   return new Map(addresses.map((address) => [address, nameOf(address)]));
+}
+
+/** The address a new email goes from when none is named: the one the user chose (the `mailboxes.defaultFrom`
+ * setting) while it can send, else the first that can. `senders`: the addresses that can send, in order. */
+export function defaultMailbox(senders: readonly string[], chosen: string | null | undefined): string | null {
+  return senders.find((address) => address.toLowerCase() === chosen) ?? senders[0] ?? null;
 }
