@@ -306,7 +306,15 @@ export interface ModuleOp<P extends TSchema = TSchema> {
 
 这些 hook 都在笔记页这一个组件里调用，所以每个状态活多久和原来一样；页顶那一行还是照 `tidying.ts` 的 `topLine` 平铺着画，只是它拿到的是整页（`sheet`），不是二十来个回调。
 
-目标模式同步时怎么接，见 [goals-branch.md](goals-branch.md) 4.2。
+**跟着清掉的残留（2026-12-25，你说「先清其余残留」）。** 参数删掉以后，下面这些在主线上再也够不到，一并删了，约一千一百行：
+
+- 旧工作台的界面：`widgets/` 整个文件夹，编辑器的 `mode="bench"` 和 `arranging`。两条分支都没有地方再用。保存也跟着简单了：原来「组件改的马上存，打字停一下再存」，现在只剩后一种。
+- 树里的 `scope`、`desk`，页菜单里的「放进一件事」，记住读到哪的 `useKeptPlace.ts`、`place.ts` 和编辑器的 `placeIn`、`goTo`。这些只有目标模式用。
+- 跟着没人用的 34 个文案键和两处样式。
+
+没动的：笔记模块里读写块的代码（`modules/notes` 的 `markdown/widget.ts`），`feat/goals` 的目标模块还在用。
+
+目标模式同步时怎么接、哪些要在那边留住，见 [goals-branch.md](goals-branch.md) 4.2。
 
 ## 4. 用户看到的
 

@@ -70,8 +70,8 @@ export interface PageSave {
   readonly page: RefObject<Standing>;
   /** Saves now (before leaving the page, changing its icon). False if the latest edit is still unsaved. */
   flush(): Promise<boolean>;
-  /** The words changed: saved now (`now`: what a component changed), else a moment after the typing stops. */
-  changed(now: boolean): void;
+  /** The words changed: saved a moment after the typing stops. */
+  changed(): void;
   /** Whether there are words not saved yet. */
   dirty(): boolean;
   /** The page stands on this version of the file now, saved (EditorHandle.load). */
@@ -174,10 +174,9 @@ export function usePageSave({ detail, readOnly, view, onState, onMerged }: {
     page,
     flush,
     dirty,
-    changed(now) {
+    changed() {
       window.clearTimeout(timer.current);
-      if (now) void flush();
-      else timer.current = window.setTimeout(() => void flush(), 700);
+      timer.current = window.setTimeout(() => void flush(), 700);
     },
     standOn(text, fp) {
       page.current = standingOn(text, fp);
