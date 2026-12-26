@@ -13,6 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { GoalSettled } from "@zirma/module-goals/types";
 import type { Proposal } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
+import { quietly } from "../../failure.ts";
 import { t } from "../../i18n/index.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
 import { ProposalNotExecuted } from "../../proposalResult.ts";
@@ -83,7 +84,10 @@ export function useThreadDrafts({ thread, settled, revised, proposals, line, rer
       // As a yes to a suggestion of the notes: it went into the page's history under the draft's mark, and can be
       // taken back from the line at the foot.
       const mark = (proposal.steps[0]?.input as { mark?: unknown } | null)?.mark;
-      const applied = typeof mark === "string" ? await api.query<Record<string, string | null>>("note.applied", { marks: [mark] }).catch(() => ({} as Record<string, string | null>)) : {};
+      // The page is written by now. Which change it was is asked only to offer taking it back from this line: unanswered,
+      // the line says what was done without the offer, and the page's own history still has it.
+      let applied: Record<string, string | null> = {};
+      if (typeof mark === "string") await quietly(api.query<Record<string, string | null>>("note.applied", { marks: [mark] }).then((found) => { applied = found; }), "best-effort");
       const entry = typeof mark === "string" ? applied[mark] : null;
       tell.say({ text: t("thread.defined", { page: pageName(kind) }), ...(entry ? { undo: act(async () => { await api.op("note.undo", { entry }); reread(); }) } : {}) });
       reread();

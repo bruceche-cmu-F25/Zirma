@@ -30,7 +30,7 @@ function setup(locale: "zh" | "en" = "zh") {
 
 test("the goal's file: the sentence, then why; rewriting one leaves the rest as it was", () => {
   const text = "---\nzirma-goal: gabc\ndeadline: \"2027-05-31\"\npace: 3\ntags: [a]\n---\n学会线性代数，\n到能看懂论文\n\n## 我为什么要它\n\n想看懂推导。\n\n## 别的\n我自己记的。\n";
-  assert.deepEqual(readGoal(text), { id: "gabc", sentence: "学会线性代数， 到能看懂论文", why: "想看懂推导。", deadline: "2027-05-31", pace: 3, state: null, color: null, group: null, reads: [] });
+  assert.deepEqual(readGoal(text), { id: "gabc", sentence: "学会线性代数， 到能看懂论文", why: "想看懂推导。", deadline: "2027-05-31", pace: 3, state: null, color: null, group: null, reads: [], created: null, tidy: true });
   // The sites Zirma may read on the thing's desk (D4): each once, by its site, whatever else the line holds.
   assert.deepEqual(readGoal("---\nreads: problems.example.com, Course.example.edu,  , problems.example.com, not a site!\n---\nx\n").reads, ["problems.example.com", "course.example.edu"]);
   // Where the folder stands on the shelf and its colour are two more properties, read as written.
@@ -162,4 +162,21 @@ test("a folder made by hand is a goal; a copy gets its own id; a removed goal co
   assert.deepEqual(op("goal.restore", { entry: removed.entry }), { ok: true });
   const back = goals().find((goal) => goal.name === "日语")!;
   assert.deepEqual([back.id, detail(back.id).pages.route], [hand.id, "目标/日语/计划"]);
+});
+
+test("a property of the goal's file is read among its properties only, whatever the file's line ends", () => {
+  // Written on another system: a byte-order mark, and CRLF line ends.
+  const far = readGoal("\uFEFF---\r\nzirma-goal: gabc\r\ncreated: \"2026-11-02T09:30\"\r\ntidy: Off\r\n---\r\nLearn it\r\n");
+  assert.deepEqual([far.id, far.created, far.tidy, far.sentence], ["gabc", "2026-11-02", false, "Learn it"]);
+  // A line of the user's own words that looks like a property is their words.
+  const words = readGoal("---\nzirma-goal: gabc\n---\nLearn it\n\n## Why\n\ncreated: 2020-01-01\ntidy: off\n");
+  assert.deepEqual([words.created, words.tidy, words.why], [null, true, "created: 2020-01-01\ntidy: off"]);
+  assert.equal(readGoal("---\ncreated: someday\n---\nx\n").created, null);
+
+  // So a folder is not taken for an old one by a line of its page: the folders nobody placed stand oldest first.
+  const { op, goals, write, index } = setup("en");
+  op("goal.create", { name: "Made here" });
+  write("Goals/By hand/Goal", "Learn it\n\ncreated: 2020-01-01 was when I first tried\n");
+  index();
+  assert.deepEqual(goals().map((goal) => goal.name), ["Made here", "By hand"]);
 });

@@ -236,11 +236,10 @@ function readFolder(world: World, notes: NotesPages, library: Library, folder: s
     if (!notes.save(world, { id: goal.id, base: goal.fp, text: setProperty(goal.text, "zirma-goal", id) }).ok) return null;
   }
   const picture = findPage(library, folder, "picture"), route = findPage(library, folder, "route");
-  const created = /^created:\s*"?(\d{4}-\d{2}-\d{2})/m.exec(goal.text)?.[1] ?? null;
   return {
     id, folder, name: folder.slice(folder.indexOf("/") + 1), sentence: file.sentence, deadline: file.deadline, pace: file.pace,
     goal_page: goal.id, picture_page: picture?.id ?? null, route_page: route?.id ?? null,
-    created,
+    created: file.created,
     state: file.state, hue: isHue(file.color) ? file.color : null, in_group: file.group,
     benches: JSON.stringify(readBenches(world, notes, {
       id: folder, covers: pageIds(folder, "bench"), cover: findPage(library, folder, "bench")?.text ?? null,

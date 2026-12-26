@@ -171,3 +171,14 @@ test("a draft made before its page was there is not written over a page the user
   assert.match(library.read(page)!.text, /我自己写的世界观。/);
   assert.doesNotMatch(library.read(page)!.text, /为什么能工作/);
 });
+
+test("a thing renamed keeps its main thread: the conversation was asked on its cover, which went with the folder", () => {
+  const { op, goal, detail, ask, onThread } = setup();
+  const id = goal("Explain attention clearly by March", "Transformers");
+  const first = ask("where does this stand?", onThread(id));
+  assert.equal(detail(id).thread, first.conversationId);
+
+  op("goal.update", { id, name: "Attention" });
+  assert.equal(detail(id).folder, "Goals/Attention");
+  assert.equal(detail(id).thread, first.conversationId, "no file and no table says which conversation it is: it is found by the cover, wherever that is now");
+});
