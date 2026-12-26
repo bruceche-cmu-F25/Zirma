@@ -4,8 +4,8 @@
  * its ×, and no other button; in a middle too narrow for both, the one that shows has the names of the two, to turn to the
  * other; and with the side folded away, the one at the left has the way to it first.
  *
- * What is out is onDesk.ts's to say; this draws it and hands every change back (`apply`). A web page is the Mac app's
- * browser pane (WebSheet.tsx). The seam is dragged to share the width (split.ts), and kept for each two.
+ * What is out is onDesk.ts's to say; this draws it and hands every change back (`apply`). A web page is a
+ * browser pane of the Mac app (WebSheet.tsx). The seam is dragged to share the width (split.ts), and kept for each two.
  *
  * While something is dragged over it (a row of the side, an address, files), it says where it can be let go: beside a lone
  * one, at its left or its right; with two out, in the place of either, and which that is. Over the main thread of a theme
@@ -20,13 +20,14 @@ import { Notes, type NotesPart, type NotesShared } from "../note/Notes.tsx";
 import { dropped } from "./drag.ts";
 import { ThingMark } from "./names.tsx";
 import {
-  browsed, canReplace, closed, halfOf, hasRoom, inUse, isWeb, keepPlace, MAIN_TALK, placed, placeOn, replaced, sameView, setAside, talkOf, using, usingSheet, webAt, type Half, type OnDesk, type Sheet,
+  browsed, closed, halfOf, inUse, isWeb, keepPlace, MAIN_TALK, placed, placeOn, replaced, sameView, setAside, talkOf, using, usingSheet, webAt, type Half, type OnDesk, type Sheet,
 } from "./onDesk.ts";
 import type { NotePlace } from "../note/place.ts";
 import { ThingPick } from "./ThingPick.tsx";
 import { TalkSheet, type DeskTalk, type KeepTalk } from "./TalkSheet.tsx";
 import { isTheirs, type Theme } from "./theme.ts";
 import type { Middle } from "./useMiddle.ts";
+import { paneOf } from "./webPanes.ts";
 import { WebSheet } from "./WebSheet.tsx";
 import { boxIn, useZones, Zones, type Zone } from "./zones.tsx";
 import { sheetFrame, type SheetPlace } from "./sheetFrame.ts";
@@ -55,8 +56,6 @@ export interface TalkDrawn {
 /** A page's id without the to-do an address may point at. */
 export const bare = (item: string) => { const hash = item.indexOf("#"); return hash === -1 ? item : item.slice(0, hash); };
 
-/** What stands for an address held over the middle, whose words cannot be read before it is let go: some web page. */
-const SOME_ADDRESS = "https://address.invalid/";
 const ALL_KINDS = ["talk", "page", "web"] as const;
 /** What letting go over the middle does, once what was let go is known: it is only the theme's, it stands at a side of a
  * lone one, or it takes the place of one of two. */
@@ -126,8 +125,8 @@ export function Desk({ theme, middle, shareKey, where, notes, covers, hiddenPage
   // Something is dragged over the middle: where it can go is drawn over it.
   const mid = useRef<HTMLElement>(null);
   const zones = useZones<Way>((held) => {
-    // Files become pages of the notes: they can go anywhere a page can.
-    const what = held === "files" ? "" : held === "address" ? SOME_ADDRESS : held.thing;
+    // An address or files held over the page cannot be read before they are let go.
+    const what = typeof held === "string" ? null : held.thing;
     if (what && halfOf(desk, what)) return [];
     const out: Zone<Way>[] = [];
     for (const element of mid.current!.querySelectorAll<HTMLElement>(":scope > .dk-sheet")) {
@@ -142,13 +141,12 @@ export function Desk({ theme, middle, shareKey, where, notes, covers, hiddenPage
         if (!what || !isTheirs(theme, what)) out.push({ key: "keep", way: { keep: true }, label: t("desk.drop.keep", { name: goal.name }), icon: "plus", ...area });
         continue;
       }
-      if (lone && hasRoom(desk, what)) {
+      if (lone) {
         for (const side of ["left", "right"] as const) out.push({ key: side, way: { side }, label: t(side === "left" ? "desk.drop.left" : "desk.drop.right"), icon: "plus", ...area, left: area.left + (side === "right" ? area.width / 2 : 0), width: area.width / 2 });
         continue;
       }
       const half = sheet === left ? "left" : "right";
-      // Two web pages cannot be out together: over a lone one, another takes its place.
-      if (lone || canReplace(desk, half, what)) out.push({ key: half, way: lone ? { side: "right" } : { half }, label: t("desk.drop.swap", { name: titleOf(sheet.page) }), icon: "swap", ...area });
+      out.push({ key: half, way: { half }, label: t("desk.drop.swap", { name: titleOf(sheet.page) }), icon: "swap", ...area });
     }
     return out;
   });
@@ -185,7 +183,7 @@ export function Desk({ theme, middle, shareKey, where, notes, covers, hiddenPage
         if (isWeb(one.page)) {
           const thingUrl = one.page;
           return (
-            <WebSheet key={one.key} url={webAt(desk, thingUrl)} title={titleOf(thingUrl)} sheet={place} foot={active ? foot : undefined} start={start} end={end}
+            <WebSheet key={`${one.key} ${thingUrl}`} pane={paneOf(goal.id, thingUrl)} url={webAt(desk, thingUrl)} title={titleOf(thingUrl)} sheet={place} foot={active ? foot : undefined} start={start} end={end}
               onKeep={isTheirs(theme, thingUrl) ? undefined : () => theme.keep([thingUrl])}
               onBrowsed={(url, title) => apply((was) => browsed(was, thingUrl, url, title), false)} />
           );
@@ -214,8 +212,8 @@ export function Desk({ theme, middle, shareKey, where, notes, covers, hiddenPage
 }
 
 /** The seam between two sheets: dragged, it shares the middle between them, drawn to a third, the half and two thirds;
- * the arrows move it a step; a double press sets it back to what their kinds give. While it is dragged the Mac app's
- * browser pane steps aside (browserPlace.ts), and comes back at its new width. */
+ * the arrows move it a step; a double press sets it back to what their kinds give. While it is dragged a
+ * picture stands in for a web page (browserPlace.ts), which comes back at its new width. */
 function Seam({ share, given, onMove, onSet }: { share: number; given: number; onMove(share: number | null): void; onSet(share: number | null): void }) {
   /** The room the two sheets share, and the left one's width now, measured from the middle the seam is in. */
   const measure = (seam: HTMLElement) => {

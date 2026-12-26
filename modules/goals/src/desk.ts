@@ -15,15 +15,15 @@ import { findPage, listGoals, pageIds } from "./domain.ts";
 import { findGoal, handsOf, type GoalTodos } from "./hands.ts";
 import { MAIN_CHAT, type BenchItem, type GoalHands, type GoalSummary } from "./types.ts";
 
-/** What the Mac app's browser pane shows, as the goals read it: on a desk it is the web page out in the middle
- * (docs/design/workbench.md §16.4 网页). The home node hands the way to it in (GoalsOptions.browser); the goals do not
+/** What a browser pane of the Mac app shows, as the goals read it: on a desk, a web page out in the middle
+ * (docs/design/desk.md §17.5). The home node hands the way to it in (GoalsOptions.browser); the goals do not
  * import the node. */
 export interface WebLike { open: boolean; url?: string; title?: string; loading?: boolean; text?: string; console?: string[] }
 export interface GoalBrowser {
-  /** Its address and title, without reading the page. */
-  where(): Promise<WebLike>;
-  /** Its visible text and what it logged as warnings and errors. */
-  read(): Promise<WebLike>;
+  /** The address and title of the page in a pane, without reading it. `open: false` once it is out of sight. */
+  where(pane: string): Promise<WebLike>;
+  /** Its visible text too, and what it logged as warnings and errors. */
+  read(pane: string): Promise<WebLike>;
 }
 
 /** The view the goals have in the workspace: a question asked from it carries the page open on a desk. */
@@ -65,14 +65,14 @@ export interface GoalDesk {
   more: number;
 }
 
-/** The goal whose desk the question being answered was asked from, with the page open there; null when it was asked
- * from anywhere else. A goal's page is told by its folder, as the workspace tells it. */
-export function atDesk(world: World): { goal: GoalSummary; open: string } | null {
+/** The goal whose desk the question being answered was asked from, with the page open there and the panes of the web pages
+ * in sight; null when it was asked from anywhere else. A goal's page is told by its folder, as the workspace tells it. */
+export function atDesk(world: World): { goal: GoalSummary; open: string; panes: { asked?: string; beside?: string } } | null {
   const turn = actingTurn(world);
   if (!turn?.view || !VIEW.test(turn.view) || !turn.open) return null;
   const open = turn.open;
   const goal = listGoals(world).find((one) => open === one.folder || open.startsWith(`${one.folder}/`));
-  return goal ? { goal, open } : null;
+  return goal ? { goal, open, panes: turn.panes } : null;
 }
 
 /** Every page under a folder, by path, in the order a person would read their names. Hidden files and folders are
@@ -137,22 +137,27 @@ export function deskOf(world: World, deps: { library: Library; todos?: GoalTodos
   };
 }
 
-/** The web page out in the goal, as goal_desk says it: where it is, and whether the user lets Zirma read it. */
+/** A web page out in the goal, as goal_desk says it: where it is, and whether the user lets Zirma read its site. */
 export interface DeskWeb { url: string; title: string; readable: boolean }
+/** The web pages in sight as the question was asked: the one it is about, and the one beside (desk.md §17.5). */
+export interface DeskWebs { asked: DeskWeb | null; beside: DeskWeb | null }
+const NO_WEBS: DeskWebs = { asked: null, beside: null };
+/** What the user does to have a web page read, as a model tells them. */
+export const EYE = "if they want you to, they press the eye in the line at the page's foot";
+export const ASK_THERE = "to have you read it, the user presses that page and asks from the line at its foot";
 
 /** The goal as a model reads it. Pages are named as the notes' tools take them. */
-export function formatDesk(desk: GoalDesk, web: DeskWeb | null = null): string {
+export function formatDesk(desk: GoalDesk, { asked, beside }: DeskWebs = NO_WEBS): string {
   const { goal } = desk;
   const lines = [`${goal.name} (${goal.id}): ${goal.sentence}${goal.deadline ? ` (by ${goal.deadline})` : ""}${goal.state === "active" ? "" : " (put away by the user)"}`];
   // With a web page in use, or a conversation of its own, no page is: the question then names the goal's own file.
-  const none = desk.open === goal.page, webInUse = !!web && none;
+  const none = desk.open === goal.page;
   if (desk.open && desk.open === desk.overview) lines.push("The user is on its overview or in its main thread.");
   else if (desk.open && !none) lines.push(`Open now: ${titleOf(desk.open)} [page:${desk.open}]`);
-  else if (none && !web) lines.push("The user is there, with none of its pages in use.");
-  if (web) {
-    const page = `${web.title ? `"${web.title}" ` : ""}${web.url}`;
-    lines.push(`${webInUse ? "In use now: a web page" : "Out beside it: a web page"}, ${page}. ${web.readable ? "The user lets you read this site for this goal: goal_web reads it." : "The user has not let you read this site for this goal; if they want you to, they press 「让 Zirma 看」 on the page's bar."}`);
-  }
+  else if (none && !asked) lines.push("The user is there, with none of its pages in use.");
+  const said = (web: DeskWeb) => `${web.title ? `"${web.title}" ` : ""}${web.url}`;
+  if (asked) lines.push(`In use now: a web page, ${said(asked)}. ${asked.readable ? "The user lets you read this site for this goal: goal_web reads it." : `The user has not let you read this site for this goal; ${EYE}.`}`);
+  if (beside) lines.push(`Out beside it: a web page, ${said(beside)}. You know only its title and address; ${ASK_THERE}.`);
   const list = (name: string, holds: readonly string[]) => {
     if (holds.length) lines.push(`${name}:`, ...holds.slice(0, LINES_MAX).map((one) => `  - ${one}`), ...(holds.length > LINES_MAX ? [`  - and ${holds.length - LINES_MAX} more`] : []));
   };

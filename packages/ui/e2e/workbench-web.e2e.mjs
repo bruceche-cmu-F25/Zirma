@@ -22,40 +22,48 @@ import { listTodos, todoModule } from "@zirma/module-todo";
 import { chrome, throwawayWorld } from "./browser.mjs";
 
 const WORDS = {
-  zh: { root: "目标", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", cards: ["题库", "数据结构课"], see: /^点一下，让 Zirma 读 problems\.example\.com/, seeing: /^Zirma 能读 problems\.example\.com/, hint: "问这个网页…", tip: "点眼睛，让 Zirma 读这个网站", out: "在浏览器里打开", beside: "放在旁边", back: "上一页" },
-  en: { root: "Goals", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", cards: ["Problem bank", "Data structures course"], see: /^Press to let Zirma read problems\.example\.com/, seeing: /^Zirma can read problems\.example\.com/, hint: "Ask about this web page…", tip: "Press the eye to let Zirma read this site", out: "Open in your browser", beside: "Put beside", back: "Previous page" },
+  zh: { root: "目标", name: "面试", sentence: "三月前把常见题型过一遍", solution: "LRU 题解", cards: ["题库", "数据结构课"], see: /^点一下，让 Zirma 读 problems\.example\.com/, seeing: /^Zirma 能读 problems\.example\.com/, hint: "问这个网页…", tip: "点眼睛，让 Zirma 读这个网站，登录后才看得到的也算", out: "在浏览器里打开", beside: "放在旁边", take: "从这个主题拿掉", main: "主线", back: "上一页" },
+  en: { root: "Goals", name: "Interviews", sentence: "Cover the common patterns before March", solution: "LRU write-up", cards: ["Problem bank", "Data structures course"], see: /^Press to let Zirma read problems\.example\.com/, seeing: /^Zirma can read problems\.example\.com/, hint: "Ask about this web page…", tip: "Press the eye to let Zirma read this site, also what only you see signed in", out: "Open in your browser", beside: "Put beside", take: "Take out of this folder", main: "Main thread", back: "Previous page" },
 };
 const SITES = ["https://problems.example.com/lru-cache", "https://course.example.edu/lecture-9"];
 const BROWSED = "https://problems.example.com/p/146";
 
-/** The Mac app's bridge, as the page sees it (preload.cjs), with a pane that only says what it was told. A page it
- * goes to has the title "Page at <path>", 30ms after it is told (`__paneTakes` for longer). `__browse(url)` is the
- * user following a link inside the pane. */
+/** The Mac app's bridge, as the page sees it (preload.cjs), with panes that only say what they were told: each a web page
+ * of its own, by the name it is given. A page one goes to has the title "Page at <path>", 30ms after it is told
+ * (`__paneTakes` for longer). `__browse(url, from)` is the user following a link inside the pane at `from` (the one in
+ * sight, left out), `__press(url)` the user pressing in the one at `url`. */
 function standIn() {
-  const listeners = new Set();
-  let state = { open: false, url: "", title: "", loading: false, canGoBack: false, canGoForward: false };
-  // `going`: pages it was sent to and has not yet said it got to.
-  const pane = { calls: [], bounds: null, shown: false, going: 0 };
-  window.__pane = pane;
-  const say = () => { for (const listener of listeners) listener({ ...state }); };
-  const titleOf = (url) => `Page at ${new URL(url).pathname}`;
-  window.__browse = (url) => {
-    state = { ...state, loading: true }; say();
-    state = { ...state, url, title: titleOf(url), loading: false, canGoBack: true }; say();
+  const listeners = new Set(), presses = new Set(), panes = new Map(), calls = [];
+  const pane = (id) => {
+    if (!panes.has(id)) panes.set(id, { id, state: { open: false, url: "", title: "", loading: false, canGoBack: false, canGoForward: false }, bounds: null, going: 0 });
+    return panes.get(id);
   };
+  const say = (one, more) => { Object.assign(one.state, more); for (const listener of listeners) listener({ id: one.id, ...one.state }); };
+  const titleOf = (url) => `Page at ${new URL(url).pathname}`;
+  const at = (url) => [...panes.values()].find((one) => (url ? one.state.url === url : one.state.open));
+  // `going`: pages it was sent to and has not yet said it got to.
+  window.__panes = () => ({ calls, all: [...panes.values()].map(({ id, state, bounds, going }) => ({ id, url: state.url, shown: state.open, bounds, going })) });
+  window.__browse = (url, from) => { const one = at(from); say(one, { loading: true }); say(one, { url, title: titleOf(url), loading: false, canGoBack: true }); };
+  window.__press = (url) => { for (const listener of presses) listener(at(url).id); };
+  // A picture of a page: a plain blue one, which takes a moment to come.
+  const picture = () => { const canvas = document.createElement("canvas"); canvas.width = 40; canvas.height = 30; const pen = canvas.getContext("2d"); pen.fillStyle = "#3355cc"; pen.fillRect(0, 0, 40, 30); return canvas.toDataURL("image/jpeg"); };
   window.alfredDesktop = {
     deviceId: "stand-in-mac", onFocusRun: () => () => {}, onFocusComposer: () => () => {}, onAttention: (listener) => { listener(true); return () => {}; },
     browser: {
-      show(bounds) { pane.calls.push(["show"]); pane.bounds = bounds; pane.shown = true; state = { ...state, open: true }; say(); },
-      hide() { pane.calls.push(["hide"]); pane.shown = false; state = { ...state, open: false }; say(); },
-      go(url) {
-        pane.calls.push(["go", url]);
-        state = { ...state, loading: true }; say();
-        pane.going++;
-        setTimeout(() => { state = { ...state, url: new URL(url).href, title: titleOf(url), loading: false, canGoBack: true }; say(); pane.going--; }, window.__paneTakes ?? 30);
+      show(bounds, id) { calls.push(["show", id]); pane(id).bounds = bounds; say(pane(id), { open: true }); },
+      hide(id) { calls.push(["hide", id]); if (panes.has(id)) say(pane(id), { open: false }); },
+      go(url, id) {
+        calls.push(["go", url, id]);
+        const one = pane(id);
+        say(one, { loading: true });
+        one.going++;
+        setTimeout(() => { one.going--; say(one, { url: new URL(url).href, title: titleOf(url), loading: false, canGoBack: true }); }, window.__paneTakes ?? 30);
       },
-      back() { pane.calls.push(["back"]); }, forward() { pane.calls.push(["forward"]); }, reload() { pane.calls.push(["reload"]); },
+      back(id) { calls.push(["back", id]); }, forward(id) { calls.push(["forward", id]); }, reload(id) { calls.push(["reload", id]); },
+      close(id) { calls.push(["close", id]); panes.delete(id); },
+      picture: async (id) => { calls.push(["picture", id]); await new Promise((done) => setTimeout(done, 60)); return picture(); },
       onState(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+      onPress(listener) { presses.add(listener); return () => presses.delete(listener); },
     },
   };
 }
@@ -158,8 +166,10 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
     assert.ok(await check(), typeof message === "function" ? message() : message);
   };
   return {
-    page, base, w, thing, folder, broke, opened, link, beside, sideLinks, file, until,
-    pane: () => page.evaluate(() => window.__pane),
+    page, base, w, thing, folder, broke, opened, link, linkRows, showSide, beside, sideLinks, file, until,
+    /** The pane in sight, or nothing of one; and every pane there is. */
+    pane: () => page.evaluate(() => { const { calls, all } = window.__panes(), out = all.find((one) => one.shown); return { calls, shown: !!out, bounds: out?.bounds ?? null, going: all.reduce((sum, one) => sum + one.going, 0) }; }),
+    panes: () => page.evaluate(() => window.__panes().all),
     /** What the middle shows, left then right: a page by its title, a web page by the address in its bar. */
     names: () => page.evaluate(() => [...document.querySelectorAll(".dk-sheet")].filter((one) => one.getClientRects().length)
       .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
@@ -169,16 +179,18 @@ async function open(t, locale, width, { height = 860, colorScheme = "light", pan
     shot: async (name) => {
       if (!process.env.SHOTS) return;
       await page.evaluate(() => {
-        const { bounds, shown } = window.__pane ?? {};
-        if (!shown || !bounds) return;
+        for (const { bounds, shown, url } of window.__panes?.().all ?? []) {
+        if (!shown || !bounds) continue;
         const site = document.createElement("div");
-        site.id = "made-up-site";
+        site.className = "made-up-site";
         Object.assign(site.style, { position: "fixed", left: `${bounds.x}px`, top: `${bounds.y}px`, width: `${bounds.width}px`, height: `${bounds.height}px`, background: "#fff", color: "#1f2328", font: "14px/1.5 -apple-system, sans-serif", padding: "28px 32px", boxSizing: "border-box", overflow: "hidden", zIndex: 9999, borderBottomLeftRadius: "13px", borderBottomRightRadius: "13px" });
-        site.innerHTML = "<div style='display:flex;gap:10px;align-items:center;margin-bottom:22px'><b style='background:#ffa116;color:#fff;border-radius:6px;padding:2px 8px'>P</b><span style='color:#666'>Problems · Explore · Discuss</span></div><h2 style='margin:0 0 8px;font-size:20px'>146. LRU Cache</h2><p style='color:#2e7d32;margin:0 0 16px'>Medium</p><p>Design a data structure that follows the constraints of a Least Recently Used (LRU) cache.</p><p>Implement the LRUCache class: get(key) returns the value of the key if it exists, otherwise -1; put(key, value) updates the value, or adds the pair, and evicts the least recently used key when the number of keys exceeds the capacity.</p><pre style='background:#f6f8fa;padding:12px;border-radius:8px'>Input: [\"LRUCache\", \"put\", \"put\", \"get\"]\nOutput: [null, null, null, 1]</pre>";
+        site.innerHTML = url.includes("course.") ? "<div style='color:#666;margin-bottom:22px'>CS 61B · Lectures</div><h2 style='margin:0 0 8px;font-size:20px'>Lecture 9: Hash tables</h2><p>A hash table maps keys to buckets. With a good hash function, looking up, adding and removing are constant time on average.</p><p>What makes a hash function good, how the table grows, and what happens when two keys land in the same bucket.</p><ul><li>Slides</li><li>Recording</li><li>Discussion 5</li></ul>"
+          : "<div style='display:flex;gap:10px;align-items:center;margin-bottom:22px'><b style='background:#ffa116;color:#fff;border-radius:6px;padding:2px 8px'>P</b><span style='color:#666'>Problems · Explore · Discuss</span></div><h2 style='margin:0 0 8px;font-size:20px'>146. LRU Cache</h2><p style='color:#2e7d32;margin:0 0 16px'>Medium</p><p>Design a data structure that follows the constraints of a Least Recently Used (LRU) cache.</p><p>Implement the LRUCache class: get(key) returns the value of the key if it exists, otherwise -1; put(key, value) updates the value, or adds the pair, and evicts the least recently used key when the number of keys exceeds the capacity.</p><pre style='background:#f6f8fa;padding:12px;border-radius:8px'>Input: [\"LRUCache\", \"put\", \"put\", \"get\"]\nOutput: [null, null, null, 1]</pre>";
         document.body.append(site);
+        }
       });
       await page.screenshot({ path: join(process.env.SHOTS, `web-${locale}-${width}${colorScheme === "dark" ? "-dark" : ""}-${name}.png`) });
-      await page.evaluate(() => document.getElementById("made-up-site")?.remove());
+      await page.evaluate(() => { for (const site of document.querySelectorAll(".made-up-site")) site.remove(); });
     },
   };
 }
@@ -203,20 +215,27 @@ async function hintGone(desk) {
   let over = await tip.boundingBox();
   for (const end = Date.now() + 2000; !over && Date.now() < end; over = await tip.boundingBox()) await desk.page.waitForTimeout(30);
   if (!over) return;
-  const clear = async () => { const { bounds, shown } = await desk.pane(); return !shown || bounds.x >= over.x + over.width || over.x >= bounds.x + bounds.width || bounds.y + bounds.height <= over.y; };
+  const clear = async () => (await desk.panes()).every(({ bounds, shown }) => !shown || bounds.x >= over.x + over.width || over.x >= bounds.x + bounds.width || bounds.y + bounds.height <= over.y);
   await desk.until(clear, "the pane stops above the hint");
   await tip.getByRole("button").click();
   await desk.page.waitForTimeout(100);
 }
 
-/** Where the pane was laid matches the place its sheet keeps for it, once it has followed (a frame or two after the
- * place changed). */
+/** Each web page's pane is laid over the place its sheet keeps for it, once it has followed (a frame or two after the
+ * place changed), and no other pane is in sight. */
 async function laidOver(desk) {
-  const now = async () => [await desk.page.locator(".dk-web-place").evaluate((el) => { const box = el.getBoundingClientRect(); return { x: box.left, y: box.top, width: box.width, height: box.height }; }), await desk.pane()];
-  let [place, { bounds, shown }] = await now();
-  for (const end = Date.now() + 2000; shown && ["x", "y", "width", "height"].some((side) => Math.abs(bounds[side] - place[side]) > 2) && Date.now() < end; [place, { bounds, shown }] = await now()) await desk.page.waitForTimeout(50);
-  assert.ok(shown, "the pane is shown");
-  for (const side of ["x", "y", "width", "height"]) assert.ok(Math.abs(bounds[side] - place[side]) <= 2, `the pane is laid over its place (${side}: ${bounds[side]} against ${place[side]})`);
+  const now = async () => {
+    const places = await desk.page.locator(".dk-web").evaluateAll((all) => all.filter((one) => one.getClientRects().length).map((one) => {
+      const box = one.querySelector(".dk-web-place").getBoundingClientRect();
+      return { url: one.querySelector(".dk-web-at input").value, x: box.left, y: box.top, width: box.width, height: box.height };
+    }));
+    const out = (await desk.panes()).filter((one) => one.shown), sides = ["x", "y", "width", "height"];
+    const wrong = places.flatMap((place) => { const bounds = out.find((one) => one.url === place.url)?.bounds; return bounds && sides.every((side) => Math.abs(bounds[side] - place[side]) <= 2) ? [] : [{ place, bounds }]; });
+    return places.length && out.length === places.length && !wrong.length ? null : JSON.stringify({ places: places.length, out: out.length, wrong });
+  };
+  let wrong = await now();
+  for (const end = Date.now() + 2000; wrong && Date.now() < end; wrong = await now()) await desk.page.waitForTimeout(50);
+  assert.equal(wrong, null, "every web page's pane is laid over its place");
 }
 
 for (const locale of ["zh", "en"]) {
@@ -286,11 +305,10 @@ for (const locale of ["zh", "en"]) {
     await desk.until(async () => (await desk.pane()).calls.some(([what, url]) => what === "go" && url === SITES[1]), "the pane goes to the other link");
     assert.equal(await page.locator(".dk-sheet").count(), 1);
     // ‹ in the top bar, pressed before the pane has got to the other, brings the two back, the first one where it was
-    // browsed to; the pane's late word of the other is not taken for it.
+    // browsed to; the late word of the other's pane is not taken for it.
     await page.getByRole("button", { name: w.back }).click();
-    const lastGo = async () => (await desk.pane()).calls.filter(([what]) => what === "go").at(-1)?.[1];
-    await desk.until(async () => (await lastGo()) === BROWSED, "the first one is back where it was browsed to");
-    await desk.until(async () => (await page.evaluate(() => window.__pane.calls.length)) && (await page.locator(".dk-web-at input").inputValue()) === BROWSED, "and the bar says so");
+    await desk.until(async () => (await page.locator(".dk-web-at input").inputValue()) === BROWSED, "the first one is back where it was browsed to");
+    assert.deepEqual((await desk.pane()).calls.filter(([what]) => what === "go").map(([, url]) => url), SITES, "without being sent there again: its pane is where it was left");
     await desk.until(async () => !(await desk.pane()).going, "the pane has had its say of every page it was sent to");
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     assert.equal(await page.locator(".dk-web-at input").inputValue(), BROWSED, "still there once the pane has had its say");
@@ -363,6 +381,115 @@ for (const locale of ["zh", "en"]) {
     await desk.until(async () => !(await desk.pane()).shown && !(await page.locator(".dk-web").count()), "put away, the pane goes");
     assert.deepEqual(await desk.names(), [w.solution]);
     assert.deepEqual(await desk.sideLinks(), ["Page at /p/146", w.cards[1]]);
+    assert.deepEqual(desk.broke, []);
+  });
+}
+
+for (const [locale, width, colorScheme] of [["zh", 1440, "light"], ["en", 1360, "dark"]]) {
+  test(`two web pages side by side, each in a pane of its own, and a question is about the one it is asked from (${locale} ${colorScheme})`, async (t) => {
+    const desk = await open(t, locale, width, { colorScheme });
+    const { page, w } = desk;
+    await (await desk.link(SITES[0])).click();
+    await page.locator(".dk-web").waitFor();
+    await desk.beside(SITES[1]);
+    await desk.until(async () => (await desk.names()).join() === SITES.join(), async () => `the second stands beside the first: ${await desk.names()}`);
+    await hintGone(desk);
+    if (await page.locator(".dk-eye-tip").isVisible()) await page.locator(".dk-eye-tip button").click();
+    await laidOver(desk);
+    const [first, second] = SITES.map((url) => (all) => all.find((one) => one.url === url).id);
+    const ids = await desk.panes().then((all) => [first(all), second(all)]);
+    assert.notEqual(ids[0], ids[1]);
+    const [left, right] = await page.locator(".dk-web").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().width)));
+    assert.ok(Math.abs(left - right) <= 1, `they share the middle evenly: ${left} | ${right}`);
+    assert.deepEqual(await untidy(page), TIDY);
+    await desk.shot("two");
+    // Each is itself: one goes on, the other stays.
+    await page.evaluate(([url, from]) => window.__browse(url, from), [BROWSED, SITES[0]]);
+    await desk.until(async () => (await desk.names()).join() === [BROWSED, SITES[1]].join(), "only the first went on");
+
+    // The bar is at the foot of the one in use. A press inside the other, which this page does not see itself, brings it there.
+    const inUse = () => page.locator(".dk-web[data-use] .dk-web-at input").inputValue();
+    /** What a question asked now carries: caught on its way, and not answered. */
+    const asks = async (words) => {
+      const caught = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/runs");
+      await page.locator(".dk-ask [role=combobox]").fill(words);
+      await page.keyboard.press("Enter");
+      return (await caught).postDataJSON().context;
+    };
+    // Refused: a question that only did not get through would be sent again, as it was, before the next.
+    await page.route("**/api/runs", (route) => (route.request().method() === "POST" ? route.fulfill({ status: 400, json: { error: "Not in this test" } }) : route.fallback()));
+    assert.equal(await inUse(), SITES[1]);
+    assert.deepEqual((await asks("?")).panes, { asked: ids[1], beside: ids[0] });
+    await page.evaluate((url) => window.__press(url), BROWSED);
+    await desk.until(async () => (await inUse()) === BROWSED, "pressed inside, the first is in use");
+    await desk.until(async () => (await desk.item()) === `${desk.thing}/w/${SITES[0]}`, "and the address names it");
+    await page.locator(".dk-web[data-use] .dk-ask .dk-eye").waitFor();
+    assert.equal(await page.locator(".dk-eye").count(), 1);
+    assert.deepEqual((await asks("?")).panes, { asked: ids[0], beside: ids[1] });
+    // What did not get through is said over the bar, and the pane keeps clear of it until it is put away.
+    await page.locator(".ask-over").waitFor();
+    await page.locator(".dk-ask [role=combobox]").fill("");
+    await page.keyboard.press("Escape");
+    await page.locator(".ask-over").waitFor({ state: "detached" });
+    await laidOver(desk);
+
+    // The seam dragged: a picture stands in for each, from the corner of its place though the place went on while the
+    // picture was coming; let go, the panes are back at their new widths.
+    const seam = await page.locator(".dk-seam").boundingBox(), across = seam.x + seam.width / 2, down = seam.y + seam.height / 2;
+    await page.mouse.move(across, down);
+    await page.mouse.down();
+    for (let step = 1; step <= 6; step++) await page.mouse.move(across + 20 * step, down);
+    await desk.until(async () => !(await desk.pane()).shown, "both panes are away while the seam is held");
+    const pictures = () => page.locator(".dk-web-place").evaluateAll((all) => all.map(({ style }) => [style.backgroundImage.slice(0, 15), style.backgroundPosition]));
+    assert.deepEqual(await pictures(), Array(2).fill(['url("data:image', "0px 0px"]));
+    await page.mouse.up();
+    await laidOver(desk);
+    await desk.until(async () => (await pictures()).every(([image]) => !image), "and the pictures go");
+
+    // Held over them, a page of the theme can take the place of either. Pictures stand in, or the panes would take the
+    // drag. Let go on the second, it is in its place, and the first is as it was.
+    const row = await page.locator(".gl-nav .nt-node", { hasText: w.solution }).locator(".nt-node-main").boundingBox();
+    await page.mouse.move(row.x + 30, row.y + row.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(row.x + 60, row.y + row.height / 2 + 6, { steps: 3 });
+    const over = await page.locator(".dk-web").last().boundingBox();
+    await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2, { steps: 8 });
+    await page.mouse.move(over.x + over.width / 2 + 2, over.y + over.height / 2, { steps: 2 });
+    await desk.until(async () => !(await desk.pane()).shown, "both panes are away");
+    assert.deepEqual(await pictures(), Array(2).fill(['url("data:image', "0px 0px"]), "a picture in the place of each");
+    assert.equal(await page.locator(".dk-zone").count(), 2);
+    assert.equal(await page.locator(".dk-zone[data-hot]").count(), 1);
+    assert.deepEqual(await untidy(page), TIDY, "the places");
+    await desk.shot("two-held");
+    await page.mouse.up();
+    await desk.until(async () => (await desk.names()).join() === [BROWSED, w.solution].join(), async () => `the page in the second's place: ${await desk.names()}`);
+    await laidOver(desk);
+
+    // ‹, and the two are out again; the first put away, the second fills the middle. Neither was sent anywhere again.
+    await page.getByRole("button", { name: w.back }).click();
+    await desk.until(async () => (await desk.names()).join() === [BROWSED, SITES[1]].join(), "the two again");
+    await page.locator(".dk-web .dk-close").first().click();
+    await desk.until(async () => (await desk.names()).join() === SITES[1], "the second fills the middle");
+    await laidOver(desk);
+    const { calls } = await desk.pane();
+    assert.deepEqual(calls.filter(([what]) => what === "go").map(([, url]) => url), SITES);
+    assert.equal(calls.some(([what]) => what === "close"), false, "both are kept");
+
+    // Taken out of the theme, and nothing going back to it any more: its pane is closed, and only its.
+    await desk.showSide();
+    await desk.linkRows().nth(0).hover();
+    await desk.linkRows().nth(0).locator(".nt-add").click();
+    await page.locator(".gl-menu [role=menuitem]", { hasText: w.take }).click();
+    await desk.until(async () => (await desk.linkRows().count()) === 1, "off the theme's links");
+    await page.locator(".gl-nav .nt-node", { hasText: w.solution }).locator(".nt-node-main").click();
+    await page.locator(".dk-beside").click();
+    await page.locator(".gl-pick [role=option], .gl-pick button", { hasText: w.main }).first().click();
+    await desk.until(async () => (await page.locator(".dk-sheet").count()) === 2, "another two are the last ones side by side");
+    await page.goto(`${desk.base}/#p=goal.home`);
+    await page.locator(".dk-mid").waitFor({ state: "detached" });
+    await page.goto(`${desk.base}/#p=goal.home&item=${desk.thing}`);
+    await desk.until(async () => (await desk.pane()).calls.some(([what]) => what === "close"), "its pane is closed");
+    assert.deepEqual((await desk.pane()).calls.filter(([what]) => what === "close"), [["close", ids[0]]]);
     assert.deepEqual(desk.broke, []);
   });
 }

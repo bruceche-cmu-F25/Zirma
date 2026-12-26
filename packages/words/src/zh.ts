@@ -2469,9 +2469,9 @@ export const zh = {
   "desks.unsaved": "工作台的摆法只能保留到关闭窗口。",
   "desks.missing": "这个工作台不在了，打开了总览",
   "desk.web.out": "在浏览器里打开",
-  "desk.web.eye.shut": "点一下，让 Zirma 读 {site}（只在这个主题里）",
+  "desk.web.eye.shut": "点一下，让 Zirma 读 {site}，登录后才看得到的也算（只在这个主题里）",
   "desk.web.eye.open": "Zirma 能读 {site}（只在这个主题里），再点一下不读",
-  "desk.web.eye.tip": "点眼睛，让 Zirma 读这个网站",
+  "desk.web.eye.tip": "点眼睛，让 Zirma 读这个网站，登录后才看得到的也算",
   // Asking from a sheet on the desk, and on the overview (§16.17 5–7)
   "ask.hint.page": "问这一页…",
   "ask.hint.web": "问这个网页…",

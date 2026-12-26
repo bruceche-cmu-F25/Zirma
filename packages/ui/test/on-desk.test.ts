@@ -44,16 +44,16 @@ test("let go at a side or put beside, it stands there and is in use; the one the
   assert.deepEqual([shows(right), shows(left)], [["计划", "题解", "right"], ["题解", "计划", "left"]]);
   assert.deepEqual([right.left!.key, left.right!.key], [plan.left!.key, plan.left!.key]);
   assert.deepEqual([inUse(left), besideOf(left), besideOf(plan)], ["题解", "计划", null]);
-  assert.deepEqual(shows(two(WEB, "talk:c1")), [WEB, "talk:c1", "right"], "any two kinds");
-  assert.deepEqual(shows(two(WEB, WEB2)), [WEB2, null, "left"], "but two web pages: the second fills it");
-  assert.deepEqual([hasRoom(one(WEB), WEB2), hasRoom(one(WEB), "题解"), hasRoom(plan, "计划"), hasRoom(right, "面经"), hasRoom(EMPTY, "计划")], [false, true, false, false, false]);
+  assert.deepEqual([shows(two(WEB, "talk:c1")), shows(two(WEB, WEB2))], [[WEB, "talk:c1", "right"], [WEB, WEB2, "right"]], "any two kinds, two web pages too");
+  assert.deepEqual([hasRoom(one(WEB), WEB2), hasRoom(plan, "计划"), hasRoom(right, "面经"), hasRoom(EMPTY, "计划")], [true, false, false, false]);
 });
 
-test("with two out, one is let go in the place of either; never two web pages, never one twice", () => {
+test("with two out, one is let go in the place of either; never one twice", () => {
   const pair = two("计划", WEB), next = replaced(pair, "right", "题解");
   assert.deepEqual([shows(next), next.right!.key], [["计划", "题解", "right"], pair.right!.key]);
-  assert.deepEqual([canReplace(pair, "left", WEB2), canReplace(pair, "right", WEB2), canReplace(pair, "left", WEB), canReplace(one("计划"), "left", "题解")], [false, true, false, false]);
-  assert.equal(replaced(pair, "left", WEB2), pair);
+  assert.deepEqual([canReplace(pair, WEB2), canReplace(pair, WEB), canReplace(one("计划"), "题解")], [true, false, false]);
+  assert.deepEqual(shows(replaced(pair, "left", WEB2)), [WEB2, WEB, "left"]);
+  assert.equal(replaced(pair, "left", WEB), pair);
 });
 
 test("closed, the other has the middle; a press in one brings it into use", () => {
@@ -123,7 +123,7 @@ test("a workbench is open whenever its two are what is out, left and right as th
 test("two opened together stand as they were; what is not there any more is left out", () => {
   assert.deepEqual(shows(laid(one("面经"), ["计划", WEB], all)), ["计划", WEB, "left"]);
   assert.deepEqual(shows(laid(EMPTY, ["计划", "题解"], (page) => page !== "计划")), ["题解", null, "left"]);
-  assert.deepEqual(shows(laid(EMPTY, [WEB, WEB2], all)), [WEB, null, "left"]);
+  assert.deepEqual(shows(laid(EMPTY, [WEB, WEB2], all)), [WEB, WEB2, "left"]);
   assert.equal(laid(EMPTY, ["计划", null], () => false), EMPTY);
 });
 
@@ -185,7 +185,7 @@ test("closed and opened again, the middle is as it was, without a word of it in 
   assert.deepEqual([keptInUse("g"), keptBeside("g"), keptTalkAbout("g"), keptTalkAbout("none")], ["talk:c1", "计划", "计划", null]);
   assert.deepEqual(keptAs(restored(keptAs(desk))), keptAs(desk));
   for (const odd of [null, 3, "x", { left: 4, use: "up", last: ["", 2], web: { a: 1 }, talk: "c" }]) assert.deepEqual(keptAs(restored(odd)), keptAs(EMPTY));
-  assert.deepEqual(shows(restored({ left: WEB, right: WEB2, use: "right" })), [WEB, null, "left"]);
+  assert.deepEqual(shows(restored({ left: WEB, right: WEB2, use: "right" })), [WEB, WEB2, "right"]);
 });
 
 test("each page is read where it was in this goal, and follows its page", (t) => {

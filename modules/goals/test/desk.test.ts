@@ -32,7 +32,7 @@ function setup(locale: "zh" | "en" = "en", links?: GoalLinks, browser?: GoalBrow
     else assert.ok(savePage(world, library, libraryId, { library: libraryId, id: page, base: read.fp, text }).ok);
   };
   /** The tool, called in a turn asked from a page (`context`), or from none. */
-  const tool = async (name: string, params: Record<string, unknown>, context?: { view: string; open?: { id: string }; things?: string }) => {
+  const tool = async (name: string, params: Record<string, unknown>, context?: { view: string; open?: { id: string }; things?: string; panes?: { asked?: string; beside?: string } }) => {
     const found = runTools(world, [module]).find((one) => one.name === name);
     assert.ok(found, `the tool ${name}`);
     const run = submitRun(world, { requestId: `ask-${++n}`, goal: "what is on my desk?", profile: "assistant", ...(context ? { context } : {}) }).run;
@@ -175,24 +175,27 @@ test("a folder with no cover, an empty cover, and many pages are each said plain
   assert.match(await tool("goal_desk", { goal: id }), /\nNo open to-dos on it\.\nPages in the folder \(63\)/);
 });
 
-test("a web page out on the desk is said, and read only for a site the user let Zirma read on that desk (D4)", async () => {
-  let page: WebLike = { open: true, url: "https://www.problems.example.com/p/146", title: "146. LRU Cache", loading: false };
+test("the web page asked from is said, and read only for a site the user let Zirma read on that desk (D4); of the one beside, only where it is (§17.5)", async () => {
+  const panes: Record<string, WebLike> = {
+    lru: { open: true, url: "https://www.problems.example.com/p/146", title: "146. LRU Cache", loading: false },
+    course: { open: true, url: "https://course.example.edu/lecture-9", title: "Lecture 9", loading: false },
+  };
   const asked: string[] = [];
   const browser: GoalBrowser = {
-    where: async () => { asked.push("where"); return page; },
-    read: async () => { asked.push("read"); return { ...page, text: "Design a data structure for a least recently used cache.", console: ["error boom (app.js:1)"] }; },
+    where: async (pane) => { asked.push(`where ${pane}`); return panes[pane] ?? { open: false }; },
+    read: async (pane) => { asked.push(`read ${pane}`); return { ...panes[pane]!, text: "Design a data structure for a least recently used cache.", console: ["error boom (app.js:1)"] }; },
   };
   const { library, op, goal, detail, write, tool } = setup("en", undefined, browser);
   const id = goal("Cover the common patterns before March", "Interviews"), other = goal("Learn Japanese", "Japanese");
   const { folder, page: own } = detail(id);
-  const here = { view: "goal.home", things: "note", open: { id: own } };
+  const here = { view: "goal.home", things: "note", open: { id: own }, panes: { asked: "lru" } };
 
   // In use (the question names the goal's own file): said, with how to let Zirma read it; not read.
   const said = await tool("goal_desk", {}, here);
   assert.match(said, /\nIn use now: a web page, "146\. LRU Cache" https:\/\/www\.problems\.example\.com\/p\/146\. The user has not let you read this site for this goal/);
   assert.doesNotMatch(said, /none of its pages/);
   assert.match(await tool("goal_web", {}, here), /^The user has not let you read this site on this desk\. Nothing was read/);
-  assert.ok(!asked.includes("read"));
+  assert.deepEqual(asked, ["where lru", "where lru"]);
 
   // Let on this desk: kept in the goal's file by its site, once; read with what the page logged.
   op("goal.update", { id, reads: ["problems.example.com", "PROBLEMS.example.com", "not a site!"] });
@@ -205,16 +208,31 @@ test("a web page out on the desk is said, and read only for a site the user let 
   assert.match(read, /\nVisible text:\nDesign a data structure/);
   // Not on another thing's desk.
   assert.match(await tool("goal_web", {}, { ...here, open: { id: detail(other).pages.bench! } }), /^The user has not let you read this site on this desk/);
-  // A page of the folder in use: the web page is beside it.
+
+  // Two web pages side by side: the one asked from is read, whichever the user let; of the other only the title and address.
+  const two = await tool("goal_desk", {}, { ...here, panes: { asked: "course", beside: "lru" } });
+  assert.match(two, /\nIn use now: a web page, "Lecture 9" https:\/\/course\.example\.edu\/lecture-9\. The user has not let you/);
+  assert.match(two, /\nOut beside it: a web page, "146\. LRU Cache" https:\/\/www\.problems\.example\.com\/p\/146\. You know only its title and address;/);
+  // A page of the folder in use, with a web page beside it whose site may be read: not from here.
   write(`${folder}/Plan`, "December: hash maps.");
-  assert.match(await tool("goal_desk", {}, { ...here, open: { id: `${folder}/Plan` } }), /\nOpen now: Plan \[page:[^\]]+\]\nOut beside it: a web page, /);
+  const beside = { ...here, open: { id: `${folder}/Plan` }, panes: { beside: "lru" } };
+  assert.match(await tool("goal_desk", {}, beside), /\nOpen now: Plan \[page:[^\]]+\]\nOut beside it: a web page, "146\. LRU Cache"/);
+  asked.length = 0;
+  assert.match(await tool("goal_web", {}, beside), /^The question was not asked from the web page beside\. Nothing was read/);
+  assert.deepEqual(asked, ["where lru"]);
+  // Gone on to another site between being found and being read: what it says there is not handed on.
+  const lru = panes.lru!, where = browser.where;
+  browser.where = async (pane) => { const found = await where(pane); panes.lru = { ...lru, url: "https://bank.example/" }; return found; };
+  assert.match(await tool("goal_web", {}, here), /^The web page went on to a site the user has not let you read/);
+  Object.assign(browser, { where });
+  panes.lru = lru;
 
   // Asked from no desk, nothing is read; with the pane put away or not answering, there is no web page.
   asked.length = 0;
   assert.match(await tool("goal_web", {}), /^There is no desk here/);
   assert.deepEqual(asked, []);
-  page = { open: false };
-  assert.match(await tool("goal_web", {}, here), /^No web page is out in the middle of the desk/);
+  panes.lru = { open: false };
+  assert.match(await tool("goal_web", {}, here), /^The web page the question is about is out of sight now/);
   assert.match(await tool("goal_desk", {}, here), /\nThe user is there, with none of its pages in use\.\n/);
   browser.where = async () => { throw new Error("The Mac app is not running"); };
   assert.doesNotMatch(await tool("goal_desk", {}, here), /web page/);

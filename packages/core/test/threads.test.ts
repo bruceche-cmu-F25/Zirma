@@ -326,11 +326,13 @@ test("a run remembers the page it was asked from and hands it to the engine; a m
   // One click on them says what it asks (explain, translate) and, for a translation, where to.
   const translate = { view: "note.list", selection: { id: "手冲", text: "Swirl gently.", action: "translate", to: "zh" } };
   assert.deepEqual(submitRun(w, { requestId: "r6", goal: "翻成中文", profile: "tasks", context: translate }).run.context, translate);
-  // A page that shows another module's things says whose they are (Goals: a thing's pages are notes).
-  const desk = { view: "goal.home", title: "Goals", open: { id: "目标/面试/计划", title: "计划" }, things: "note" };
+  // A page that shows another module's things says whose they are (Goals: a thing's pages are notes), and which web pages
+  // are in sight, by their panes.
+  const desk = { view: "goal.home", title: "Goals", open: { id: "目标/面试/计划", title: "计划" }, things: "note", panes: { asked: "goal.g1.a1", beside: "goal.g1.b2" } };
   assert.deepEqual(submitRun(w, { requestId: "r7", goal: "这一页还差什么", profile: "tasks", context: desk }).run.context, desk);
   for (const bad of [{ view: "note.list", selection: { id: "a", text: "x".repeat(4001) } }, { view: "note.list", selection: { id: "a", text: 3 } }, { view: "note.list", selection: null }, { view: "Todo List" }, { view: "todo.list", summary: "x".repeat(301) }, { view: "todo.list", selection: {} }, { view: "note.list", open: { id: "" } }, { view: "note.list", open: "手冲" },
     { view: "goal.home", things: "Note" }, { view: "goal.home", things: "" }, { view: "goal.home", things: 3 }, { view: "goal.home", things: "note:x" },
+    { view: "goal.home", panes: "a" }, { view: "goal.home", panes: { asked: "" } }, { view: "goal.home", panes: { beside: "x".repeat(301) } },
     { view: "note.list", open: { id: "x".repeat(1001) } }, { view: "core.voice", spoken: "yes" }, "todo.list", [1],
     { view: "note.list", selection: { id: "a", action: "summarize" } }, { view: "note.list", selection: { id: "a", action: "translate" } },
     { view: "note.list", selection: { id: "a", action: "translate", to: "ja" } }, { view: "note.list", selection: { id: "a", action: "explain", to: "en" } }]) {
