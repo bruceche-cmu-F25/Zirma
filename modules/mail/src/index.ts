@@ -1,5 +1,5 @@
 /** Gmail's recent inbox and previously seen saved or important messages, mirrored for reading on the home node. */
-import { getSettings, listOutbound, localStamp, mailRemindersOn, recordDomainEvent, Refused, withDefaultActor, type World, mailboxNames, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
+import { getSettings, listOutbound, localStamp, mailRemindersOn, recordDomainEvent, Refused, withDefaultActor, type World, defaultMailbox, mailboxNames, defineModule, defineOp, defineQuery, defineTool, ServiceError, Type, type ModuleServices } from "@zirma/module-kit";
 import { archiveOp, deliverArchive, visibleMail } from "./archive.ts";
 import { deliverStar, favoriteOp, starsOnTheirWay } from "./favorites.ts";
 import { BODY_VERSION, INBOX_MAX, readInbox, unescapeHtml } from "./google.ts";
@@ -231,9 +231,7 @@ export function mailboxNamed(world: World, word: string): MailSource & { name: s
 /** The address a new email goes from when none is named (docs/design/mail-accounts.md §4.1): the one the user chose
  * in Settings while it can send, else the first that can. */
 export function defaultSender(world: World): string | null {
-  const senders = mailSources(world).filter((source) => source.canSend).map((source) => source.account);
-  const chosen = getSettings(world).mailboxes.defaultFrom;
-  return senders.find((account) => account.toLowerCase() === chosen) ?? senders[0] ?? null;
+  return defaultMailbox(mailSources(world).filter((source) => source.canSend).map((source) => source.account), getSettings(world).mailboxes.defaultFrom);
 }
 
 const MESSAGE_SUMMARY = "id, account, thread_id, from_name, from_email, subject, snippet, received_at, unread, read_in_alfred, important, starred, category, visible_inbox, local_saved";

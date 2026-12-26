@@ -35,6 +35,9 @@ export interface CalendarEvent {
 /** One connected account's calendars, and how its last read went. */
 export interface CalendarSource {
   account: string;
+  /** What the account is called: the name the user gave its mailbox in Settings, else one worked out from the
+   * address (docs/design/mail-accounts.md §4.1). Absent from an older home node. */
+  name?: string;
   syncedAt: string | null;
   error: string | null;
   /** The account must be connected again in Settings. */

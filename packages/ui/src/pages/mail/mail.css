@@ -12,12 +12,15 @@
 .mail-bar-tools { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .chip.mail-compose { height: 28px; font-size: .75rem; }
 .chip.mail-compose[aria-pressed="true"] { font-weight: 400; }
-/* The Gmail category: a pill like Calendar's calendars (calendar.css `.cal-pick-btn`), at the source row's end. */
-.mail-category { flex: none; margin-left: auto; }
+/* What is chosen from the source, at the row's far end: the mailbox (only with two or more) and the Gmail category,
+   each a pill like Calendar's calendars (calendar.css `.cal-pick-btn`). */
+.mail-picks { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; min-width: 0; margin-left: auto; }
+.mail-category, .mail-mailbox { flex: none; min-width: 0; }
 .choice-trigger.mail-category-pick { min-height: 26px; padding: 0 8px 0 10px; border-radius: 999px; color: var(--copy); font-size: .75rem; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); }
 @media (hover: hover) { .choice-trigger.mail-category-pick:hover { background: var(--wash); color: var(--ink); } }
 .mail-category-pick .choice-value { display: inline-flex; gap: 6px; max-width: 16rem; }
-.mail-category-word { color: var(--muted); }
+.mail-category-word { flex: none; color: var(--muted); }
+.mail-picked { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 @media (pointer: coarse) {
   .mode-switch.mail-filters button, .mail-bar-tools button, .choice-trigger.mail-category-pick { min-height: 44px; }
@@ -48,6 +51,17 @@
 .mail-phone-actions-head button { margin-right: -6px; }
 .mail-phone-draft { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; text-align: left; font-size: .9375rem; }
 .mail-phone-draft svg { width: 18px; height: 18px; color: var(--alf); }
+/* Which mailbox: a short list, the one looked at ticked. */
+.mail-phone-boxes { display: flex; flex-direction: column; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.mail-phone-boxes-word { color: var(--muted); font-size: .75rem; }
+.mail-phone-boxes button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; text-align: left; font-size: .9375rem; }
+.mail-phone-boxes button span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mail-phone-boxes button svg { flex: none; width: 18px; height: 18px; color: var(--alf); stroke-width: 2; }
+.mail-phone-boxes button[aria-pressed="false"] svg { visibility: hidden; }
+.mail-phone-boxes button:active { background: var(--wash); }
+/* One mailbox is looked at alone: the button that holds the choice says so. */
+.mail-phone-row > button[data-narrowed] { position: relative; }
+.mail-phone-row > button[data-narrowed]::after { content: ""; position: absolute; top: 10px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--alf); }
 .mail-phone-actions .source-bar { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line-soft); }
 .mail-phone-actions .source-bar button { margin-left: auto; }
 .mail-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 380px) minmax(0, 1fr); margin: 0 -24px; border-top: 1px solid var(--line-soft); }
@@ -136,6 +150,9 @@
 .mail-draft-title { color: var(--ink); font-size: .875rem; font-weight: 550; }
 .mail-draft-to, .mail-draft-row .mail-snippet { grid-column: 1 / -1; color: var(--muted); font-size: .8125rem; }
 .mail-meta .tag { height: 18px; padding: 0 6px; font-size: .6875rem; }
+/* Which mailbox a message is in, while several are listed together: the quietest words in the row, no colour (a
+   colour here means an area). A long name is cut short; the sender gives way before it does. */
+.mail-box { max-width: 8em; overflow: hidden; color: var(--muted); font-size: .6875rem; white-space: nowrap; text-overflow: ellipsis; }
 .mail-draft, .mail-sent { margin: 18px 0; max-width: 72ch; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; }
 .mail-draft { border: 1px dashed color-mix(in oklch, var(--alf) 45%, transparent); background: var(--alf-soft); animation: draft-in 900ms ease-out both; }
 .mail-draft[data-own] { border-color: var(--line); background: var(--raise); }

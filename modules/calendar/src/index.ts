@@ -284,8 +284,8 @@ export const calendarModule = defineModule({
     "Propose straight away from what they said, without asking first: an event with no end is one hour unless its kind suggests otherwise (an exam is two or three), a part of the day with no hour (\"afternoon\") is a hold over that part, and times are the user's local time. Say what you assumed in the summary; they change it there.",
   ].join(" "),
   snapshot: calendarSnapshot,
-  // Changes on their way to Google are drawn too, and which accounts are connected.
-  snapshotAfter: ["outbound.", "connection."],
+  // Changes on their way to Google are drawn too, which accounts are connected, and what the user calls them.
+  snapshotAfter: ["outbound.", "connection.", "settings."],
   // Its events, to be told about before they start (a day off is not a meeting: the todo list's words say which).
   reminders: {
     read: (world) => ({

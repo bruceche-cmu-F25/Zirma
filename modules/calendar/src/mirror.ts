@@ -3,7 +3,7 @@
  * has just answered with) put events here.
  */
 import type { DatabaseSync } from "node:sqlite";
-import type { World } from "@zirma/module-kit";
+import { getSettings, mailboxNames, type World } from "@zirma/module-kit";
 import type { EventRow } from "./google.ts";
 import type { CalendarSource } from "./types.ts";
 
@@ -24,8 +24,11 @@ export function putEvent(db: DatabaseSync, account: string, event: EventRow): vo
 
 export function calendarSources(world: World): CalendarSource[] {
   let next = 0;
-  return world.db.prepare("SELECT * FROM calendar_sources ORDER BY account").all().map((row) => ({
+  const rows = world.db.prepare("SELECT * FROM calendar_sources ORDER BY account").all();
+  const names = mailboxNames(rows.map((row) => row.account as string), getSettings(world).mailboxes.names);
+  return rows.map((row) => ({
     account: row.account as string,
+    name: names.get(row.account as string)!,
     syncedAt: row.synced_at as string | null,
     error: row.error as string | null,
     reconnect: row.reconnect === 1,

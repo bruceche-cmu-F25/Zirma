@@ -59,7 +59,7 @@ for (const locale of ["en", "zh"]) {
 
     // No text overlaps in the page's top rows, wide or narrow.
     const overlaps = () => page.evaluate(() => {
-      const boxes = [...document.querySelectorAll(".mail-toolbar .source-bar > :is(span:not(.mail-category), button), .mail-compose, .mail-new, .mail-filters button, .mail-category-pick")]
+      const boxes = [...document.querySelectorAll(".mail-toolbar .source-bar > :is(span:not(.mail-picks), button), .mail-compose, .mail-new, .mail-filters button, .mail-category-pick")]
         .map((el) => el.getBoundingClientRect()).filter((box) => box.width && box.height);
       let hits = 0;
       for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {

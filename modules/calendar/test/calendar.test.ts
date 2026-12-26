@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CORE_MIGRATIONS, listEvents as coreEvents, openWorld, splitAnswer, type ToolAnswer, type World } from "@zirma/core";
+import { CORE_MIGRATIONS, listEvents as coreEvents, openWorld, splitAnswer, updateSettings, type ToolAnswer, type World } from "@zirma/core";
 import { ServiceError, type GoogleService } from "@zirma/module-kit";
 import { calendarModule, describeEvents, eventsToday, mapEvent, mirrorWindow, syncCalendar, type CalendarSnapshot } from "../src/index.ts";
 
@@ -62,6 +62,10 @@ test("a sync mirrors the shown calendars of each account that may read them, and
   assert.deepEqual(snapshot.events.map((event) => [event.title, event.calendar, event.k]), [["Dentist", "me@example.com", "blue"], ["Offsite", "Team", "green"]]);
   assert.deepEqual(snapshot.events.map((event) => event.recurring), ["me@example.com:checkups", undefined], "one time of an event that repeats says which");
   assert.equal(snapshot.sources[0].error, null);
+  assert.equal(snapshot.sources[0].name, "example", "an account goes by a name worked out from its address");
+  updateSettings(w, { mailboxes: { names: { "me@example.com": "Home" } } });
+  assert.equal((calendarModule.snapshot!(w) as CalendarSnapshot).sources[0].name, "Home", "or by the one the user gave its mailbox");
+  assert.ok(calendarModule.snapshotAfter?.includes("settings."), "and the page hears of a new name");
   assert.equal(synced(w).length, 1);
 
   await syncCalendar(w, { google }, undefined, NOW + 300_000);

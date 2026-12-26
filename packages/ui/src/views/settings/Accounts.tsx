@@ -3,9 +3,12 @@
  * Connecting opens Google's consent page in the system browser (the Mac app sends window.open there; a plain browser
  * may block it, so the waiting card has a link too). Google redirects back to the home node, which keeps the token in
  * the keychain. This page only starts the sign-in and watches it finish. Only on the Mac that holds the credentials.
+ *
+ * With two or more accounts each has a name, the one Mail and Calendar call it by, and with two or more that can send
+ * one is where a new email goes from (docs/design/mail-accounts.md §4.6). Both are settings kept by address.
  */
 import { useEffect, useRef, useState } from "react";
-import type { ConnectFlow, ConnectStart, GoogleAccount, GoogleCapability, GoogleCheck as Check } from "@zirma/protocol";
+import { defaultMailbox, mailboxNames, type ConnectFlow, type ConnectStart, type GoogleAccount, type GoogleCapability, type GoogleCheck as Check, type MailboxSettings } from "@zirma/protocol";
 import { useClient } from "../../client.tsx";
 import { ACCOUNTS } from "../../coreReads.ts";
 import { useRead } from "../../useRead.ts";
@@ -35,8 +38,23 @@ function say(said: Said): string {
 /** A sign-in in progress: which account it is for ("new" for another one), and its link. */
 interface Pending { flow: ConnectStart; for: string }
 
-/** `setup`: inside the first run (shell/FirstRun.tsx), only connecting; `onConfigured` hears how many accounts there are. */
-export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigured?(n: number): void } = {}) {
+/** What an account is called. Left empty it goes by the name worked out from its address, shown as the hint. Kept
+ * when the field is left, or on Enter; `onSave` answers whether it was (a name that was not stays in the field). */
+function AccountName({ label, name, worked, onSave }: { label: string; name: string; worked: string; onSave(next: string): Promise<boolean> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const keep = () => {
+    if (draft === null) return;
+    if (draft.trim() === name) setDraft(null);
+    else void onSave(draft.trim()).then((saved) => { if (saved) setDraft(null); });
+  };
+  return <input className="model-input set-account-name" aria-label={label} maxLength={40} autoComplete="off" placeholder={worked} value={draft ?? name}
+    onChange={(event) => setDraft(event.target.value)} onBlur={keep}
+    onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); else if (event.key === "Escape") setDraft(null); }} />;
+}
+
+/** `setup`: inside the first run (shell/FirstRun.tsx), only connecting; `onConfigured` hears how many accounts there are.
+ * `mailboxes`: the names the user gave their accounts, and the one a new email goes from (the settings). */
+export function Accounts({ setup, onConfigured, mailboxes }: { setup?: boolean; onConfigured?(n: number): void; mailboxes?: MailboxSettings } = {}) {
   const api = useClient();
   const locale = useLocale();
   const read = useRead(ACCOUNTS);
@@ -122,6 +140,22 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
 
   const google = data?.google;
   const accounts = google ? google.accounts.length : null;
+  const emails = google?.accounts.map((item) => item.email) ?? [];
+  const given = mailboxes?.names ?? {};
+  /** The name `email` goes by when the user gives it none: worked out among all the accounts, the others' names kept. */
+  const worked = (email: string) => {
+    const { [email.toLowerCase()]: _own, ...others } = given;
+    return mailboxNames(emails, others).get(email) ?? email;
+  };
+  const rename = (email: string, name: string) => {
+    const names = { ...given, [email.toLowerCase()]: name };
+    if (!name) delete names[email.toLowerCase()];
+    return api.settings({ mailboxes: { names } }).then(() => { setError(null); return true; }, (reason: Error) => { setError(reason); return false; });
+  };
+  // The same rule as the mail module's: the one chosen while it can send, else the first that can.
+  const senders = (google?.accounts ?? []).filter((item) => item.capabilities.includes("mailSend")).map((item) => item.email).sort();
+  const sendsFrom = defaultMailbox(senders, mailboxes?.defaultFrom);
+  const sendFrom = (email: string) => { api.settings({ mailboxes: { defaultFrom: email } }).then(() => setError(null), (reason: Error) => setError(reason)); };
   // biome-ignore lint/correctness/useExhaustiveDependencies: says the count when it changes
   useEffect(() => { if (accounts !== null) onConfigured?.(accounts); }, [accounts]);
   return (
@@ -159,6 +193,21 @@ export function Accounts({ setup, onConfigured }: { setup?: boolean; onConfigure
           )}
           {checks[item.email] && <div className="set-check small">{checkLines(checks[item.email]).map((line) => <div key={line}>{line}</div>)}</div>}
           {waitingCard(item.email)}
+          {emails.length > 1 && (
+            <div className="set-row sub has-logo set-account-called">
+              <span className="set-name">{t("settings.mailbox.name")}</span>
+              <span className="set-note">{t("settings.mailbox.name.note")}</span>
+              <span className="set-end">
+                {senders.length > 1 && senders.includes(item.email) && (
+                  <button type="button" className="chip" aria-pressed={item.email === sendsFrom} title={t("settings.mailbox.default.note")}
+                    onClick={() => { if (item.email !== sendsFrom) sendFrom(item.email); }}>
+                    {t(item.email === sendsFrom ? "settings.mailbox.default" : "settings.mailbox.makeDefault")}
+                  </button>
+                )}
+                <AccountName label={`${t("settings.mailbox.name")} · ${item.email}`} name={given[item.email.toLowerCase()] ?? ""} worked={worked(item.email)} onSave={(next) => rename(item.email, next)} />
+              </span>
+            </div>
+          )}
           {CAPS.map((cap) => {
             const on = item.capabilities.includes(cap);
             return (

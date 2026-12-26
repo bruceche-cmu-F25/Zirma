@@ -31,8 +31,8 @@ export function CalendarPicker({ sources, hidden, onToggle }: { sources: Calenda
       {open && (
         <div className="cal-card" role="menu" aria-label={t("cal.calendars")}>
           {sources.map((source) => (
-            <div key={source.account} role="group" aria-label={source.account}>
-              {sources.length > 1 && <p className="cal-card-label">{source.account}</p>}
+            <div key={source.account} role="group" aria-label={source.name ?? source.account}>
+              {sources.length > 1 && <p className="cal-card-label" title={source.account}>{source.name ?? source.account}</p>}
               {source.calendars.map((calendar) => {
                 const item = { ...calendar, key: `${source.account}|${calendar.id}` };
                 return (

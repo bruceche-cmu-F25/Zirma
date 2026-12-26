@@ -45,7 +45,7 @@ export {
   setWhole, wholeOf, wholesOf, partsOf, dropParts, PartError, type Part,
   listAutomations, automationName, type AutomationView,
   eventsAbout, latestEventSeq, conversationsAbout, type CoreEvent, type ThingConversation,
-  type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn, mailboxNames,
+  type Area, type ReminderEvent, type ReminderTodo, type ReminderMail, getSettings, mailRemindersOn, defaultMailbox, mailboxNames,
   listAreas, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources,
   REFUSAL_CODES, type RefusalCode,
 } from "@zirma/core";

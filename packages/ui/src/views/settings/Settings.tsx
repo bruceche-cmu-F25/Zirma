@@ -130,7 +130,7 @@ export function Settings({ name, saveName, dockOptions, state, parts }: GeneralP
       {pane("models", local ? <ModelSettings settings={state.settings} /> : remote === null
         ? <p className="quiet" role="status">{t("models.usage.checking")}</p>
         : <SubscriptionUsage />)}
-      {pane("accounts", <><Accounts /><BrowserSites /></>)}
+      {pane("accounts", <><Accounts mailboxes={state.settings.mailboxes} /><BrowserSites /></>)}
       {pane("skills", <Skills />)}
       {pane("connectors", <Connectors />)}
       {pane("web", <WebSettings />)}
