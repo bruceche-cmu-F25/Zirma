@@ -94,6 +94,7 @@
 | [dev-mode.md](dev-mode.md) | 日常对话和开发会话分开：项目、权限模式、worktree、提交和 PR |
 | [dev-terminal-browser.md](dev-terminal-browser.md) | 开发页的终端和浏览器 |
 | [dev-sandbox.md](dev-sandbox.md) | 开发会话的命令放进 macOS 自带的沙箱 |
+| [subagents.md](subagents.md) | 委派：开发会话把查找的事交给从空白开始的子会话，只带结论回来；把关不变，步骤里多一行 |
 
 ## 目标模式
 
