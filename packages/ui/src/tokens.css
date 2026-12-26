@@ -1,5 +1,5 @@
 /*
-  Zirma tokens (colour and motion): the app (packages/ui) and the prototypes (prototype/tokens.css links here) use this one file.
+  Zirma tokens (colour, motion and spacing): the app (packages/ui) and the prototypes (prototype/tokens.css links here) use this one file.
   Background and choices: docs/research/visual-style.md.
 
   After Linear's theme generator: a theme is a few inputs, and every token is derived from them in OKLCH.
@@ -19,6 +19,14 @@
   --ease: cubic-bezier(.23, 1, .32, 1);           /* fast out, slow stop: everything that enters, leaves or changes */
   --ease-fall: cubic-bezier(.55, 0, .75, .2);     /* the figure sinking away, as if by weight; never on UI */
   --ease-spring: cubic-bezier(.34, 1.56, .64, 1); /* the figure's bounce: a hop, a grow; never on UI */
+}
+
+/* ── Spacing ── docs/design/style.md §7.2. Ten steps for padding, margin and gap: 2 to 8 inside a thing, 8 to 16 between
+   the things of one group, 24 and 32 between groups, 48 and 64 between the blocks of a page. Not for sizes, lines or
+   radii. A group reads as one when the distance the eye sees to the next is at least 1.5 times the one inside it. */
+:root {
+  --s-2: 2px; --s-4: 4px; --s-6: 6px; --s-8: 8px; --s-12: 12px;
+  --s-16: 16px; --s-24: 24px; --s-32: 32px; --s-48: 48px; --s-64: 64px;
 }
 
 /* ── Inputs ── */
