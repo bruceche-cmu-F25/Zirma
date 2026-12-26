@@ -28,6 +28,7 @@ import { HandOffCard } from "./HandOff.tsx";
 import { compact, dollars, handOffs, num, phase, shownViews, spent, spentLines, steps, took, type Step } from "./turnFacts.ts";
 import { PERMISSION_ANSWER, Request } from "./Request.tsx";
 import { useAction } from "../shell/useAction.ts";
+import { Fold } from "./Fold.tsx";
 
 /** A command as a step: the command itself, how it ended, and what it printed, folded away. */
 function CommandStep({ step }: { step: Step }) {
@@ -42,11 +43,32 @@ function CommandStep({ step }: { step: Step }) {
   if (!step.output) return <li data-status={step.status}>{line}</li>;
   return (
     <li data-status={step.status}>
-      <details className="step-output">
-        <summary>{line}</summary>
-        <pre>{step.output}</pre>
-      </details>
+      <Fold className="step-output" head={line}><pre>{step.output}</pre></Fold>
     </li>
+  );
+}
+
+/** More steps than this, and a turn's steps fold under one line once it is done: its reply is what is read then. */
+const STEPS_SHOWN = 6;
+
+/** A turn's steps, one a line. Many of them fold under a line that counts them (and those that did not go through):
+ * open while the turn works, shut once it is done, and as the reader leaves it after that. */
+function Steps({ steps, working }: { steps: Step[]; working: boolean }) {
+  const list = (
+    <ol className="steps" aria-label={t("run.steps")}>
+      {steps.map((step) => step.command ? <CommandStep key={step.id} step={step} /> : (
+        <li key={step.id} data-status={step.status}><span aria-hidden="true">{STEP_MARK[step.status] ?? "·"}</span> {step.label}{step.about ? `：${step.about}` : ""}</li>
+      ))}
+    </ol>
+  );
+  if (steps.length <= STEPS_SHOWN) return list;
+  const failed = steps.filter((step) => step.status === "failed").length;
+  return (
+    <Fold className="steps-fold" open={working} head={<>
+      <span>{t("run.stepCount", { n: steps.length })}</span>
+      {failed > 0 && <span className="steps-failed">{t("run.stepsFailed", { n: failed })}</span>}
+      <Icon name="down" />
+    </>}>{list}</Fold>
   );
 }
 
@@ -123,13 +145,7 @@ export const Turn = memo(function Turn({ run, receipts, activity, files, highlig
         <span className="turn-dot" data-phase={dot} data-latest={latest || undefined} aria-hidden="true" />
         <div className="reply-col">
           <div className="reply" data-state={run.state} data-notice-item={outcome ? `result:${run.id}` : undefined}>
-            {runSteps.length > 0 && (
-              <ol className="steps" aria-label={t("run.steps")}>
-                {runSteps.map((step) => step.command ? <CommandStep key={step.id} step={step} /> : (
-                  <li key={step.id} data-status={step.status}><span aria-hidden="true">{STEP_MARK[step.status] ?? "·"}</span> {step.label}{step.about ? `：${step.about}` : ""}</li>
-                ))}
-              </ol>
-            )}
+            {runSteps.length > 0 && <Steps steps={runSteps} working={working} />}
             {answers.map((event) => (
               <p className="answered small" key={event.id}>{String(event.payload.question)} → {event.payload.kind === "permission" ? t(PERMISSION_ANSWER[String(event.payload.answer)] ?? "run.denied") : String(event.payload.answer)}</p>
             ))}

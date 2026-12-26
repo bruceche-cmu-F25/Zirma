@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { cleanTitle, CORE_MIGRATIONS, createRunDrain, getConversation, openWorld, submitRun, updateConversation, type EnginePort, type Run, type World } from "@zirma/core";
+import { addProject, cleanTitle, CORE_MIGRATIONS, createRunDrain, getConversation, openWorld, startSession, submitRun, trustProject, updateConversation, type EnginePort, type Run, type World } from "@zirma/core";
 import { createTitler } from "../src/titles.ts";
 import { titleAsk } from "../src/turn-prompt.ts";
 
-const profiles = { chat: { instructions: "", tools: [] } };
+const profiles = { chat: { instructions: "", tools: [] }, dev: { instructions: "", tools: [], workspace: true, modes: { plan: "", ask: "", edits: "" } } };
 
 /** A world, an engine that replies and names, and a drain that tells the titler. Resolves once titles are asked. */
 function setup(name: (input: { goal: string; reply: string; model: string | null }) => Promise<string>) {
@@ -60,6 +63,27 @@ test("a rename, a second message or a failing model keeps the title there is", a
   await settle();
   assert.equal(getConversation(world, early.conversationId).title, "Named by me");
   assert.deepEqual(asked.map((input) => input.goal), ["first question here", "broken"]);
+});
+
+test("a development session is named after its first reply too; one started under a name of its own keeps it", async (t) => {
+  const { world, asked, settle } = setup(async () => "Sign-in redirect loop");
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "zirma-titles-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const projectId = trustProject(world, addProject(world, { path: dir, name: "Shop" }).id).id;
+
+  const goal = "the sign-in page sends me round in circles after the last change, find out why";
+  const session = startSession(world, { projectId, title: goal, mode: "edits" });
+  submitRun(world, { requestId: "s1", goal, profile: "dev", conversationId: session.id });
+  await settle();
+  assert.equal(getConversation(world, session.id).title, "Sign-in redirect loop");
+
+  // Work handed over: the session is named by the brief's first line, its first message is the whole brief.
+  const brief = "Fix the sign-in loop\n\nThe redirect in src/sign-in.ts goes back to itself.";
+  const handed = startSession(world, { projectId, title: "Fix the sign-in loop", mode: "edits" });
+  submitRun(world, { requestId: "s2", goal: brief, profile: "dev", conversationId: handed.id });
+  await settle();
+  assert.equal(getConversation(world, handed.id).title, "Fix the sign-in loop");
+  assert.deepEqual(asked.map((input) => input.goal), [goal]);
 });
 
 test("a model's title is one clean line, or nothing", () => {

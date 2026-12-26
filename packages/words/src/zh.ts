@@ -202,6 +202,8 @@ export const zh = {
   "run.running": "在办",
   "run.cancelling": "正在停下",
   "run.steps": "办事过程",
+  "run.stepCount": "{n} 步",
+  "run.stepsFailed": "{n} 步没办成",
   "run.allowed": "已允许",
   "run.denied": "没有允许",
   "run.failed": "请求未完成",

@@ -203,6 +203,8 @@ export const en: Record<keyof typeof zh, string> = {
   "run.running": "Working",
   "run.cancelling": "Stopping",
   "run.steps": "Steps",
+  "run.stepCount": "{n} {n|step|steps}",
+  "run.stepsFailed": "{n} failed",
   "run.allowed": "allowed",
   "run.denied": "not allowed",
   "run.failed": "Request failed",
