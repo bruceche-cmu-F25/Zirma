@@ -49,7 +49,7 @@ export function KeptView({ detail, onSource, onReject, onAdopt, onReturn, onDeci
       {asks.map((ask) => (
         <div key={ask.id} className="nt-sug nt-sug-card" role="group" aria-label={t("notes.sug.label")}>
           <Icon name="zirma" />
-          <p className="nt-sug-fact">{ask.replace}</p>
+          <p className="nt-sug-fact">{ask.replace}{ask.find && t("mem.was", { was: ask.find })}</p>
           <div className="nt-tidy-line">
             <p className="nt-sug-why">{ask.reason} · {t("notes.sug.remember")}</p>
             <div className="nt-tidy-acts">

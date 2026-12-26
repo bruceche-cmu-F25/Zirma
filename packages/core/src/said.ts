@@ -17,8 +17,10 @@ export interface SaidHere {
   conversationId: string;
   /** Whether the acting run was asked by the user (not an automation's firing). */
   asked: boolean;
-  /** The user's own messages in this conversation, oldest first, without quoted lines. */
-  words: string[];
+  /** When the message that began the acting run was sent. */
+  at: string;
+  /** The user's own messages in this conversation, oldest first, without quoted lines, and when each was said. */
+  words: Array<{ text: string; at: string }>;
 }
 
 /** A request the home node writes on the user's behalf to have a proposal changed (commands.ts). */
@@ -30,19 +32,20 @@ const own = (text: string) => text.split("\n").filter((line) => !/^\s*>/.test(li
 export function saidHere(world: World): SaidHere | null {
   const runId = coreContext()?.run?.id;
   if (!runId) return null;
-  const run = world.db.prepare("SELECT conversation_id, automation_id, request_id FROM core_runs WHERE id = ?").get(runId);
+  const run = world.db.prepare("SELECT conversation_id, automation_id, request_id, created_at FROM core_runs WHERE id = ?").get(runId);
   if (!run) return null;
   const conversationId = run.conversation_id as string;
-  const rows = world.db.prepare(`SELECT r.created_at AS at, r.rowid AS ord, 0 AS part, r.goal AS text FROM core_runs r
+  const rows = world.db.prepare(`SELECT r.created_at AS at, r.rowid AS ord, 0 AS part, r.goal AS text, r.created_at AS said FROM core_runs r
       WHERE r.conversation_id = ?1 AND r.automation_id IS NULL AND r.request_id NOT LIKE ?2
     UNION ALL
-    SELECT r.created_at, r.rowid, e.seq, json_extract(e.payload, '$.text') FROM core_events e JOIN core_runs r ON r.id = e.run_id
+    SELECT r.created_at, r.rowid, e.seq, json_extract(e.payload, '$.text'), e.at FROM core_events e JOIN core_runs r ON r.id = e.run_id
       WHERE r.conversation_id = ?1 AND e.kind = 'run.steered' AND e.actor = 'user'
     ORDER BY 1, 2, 3`).all(conversationId, REVISION);
   return {
     runId, conversationId,
     asked: run.automation_id === null && !String(run.request_id).endsWith(REVISION.slice(1)),
-    words: rows.map((row) => own(String(row.text ?? ""))).filter(Boolean),
+    at: run.created_at as string,
+    words: rows.map((row) => ({ text: own(String(row.text ?? "")), at: row.said as string })).filter((one) => one.text),
   };
 }
 
@@ -56,9 +59,10 @@ export function plainSaid(text: string): string {
  * almost anything a person says. */
 export const QUOTE_MIN = 3;
 
-/** Whether `quote` is part of one message the user wrote: the same characters in the same order, within one message. */
-export function userSaid(said: Pick<SaidHere, "words"> | null, quote: string): boolean {
+/** When the user wrote `quote`: the last of their messages it is part of (the same characters in the same order, within
+ * one message). Null when it is in none of them: those are not the user's words. */
+export function whenSaid(said: Pick<SaidHere, "words"> | null, quote: string): string | null {
   const wanted = plainSaid(quote);
-  if (!said || wanted.length < QUOTE_MIN) return false;
-  return said.words.some((words) => plainSaid(words).includes(wanted));
+  if (!said || wanted.length < QUOTE_MIN) return null;
+  return said.words.findLast((one) => plainSaid(one.text).includes(wanted))?.at ?? null;
 }

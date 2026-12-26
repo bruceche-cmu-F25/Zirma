@@ -50,9 +50,23 @@ test("a fact the user said is written during the run and is one of its receipts;
   assert.doesNotMatch(file(), /续费/);
   assert.deepEqual(receipts(next.id), ["note.suggested"]);
   // What the user said in an earlier turn of the same conversation still counts.
-  assert.match(call(next.id, "note_remember", { fact: "12 月 3 日飞大阪，去出差", quote: "我 12 月 3 日飞大阪" }), /already|Noted/);
+  assert.match(call(next.id, "note_remember", { fact: "12 月 3 日飞大阪，去出差", quote: "我 12 月 3 日飞大阪", replaces: "12 月 3 日飞大阪" }), /^Changed/);
   const suggestion = world.db.prepare("SELECT state FROM note_suggestions WHERE kind = 'remember'").all();
   assert.equal(suggestion.length, 1);
+});
+
+test("forgotten and said right in one message, or in the next: the new fact is written and the old one stays out", (t) => {
+  const { ask, finish, call, file } = open(t);
+  const run = ask("研究组例会固定在每周二下午三点");
+  const three = { fact: "研究组例会固定在每周二下午三点", quote: "例会固定在每周二下午三点" }, four = { fact: "研究组例会固定在每周二下午四点", quote: "例会固定在每周二下午四点" };
+  assert.match(call(run.id, "note_remember", three), /^Noted/);
+  finish(run.id);
+  const next = ask("三点那条忘掉，例会固定在每周二下午四点", { in: run.conversationId });
+  assert.match(call(next.id, "note_forget", { fact: three.fact }), /^Forgotten/);
+  assert.match(call(next.id, "note_remember", three), /took that back/, "said before the user asked to forget it");
+  assert.match(call(next.id, "note_remember", four), /^Noted/);
+  assert.match(file(), /四点/);
+  assert.doesNotMatch(file(), /三点/);
 });
 
 test("an automation's firing has nobody speaking: it can only ask, and cannot forget; a development session has neither tool", (t) => {

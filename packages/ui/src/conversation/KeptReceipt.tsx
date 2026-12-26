@@ -2,6 +2,7 @@
  *
  *   ✓ Noted: flying to Osaka on December 3   Undo        the user said it; written at once
  *   – Taken back: flying to Osaka on December 3   Restore
+ *   ✓ Changed to: lives in Berlin (was: lives in Rome)   Undo        it took the place of a line that no longer holds
  *   ? Note: flying to Osaka on December 3 (from a mail)   Yes  No     read elsewhere; asked first
  *   ✓ Forgotten: …   Put back
  *
@@ -24,6 +25,8 @@ export function KeptReceipt({ memory }: { memory: MemoryReceipt }) {
   const entry = useEntryState(entryId);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const was = memory.how === "forgot" ? undefined : memory.was;
+  const noted: Key = was ? "mem.changed" : "mem.noted";
 
   const shape = ((): Shape => {
     const flips = (undone: boolean, undo: Key, redo: Key, quietUndo = false): Shape["acts"] =>
@@ -34,13 +37,13 @@ export function KeptReceipt({ memory }: { memory: MemoryReceipt }) {
     if (memory.how === "asked") {
       // Not read yet, or still waiting: the question. A suggestion that is gone was never taken.
       if (asked === undefined || asked?.state === "open") {
-        return { s: "asked", lead: "mem.ask", acts: asked ? [{ label: "mem.yes", run: decide(memory.suggestion, true) }, { label: "mem.no", quiet: true, run: decide(memory.suggestion, false) }] : [] };
+        return { s: "asked", lead: was ? "mem.askChange" : "mem.ask", acts: asked ? [{ label: "mem.yes", run: decide(memory.suggestion, true) }, { label: "mem.no", quiet: true, run: decide(memory.suggestion, false) }] : [] };
       }
       if (asked?.state !== "accepted") return { s: "declined", lead: "mem.declined", acts: [] };
       // A yes that left no change to flip is still a yes.
-      if (!asked.entry) return { s: "kept", lead: "mem.noted", acts: [] };
+      if (!asked.entry) return { s: "kept", lead: noted, acts: [] };
     }
-    return entry?.undone ? { s: "undone", lead: "mem.undone", acts: flips(true, "mem.undo", "mem.restore") } : { s: "kept", lead: "mem.noted", acts: flips(false, "mem.undo", "mem.restore") };
+    return entry?.undone ? { s: "undone", lead: "mem.undone", acts: flips(true, "mem.undo", "mem.restore") } : { s: "kept", lead: noted, acts: flips(false, "mem.undo", "mem.restore") };
   })();
 
   const act = (run: () => Promise<unknown>) => {
@@ -57,6 +60,7 @@ export function KeptReceipt({ memory }: { memory: MemoryReceipt }) {
     <li className="kept" data-s={shape.s}>
       {t(shape.lead)}
       <a className="fact" href={`#${new URLSearchParams({ p: "note.list", item: memory.page })}`}>{memory.fact}</a>
+      {was && (shape.s === "kept" || shape.s === "asked") && <span className="src">{t("mem.was", { was })}</span>}
       {shape.s === "asked" && memory.how === "asked" && memory.from && <span className="src">{t("mem.from", { from: memory.from })}</span>}
       {shape.acts.length > 0 && (
         <span className="acts">

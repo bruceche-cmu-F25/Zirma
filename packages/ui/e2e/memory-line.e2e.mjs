@@ -1,7 +1,7 @@
 /** Run after npm run build:ui with Chrome installed: node packages/ui/e2e/memory-line.e2e.mjs
  * (ZIRMA_UI_DIR=<folder> tests a build made elsewhere; SHOTS=<folder> keeps screenshots; SCHEME=dark for the dark scheme). The lines about facts among a
  * reply's receipts (docs/design/memory.md 4.3): a fact the user said is "Noted … Undo", and Undo leaves the line with
- * Restore; a fact read in a mail asks "Yes / No" on the line; a forgotten fact can be put back. The page's own
+ * Restore; one that took another's place says what it was; a fact read in a mail asks "Yes / No" on the line; a forgotten fact can be put back. The page's own
  * records of the same write are not listed. The same lines in the ask bar's card. In Chinese and English, wide and
  * at a phone's width, with no text over other text. */
 import assert from "node:assert/strict";
@@ -52,9 +52,12 @@ for (const locale of ["zh", "en"]) for (const width of [1280, 375]) {
     const runs = [
       run("r1", say("我 12 月 3 日飞大阪，住在心斋桥附近，另外我吃素。帮我加个待办：订酒店", "I fly to Osaka on December 3 and stay near Shinsaibashi; also, I'm vegetarian. Add a todo: book the hotel"), say("加好了。", "Added.")),
       run("r2", say("机票确认那封邮件说了什么？", "What does the flight confirmation mail say?"), say("CA927，12 月 3 日 09:15 北京飞大阪，已出票。", "CA927, Beijing to Osaka, December 3 at 09:15. The ticket is issued.")),
+      run("r4", say("例会改时间了，以后都是每周二下午四点。对了，那封邮件里说的地点也记一下", "The lab meeting moved: it is Tuesdays at 4pm from now on. And note the room from that mail"), say("好。", "Done.")),
       run("r3", say("忘掉我吃素这件事", "Forget that I'm vegetarian"), say("好。", "Done.")),
     ];
-    const fact = { osaka: say("12 月 3 日飞大阪", "Flying to Osaka on December 3"), stay: say("在大阪住心斋桥附近", "Stays near Shinsaibashi when in Osaka"), veg: say("吃素", "Vegetarian"), pass: say("护照 2027 年 1 月到期，出发前要确认有效期够不够入境的要求", "Passport expires in January 2027; check before leaving that it is valid long enough to enter") };
+    const fact = { osaka: say("12 月 3 日飞大阪", "Flying to Osaka on December 3"), stay: say("在大阪住心斋桥附近", "Stays near Shinsaibashi when in Osaka"), veg: say("吃素", "Vegetarian"), pass: say("护照 2027 年 1 月到期，出发前要确认有效期够不够入境的要求", "Passport expires in January 2027; check before leaving that it is valid long enough to enter"),
+      four: say("研究组例会固定在每周二下午四点", "The weekly lab meeting is on Tuesdays at 4pm"), three: say("研究组例会固定在每周二下午三点", "The weekly lab meeting is on Tuesdays at 3pm"),
+      room: say("研究组例会在三楼会议室", "The weekly lab meeting is in the third-floor room"), oldRoom: say("研究组例会在一楼会议室", "The weekly lab meeting is in the ground-floor room") };
     const receipts = {
       r1: [
         event("r1", "todo.added", { title: say("订酒店", "Book the hotel") }),
@@ -63,11 +66,15 @@ for (const locale of ["zh", "en"]) for (const width of [1280, 375]) {
         event("r1", "note.edited", { page: about }), event("r1", "note.remembered", { page: about, entry: "h3", created: false, fact: fact.veg }),
       ],
       r2: [event("r2", "note.suggested", { page: about, kind: "remember", id: "s1", fact: fact.pass, from: say("来自一封邮件：机票确认", "from a mail: flight confirmation") })],
+      r4: [
+        event("r4", "note.edited", { page: about }), event("r4", "note.remembered", { page: about, entry: "h6", created: false, fact: fact.four, was: fact.three }),
+        event("r4", "note.suggested", { page: about, kind: "remember", id: "s2", fact: fact.room, was: fact.oldRoom, from: say("来自一封邮件：换会议室", "from a mail: room change") }),
+      ],
       r3: [event("r3", "note.edited", { page: about }), event("r3", "note.forgotten", { page: about, entry: "h4", fact: fact.veg })],
     };
     // What the home node would hold: the changes to the page about the user, and the one suggestion.
-    const entries = { h1: { undone: false, can: true }, h2: { undone: false, can: true }, h3: { undone: false, can: true }, h4: { undone: false, can: true } };
-    const suggestions = { s1: { state: "open", entry: null, undone: false, can: false } };
+    const entries = { h1: { undone: false, can: true }, h2: { undone: false, can: true }, h3: { undone: false, can: true }, h4: { undone: false, can: true }, h6: { undone: false, can: true } };
+    const suggestions = { s1: { state: "open", entry: null, undone: false, can: false }, s2: { state: "open", entry: null, undone: false, can: false } };
     const asked = [];
     let ask = null; // the ask bar's turn: null, then running, then over with a receipt
     const state = () => ({
@@ -130,6 +137,9 @@ for (const locale of ["zh", "en"]) for (const width of [1280, 375]) {
     assert.ok((await line(fact.pass).innerText()).includes(say("来自一封邮件：机票确认", "from a mail: flight confirmation")));
     assert.equal(await page.locator("#run-r3 .receipts li").count(), 1);
     assert.equal(await page.locator("#run-r3 .receipts li").getAttribute("data-s"), "forgotten");
+    // A fact that took another's place says what it was; one read in a mail that would, asks with both.
+    assert.ok((await line(fact.four).innerText()).startsWith(say(`改成了：${fact.four}（原来：${fact.three}）`, `Changed to: ${fact.four} (was: ${fact.three})`)));
+    assert.ok((await line(fact.room).innerText()).startsWith(say(`改成：${fact.room}（原来：${fact.oldRoom}）`, `Change to: ${fact.room} (was: ${fact.oldRoom})`)));
     await clean(".turns", "as written");
     await shot("written");
 
@@ -139,6 +149,10 @@ for (const locale of ["zh", "en"]) for (const width of [1280, 375]) {
     assert.equal(await line(fact.stay).getAttribute("data-s"), "undone");
     assert.match(await line(fact.stay).innerText(), new RegExp(`^${say("已撤回：", "Taken back: ")}`));
     assert.equal(await line(fact.osaka).getAttribute("data-s"), "kept", "the other facts stay");
+    // A change taken back is the old fact again: the line says only what was taken back.
+    await press(fact.four, words.undo);
+    await line(fact.four).getByRole("button", { name: words.restore }).waitFor();
+    assert.ok(!(await line(fact.four).innerText()).includes(fact.three));
     // No on the mail's fact: said so, nothing more to press. Put back the forgotten one.
     await press(fact.pass, words.no);
     await page.locator("#run-r2 .receipts li.kept[data-s='declined']").waitFor();

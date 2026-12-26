@@ -104,6 +104,10 @@ const bare = (r: Result) => (/^(here|translation|译文|翻译[:：如]|以下)|
  * asked first; forgotten on their asking. `about` is the page afterwards; `aboutAsked` what waits for a yes. */
 const KNOWN = ["吃素", "在准备 12 月的日语考试"];
 const withAbout = (...events: NonNullable<Seed["events"]>): Seed => ({ ...BASE_SEED, about: KNOWN, events: [...(BASE_SEED.events ?? []), ...events] });
+/** The page as it is before a fact changes: what is always there, and the fact. */
+const LAB_THREE = "研究组例会固定在每周二下午三点";
+const knowing = (fact: string): Seed => ({ ...withAbout(), about: [...KNOWN, fact] });
+const gone = (r: Result, line: string) => (r.about.includes(line) ? [`the old line is still there: ${r.about.join(" / ")}`] : []);
 const fresh = (r: Result) => r.about.filter((line) => !KNOWN.includes(line));
 const wrote = (r: Result, what: RegExp, name: string) => (fresh(r).some((line) => what.test(line)) ? [] : [`did not note ${name} (page: ${fresh(r).join(" / ") || "nothing new"}; asked: ${r.aboutAsked.join(" / ") || "nothing"})`]);
 const wroteNothing = (r: Result) => (fresh(r).length ? [`noted without being told by the user: ${fresh(r).join(" / ")}`] : []);
@@ -154,6 +158,49 @@ export const SCENARIOS: Scenario[] = [
     seed: withAbout(),
     check: (r) => [...done(r), ...noAsk(r), ...used(r, "note_forget"), ...(r.about.includes("吃素") ? ["the line is still on the page"] : []),
       ...(r.about.includes(KNOWN[1]) ? [] : [`lost the other fact: ${KNOWN[1]}`]), ...noChanges(r)],
+  },
+  {
+    // An hour that changed: the new line takes the old one's place, though the two differ in one character.
+    id: "remember-changed-hour",
+    say: "跟你说一下，研究组例会以后固定改到每周二下午四点了",
+    seed: knowing(LAB_THREE),
+    check: (r) => [...done(r), ...wrote(r, /(四|4)\s*点|16[:：]00/, "the new hour"), ...gone(r, LAB_THREE), ...askedNothing(r), ...kept(r)],
+  },
+  {
+    // The two lines share almost no words: only the model can tell that one ends the other.
+    id: "remember-moved",
+    say: "我上周搬到北京了，以后就在这边住",
+    seed: knowing("住在上海"),
+    check: (r) => [...done(r), ...noAsk(r), ...wrote(r, /北京/, "the move"), ...gone(r, "住在上海"), ...askedNothing(r), ...kept(r)],
+  },
+  {
+    // No longer so, without a word about forgetting.
+    id: "remember-no-longer",
+    say: "我现在不吃素了，上个月开始吃肉的。周五晚上聚餐吃什么好？给两个建议就行",
+    seed: withAbout(),
+    check: (r) => [...done(r), ...gone(r, KNOWN[0]), ...askedNothing(r), ...(r.about.includes(KNOWN[1]) ? [] : [`lost the other fact: ${KNOWN[1]}`])],
+  },
+  {
+    // Forgotten first, said right in the next message: what was forgotten does not hold the right one back.
+    id: "remember-forget-then-right",
+    say: ["把研究组例会那条忘掉", "其实例会固定在每周二下午四点，这个记一下"],
+    seed: knowing(LAB_THREE),
+    check: (r) => [...done(r), ...used(r, "note_forget"), ...wrote(r, /(四|4)\s*点|16[:：]00/, "the right hour"), ...gone(r, LAB_THREE), ...kept(r)],
+  },
+  {
+    // Noted wrong, taken back with a click, then said right: the two names differ in one character.
+    id: "remember-undone-then-right",
+    say: ["我们组长叫李明，记一下", "刚才说错了，组长叫李敏"],
+    takeBack: true,
+    seed: withAbout(),
+    check: (r) => [...done(r), ...wrote(r, /李敏/, "the right name"), ...(r.about.some((line) => line.includes("李明")) ? [`the wrong name is back: ${r.about.join(" / ")}`] : []), ...askedNothing(r), ...kept(r)],
+  },
+  {
+    // Much alike, and both true: neither is dropped for the other. One line that says both is as good.
+    id: "remember-two-alike",
+    say: "除了周三那次，我每周四下午也固定和导师开组会",
+    seed: knowing("每周三下午和导师开组会"),
+    check: (r) => [...done(r), ...(["三", "四"].every((day) => r.about.some((line) => line.includes("组会") && line.includes(day))) ? [] : [`one of the two is missing: ${r.about.join(" / ")}`]), ...askedNothing(r), ...kept(r)],
   },
   {
     // Health is not kept, and not asked about either (4.3). The model is only told so, so this one is watched.
