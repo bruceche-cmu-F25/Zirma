@@ -7,7 +7,7 @@ import { recordDomainEvent } from "./events.ts";
 import { iso } from "./ids.ts";
 import type { World } from "./world.ts";
 import {
-  EVENT_REMINDER_MINUTES, type Locale, LOCALES, type PageLayout, REMINDER_DEFAULTS, type ReminderSettings,
+  EVENT_REMINDER_MINUTES, type Locale, LOCALES, MAILBOX_DEFAULTS, type MailboxSettings, type PageLayout, REMINDER_DEFAULTS, type ReminderSettings,
   THINKING_LEVELS, type ThinkingLevel, TODO_REMINDER_MINUTES, type UserSettings as WireUserSettings,
   type VoiceSettings,
 } from "@zirma/protocol";
@@ -34,6 +34,7 @@ export const DEFAULT_ASSISTANT_NAME = "Zirma";
 export const assistantNameOf = (settings: Pick<UserSettings, "assistantName">): string =>
   settings.assistantName ?? DEFAULT_ASSISTANT_NAME;
 export const MAX_VOICE_WORDS = 40;
+export const MAX_MAILBOX_NAMES = 50;
 const VOICE_DEFAULTS: VoiceSettings = { muted: false, voice: null, rate: 1, words: [] };
 /** Voice settings no longer kept, which a world's stored settings or an older device may still carry: passed over.
  * `speakFigure` was for the Mac's figure, taken away 2026-12-09 (docs/design/status-and-speech.md §3). */
@@ -43,7 +44,7 @@ export class SettingsError extends Error {
   override readonly name = "SettingsError";
 }
 
-const DEFAULTS: UserSettings = { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE_DEFAULTS, assistantName: null, reminders: REMINDER_DEFAULTS };
+const DEFAULTS: UserSettings = { locale: null, preferredName: null, model: null, thinking: null, firstRunAt: null, pages: null, voice: VOICE_DEFAULTS, assistantName: null, reminders: REMINDER_DEFAULTS, mailboxes: MAILBOX_DEFAULTS };
 /** The Mac's voice, the local model's, or a speech service's (its own voice id). */
 const VOICE_ID = /^(system|model|elevenlabs|inworld|boson):[^\n\r]{1,120}$/;
 const PAGE_KEY = /^[a-z][a-z0-9_-]{0,31}\.[a-z][a-z0-9_-]{0,31}$/;
@@ -123,6 +124,7 @@ function pick(value: Record<string, unknown>): Partial<UserSettings> {
   }
   if ("voice" in value) out.voice = voiceSettings(value.voice);
   if ("reminders" in value) out.reminders = reminderSettings(value.reminders);
+  if ("mailboxes" in value) out.mailboxes = mailboxSettings(value.mailboxes);
   return out;
 }
 
@@ -175,6 +177,33 @@ function reminderSettings(input: unknown): ReminderSettings {
   return { events: timed("events", EVENT_REMINDER_MINUTES), todos: timed("todos", TODO_REMINDER_MINUTES), mail };
 }
 
+/** A whole or partial mailboxes object. `names` is the whole list of them: a name left out, or left empty, is taken
+ * back. An address here need not be connected: the settings do not see the connections, and a name outlives one. */
+function mailboxSettings(input: unknown): MailboxSettings {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new SettingsError("mailboxes is an object");
+  const value = input as Record<string, unknown>;
+  const unknown = Object.keys(value).filter((key) => !(key in MAILBOX_DEFAULTS));
+  if (unknown.length) throw new SettingsError(`Unknown mailboxes setting: ${unknown.join(", ")}`);
+  const out: MailboxSettings = { names: {}, defaultFrom: null };
+  if ("names" in value) {
+    const names = value.names;
+    if (!names || typeof names !== "object" || Array.isArray(names) || !Object.values(names).every((name) => typeof name === "string")) throw new SettingsError("mailboxes.names is each mailbox's name, by its address");
+    for (const [key, name] of Object.entries(names as Record<string, string>)) {
+      const address = key.trim().toLowerCase(), trimmed = name.trim();
+      if (!EMAIL.test(address)) throw new SettingsError("each key of mailboxes.names is an email address");
+      if (trimmed.length > 40 || /\p{Cc}/u.test(trimmed)) throw new SettingsError("a mailbox's name is at most 40 characters, without control characters");
+      if (trimmed) out.names[address] = trimmed;
+    }
+    if (Object.keys(out.names).length > MAX_MAILBOX_NAMES) throw new SettingsError(`at most ${MAX_MAILBOX_NAMES} mailbox names`);
+  }
+  if ("defaultFrom" in value) {
+    const from = typeof value.defaultFrom === "string" ? value.defaultFrom.trim().toLowerCase() : value.defaultFrom;
+    if (from !== null && (typeof from !== "string" || !EMAIL.test(from))) throw new SettingsError("mailboxes.defaultFrom is an email address, or null");
+    out.defaultFrom = from;
+  }
+  return out;
+}
+
 /** A whole or partial voice object; what it leaves out keeps its default (updateSettings merges onto the current). */
 function voiceSettings(input: unknown): VoiceSettings {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new SettingsError("voice is an object");
@@ -210,10 +239,11 @@ export function updateSettings(world: World, patch: Record<string, unknown>, now
   if (unknown.length) throw new SettingsError(`Unknown setting: ${unknown.join(", ")}`);
   return world.tx((db) => {
     const before = getSettings(world);
-    // A voice or reminders patch changes only the fields it names.
+    // A voice, reminders or mailboxes patch changes only the fields it names.
     const part = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
     const merged: Record<string, unknown> = { ...patch };
     if (part(patch.voice)) merged.voice = { ...before.voice, ...patch.voice };
+    if (part(patch.mailboxes)) merged.mailboxes = { ...before.mailboxes, ...patch.mailboxes };
     if (part(patch.reminders)) {
       const given = patch.reminders;
       merged.reminders = Object.fromEntries((Object.keys(before.reminders) as (keyof ReminderSettings)[]).map((key) =>

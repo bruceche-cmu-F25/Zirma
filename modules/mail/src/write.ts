@@ -5,7 +5,7 @@
  * asked to look in Sent.
  */
 import { deliveryState, enqueueOutbound, localeOf, Refused, userLocale, type Locale, type Outbound, type World, defineOp, defineTool, Type, type Delivered, type GoogleSession, type ModuleServices } from "@zirma/module-kit";
-import { getMail } from "./index.ts";
+import { defaultSender, getMail, mailboxNamed, mailboxesHolding, mailFor, mailSources } from "./index.ts";
 import type { SendInput } from "./types.ts";
 
 export type { SendInput } from "./types.ts";
@@ -83,20 +83,22 @@ export const mailOps = [
 const NO_SEND = "The user has not let Zirma send from this account. Tell them they can turn on “Gmail: send for you” in Settings; meanwhile you can show the draft in the conversation.";
 
 /** The account an email goes from, or refused with what is wrong (docs/design/mail-accounts.md §4.2). A reply goes from the
- * account the message came to: its thread is that account's. A new one goes from the account the run names, or else
- * from the first that can send, the one the Mail page's own new email starts from (a default the user picks is not
- * built yet). The proposal says who it is from, and so does the text a revision starts from. */
+ * account the message came to: its thread is that account's. A new one goes from the mailbox the run names (by its
+ * name or its address), or else from the user's default, the one the Mail page's own new email starts from. The
+ * proposal says who it is from, and so does the text a revision starts from. */
 function sendingAccount(world: World, from: string | undefined, original: { account: string } | null): { account: string } {
-  const accounts = world.db.prepare("SELECT account FROM mail_sources WHERE can_send = 1 ORDER BY account").all().map((row) => row.account as string);
-  const named = from?.trim() ? checkAddress(from) ?? from.trim() : null;
+  const accounts = mailSources(world).filter((source) => source.canSend).map((source) => source.account);
+  // An address is taken as it is written, so one that is not connected is told apart from one that may not send.
+  const named = from?.trim() ? checkAddress(from) ?? mailboxNamed(world, from).account : null;
   if (original) {
     if (named && named !== original.account) throw new Refused("invalid", `A reply goes from the account the message came to, ${original.account}: leave out from.`);
     if (!accounts.includes(original.account)) throw new Refused("no_permission", NO_SEND);
     return { account: original.account };
   }
   if (!named) {
-    if (!accounts.length) throw new Refused("no_permission", NO_SEND);
-    return { account: accounts[0] };
+    const account = defaultSender(world);
+    if (!account) throw new Refused("no_permission", NO_SEND);
+    return { account };
   }
   if (accounts.includes(named)) return { account: named };
   const known = world.db.prepare("SELECT 1 FROM mail_sources WHERE account = ?").get(named);
@@ -112,12 +114,12 @@ export const mailWriteTools = [
       "Send an email from the user's Gmail, or reply to one in its thread (reply_to: its id from mail_list).",
       "Only through `propose`: the user reads the whole email and it goes out only when they accept.",
       "Write it in the user's voice and language; a reply goes to the sender with “Re:” unless you say otherwise.",
-      "A reply goes from the account the message came to; a new email from `from` when the user names one of their addresses, else from their first.",
+      "A reply goes from the account the message came to; a new email from `from` when the user names one of their mailboxes, else from their default.",
     ].join(" "),
     level: "external",
     parameters: Type.Object({
       reply_to: Type.Optional(Type.String({ maxLength: 64, description: "The id of the message this answers" })),
-      from: Type.Optional(Type.String({ maxLength: 320, description: "For a new email: which of the user's addresses it goes from" })),
+      from: Type.Optional(Type.String({ maxLength: 320, description: "For a new email: the mailbox it goes from, by its name or its address" })),
       to: Type.Optional(Type.Array(Type.String({ maxLength: 254 }), { maxItems: 20, description: "Addresses; for a reply, the sender if left out" })),
       cc: Type.Optional(Type.Array(Type.String({ maxLength: 254 }), { maxItems: 20 })),
       subject: Type.Optional(Type.String({ maxLength: 500, description: "For a reply, “Re: …” if left out" })),
@@ -126,7 +128,9 @@ export const mailWriteTools = [
     describe: (_world, params) => params.subject ?? params.reply_to ?? "",
     execute: () => "Sending email is never done directly: put this call in `propose`, and it is sent when the user accepts.",
     pin(world, params) {
-      const original = params.reply_to ? getMail(world, params.reply_to) : null;
+      // An id that two mailboxes hold: `from` says which message is answered, as it says where the answer goes from.
+      const inNamed = params.reply_to && params.from?.trim() && mailboxesHolding(world, params.reply_to).length > 1;
+      const original = !params.reply_to ? null : inNamed ? getMail(world, params.reply_to, mailboxNamed(world, params.from!).account) : mailFor(world, params.reply_to, undefined, "from");
       if (params.reply_to && !original) throw new Refused("missing", `No message ${params.reply_to} in the inbox mirror. Use mail_list.`);
       const { account } = sendingAccount(world, params.from, original);
       const to = (params.to?.length ? params.to : original ? [original.fromEmail] : []).map((address) => checkAddress(address) ?? address);

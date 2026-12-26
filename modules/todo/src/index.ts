@@ -1,6 +1,6 @@
 import { ASSISTANT_ACTOR, areaName, askedWith, describeAreas, lastChangesOf, listAreas, localDate, Refused, userLocale, type World, defineModule, defineOp, defineTool, Type } from "@zirma/module-kit";
 import {
-  acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
+  acceptTodo, addFromNote, addTodo, sameTodo, todosForProposedEvents, completeTodo, deleteTodo, formatTodo, getTodoSettings, listTodos, mailRef, MIGRATIONS, moveTodosOutOfArea, resolveTodo, setTodoSettings, suggestTodo, todoRevision,
   takeBackTodo, updateTodo, type Todo, MAX_WAITING_ON,
 } from "./domain.ts";
 import { isDayOff, type TodoSnapshot } from "./types.ts";
@@ -263,6 +263,7 @@ export const todoModule = defineModule({
         due: DateField("The date it has to be done by, as YYYY-MM-DD in the user's local timezone, when the mail gives one"),
         area: AreaField,
         mailId: Type.String({ minLength: 1, maxLength: 64, pattern: "^[A-Za-z0-9_-]+$", description: "The message's id, from mail_list" }),
+        mailbox: Type.Optional(Type.String({ maxLength: 320, pattern: "^[^\\s@<>:]+@[^\\s@<>:]+$", description: "With more than one mailbox: the address of the one the message is in, from mail_list's first line" })),
         subject: Type.String({ maxLength: 200, description: "The message's subject, as mail_list gave it" }),
       }),
       describe: (_world, params) => params.title,
@@ -270,7 +271,7 @@ export const todoModule = defineModule({
         try {
           const result = suggestTodo(world, {
             title: params.title, due: params.due, area: params.area,
-            source: { kind: "mail", ref: `mail:${params.mailId}`, label: params.subject || params.title },
+            source: { kind: "mail", ref: mailRef(params.mailId, params.mailbox), label: params.subject || params.title },
           });
           return `Suggested ${formatTodo(result)}`;
         } catch (error) {

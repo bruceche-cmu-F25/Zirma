@@ -105,6 +105,27 @@ test("a run suggests through todo_suggest, unattended too, and sees suggestions 
   assert.deepEqual(listEvents(w).events.filter((entry) => entry.kind === "todo.sources_set").map((entry) => entry.payload), [{ fromCalendar: "all", was: "allday" }]);
 });
 
+test("a suggestion says which mailbox its mail is in when there are several; one mail is one source however it was written down", () => {
+  const w = world();
+  const suggest = runTools(w, [todoModule], { askFor: [] }).find((tool) => tool.name === "todo_suggest")!;
+  const say = (params: Record<string, unknown>) => String(suggest.execute({ subject: "Form", ...params }, new AbortController().signal));
+  const refs = () => listTodos(w).map((todo) => todo.source?.ref);
+
+  assert.match(say({ title: "Submit the form", mailId: "m1", mailbox: "Me@School.example" }), /^Suggested /);
+  assert.deepEqual(refs(), ["mail:me@school.example:m1"]);
+  assert.match(say({ title: "Again", mailId: "m1", mailbox: "me@school.example" }), /already suggested/);
+  assert.match(say({ title: "Again", mailId: "m1" }), /already suggested/, "the same mail with its mailbox left out");
+  assert.match(say({ title: "Pay the deposit", mailId: "m1", mailbox: "me@gmail.com" }), /^Suggested /, "another mailbox's m1 is another mail");
+
+  // A mail suggested before mailboxes were told apart, or while there was one: not suggested again under its mailbox.
+  assert.match(say({ title: "Book the room", mailId: "m2" }), /^Suggested /);
+  assert.match(say({ title: "Again", mailId: "m2", mailbox: "me@gmail.com" }), /already suggested/);
+  assert.match(say({ title: "Longer id", mailId: "xm2" }), /^Suggested /, "an id that only ends the same is another mail");
+  assert.deepEqual(refs().sort(), ["mail:m2", "mail:me@gmail.com:m1", "mail:me@school.example:m1", "mail:xm2"]);
+
+  assert.throws(() => say({ title: "x", mailId: "m9", mailbox: "school" }), /Invalid parameters/, "the mailbox is its address: a name can change");
+});
+
 // A weekly class on Tuesdays and Thursdays at 19:00, as Google hands it over: one event a time, the same `recurring`.
 const at = (date: string, hour: number) => { const [y, m, d] = date.split("-").map(Number); return new Date(y, m - 1, d, hour).toISOString(); };
 const classes = (dates: string[], patch: Partial<SourceEvent> = {}): SourceEvent[] => dates.map((date) =>
