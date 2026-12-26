@@ -4,6 +4,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { coreContext } from "./context.ts";
 import { iso, newId } from "./ids.ts";
+import { THOUGHT_CHARS } from "./thoughts.ts";
 import { nowOf, type World } from "./world.ts";
 import type { Actor, CoreEvent } from "@zirma/protocol";
 import { runIs } from "@zirma/protocol";
@@ -19,6 +20,9 @@ export interface EventInput {
 }
 
 const MAX_PAYLOAD = 16_000;
+/** The one kind that may hold more: a thought's words, which the core has already cut to `THOUGHT_CHARS`
+ * (thoughts.ts). Written as JSON a character takes at most six; the rest is its few small fields. */
+const MAX_THOUGHT_PAYLOAD = THOUGHT_CHARS * 6 + 1_000;
 const KIND = /^[a-z][a-z_]*\.[a-z][a-z_]*$/;
 
 export class RunLeaseLostError extends Error {
@@ -30,7 +34,7 @@ export class RunLeaseLostError extends Error {
 export function appendEvent(db: DatabaseSync, input: EventInput): CoreEvent {
   if (!KIND.test(input.kind) || input.kind.length > 64) throw new Error(`Invalid event kind: ${input.kind}`);
   const payload = JSON.stringify(input.payload);
-  if (payload.length > MAX_PAYLOAD) throw new Error("Event payload too large");
+  if (payload.length > (input.kind === "run.thought" ? MAX_THOUGHT_PAYLOAD : MAX_PAYLOAD)) throw new Error("Event payload too large");
   const context = coreContext();
   const event = {
     id: newId(),
@@ -164,13 +168,13 @@ export function listRunReceipts(world: World, runIds: readonly string[]): Record
   return receipts;
 }
 
-/** How each run went: its steps, views it opened, work it handed to a development session, questions and answers, what the user added
- * while it worked, and what it ran on, by run id.
+/** How each run went: its steps, what the model thought between them, views it opened, work it handed to a development session,
+ * questions and answers, what the user added while it worked, and what it ran on, by run id.
  */
 export function listRunActivity(world: World, runIds: readonly string[]): Record<string, CoreEvent[]> {
   const activity: Record<string, CoreEvent[]> = {};
   const rows = world.db.prepare(`SELECT * FROM core_events WHERE run_id IN (SELECT value FROM json_each(?))
-    AND kind IN ('run.step', 'run.view', 'run.handoff', 'run.waiting', 'run.answered', 'run.steered', 'run.usage') ORDER BY seq`).all(JSON.stringify(runIds));
+    AND kind IN ('run.step', 'run.thought', 'run.view', 'run.handoff', 'run.waiting', 'run.answered', 'run.steered', 'run.usage') ORDER BY seq`).all(JSON.stringify(runIds));
   for (const event of rows.map(toEvent)) (activity[event.runId!] ??= []).push(event);
   return activity;
 }

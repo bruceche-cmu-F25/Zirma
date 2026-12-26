@@ -433,7 +433,7 @@ export interface ConversationDetail {
   files?: Record<string, FileInfo[]>;
   /** Per run: its receipts (the events it wrote). */
   receipts: Record<string, CoreEvent[]>;
-  /** Per run: how it went (`run.step`, `run.view`, `run.handoff`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
+  /** Per run: how it went (`run.step`, `run.thought`, `run.view`, `run.handoff`, `run.waiting`, `run.answered`, `run.steered`, `run.usage`), oldest first. */
   activity: Record<string, CoreEvent[]>;
   /** The last turn's run id when it can be regenerated or edited right now (POST /api/runs/:id/again); null when it
    * cannot. Absent from an older home node. */

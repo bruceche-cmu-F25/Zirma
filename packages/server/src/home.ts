@@ -218,8 +218,8 @@ export function openHome(options: HomeOptions): Home {
     if (!world.db.isOpen) return;
     try {
       const done = tidyWorld(world);
-      if (done.outputs || done.commands || done.tickets) {
-        options.log?.(`upkeep: dropped what ${done.outputs} old command(s) printed, ${done.commands} old command record(s) and ${done.tickets} old job ticket(s)`);
+      if (done.outputs || done.thoughts || done.commands || done.tickets) {
+        options.log?.(`upkeep: dropped what ${done.outputs} old command(s) printed, the words of ${done.thoughts} old thought(s), ${done.commands} old command record(s) and ${done.tickets} old job ticket(s)`);
       }
     } catch (error) { options.log?.(`upkeep: ${error instanceof Error ? error.message : String(error)}`); }
   };

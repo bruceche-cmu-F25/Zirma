@@ -13,7 +13,7 @@ import { heldRevisions, mergeState } from "./stateMerge.ts";
 
 /** A run's own progress: recorded for the conversation it is in (which follows the events itself), and changes
  * nothing the state holds. A working run records dozens of them, so the state is not read again for each. */
-const NOT_STATE = new Set(["run.step", "run.usage"]);
+const NOT_STATE = new Set(["run.step", "run.thought", "run.usage"]);
 
 export interface Zirma {
   state: StateResponse | null;

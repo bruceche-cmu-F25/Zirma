@@ -8,6 +8,8 @@
  *   who                  reply with the thread, whether history came along, the model, and this pid
  *   slow                 wait up to 2 s for the user to steer; reply with what they said
  *   external <tool>      call a tool of its own: report it to the core, run it only on a go, then say how it went
+ *   think <words>        think <words>, then a thought it hands over no words of, then reply
+ *   muse                 start a thought and never end it; when aborted, report the thought as far as it got
  *   anything else        reply "echo: <goal>"
  * It keeps a "warm" set of threads, reports usage, answers models, and on
  * release or shutdown records what it closed (in --log, if given).
@@ -19,6 +21,7 @@ const send = (message: ToParent) => process.send?.(message);
 const waiting = new Map<string, (value: unknown) => void>();
 const warm = new Set<string>();
 const steers = new Map<string, string>();
+const musing = new Set<string>();
 const log = process.argv.includes("--log") ? process.argv[process.argv.indexOf("--log") + 1] : null;
 const note = (line: string) => { if (log) appendFileSync(log, `${process.pid} ${line}\n`); };
 let calls = 0;
@@ -36,6 +39,7 @@ process.on("message", async (message: ToWorker) => {
   }
   if (message.type === "abort") {
     if (process.argv.includes("--stubborn-seen")) return;
+    if (musing.delete(message.run)) send({ type: "thought", run: message.run, text: "half a thou", ms: 70 });
     send({ type: "error", run: message.run, message: "aborted", code: "timeout" });
     return;
   }
@@ -85,6 +89,12 @@ process.on("message", async (message: ToWorker) => {
     }
     send({ type: "after", run, step: verdict.step, result: { ok: true } });
     send({ type: "done", run, reply: "external allowed" });
+  } else if (goal.startsWith("think ")) {
+    send({ type: "thought", run, text: goal.slice("think ".length), ms: 12 });
+    send({ type: "thought", run, text: "", ms: 3, hidden: true });
+    send({ type: "done", run, reply: "thought it over" });
+  } else if (goal === "muse") {
+    musing.add(run);
   } else if (goal === "slow") {
     for (let i = 0; i < 40 && !steers.has(run); i++) await new Promise((resolve) => setTimeout(resolve, 50));
     send({ type: "done", run, reply: steers.has(run) ? `you added: ${steers.get(run)}` : "nobody added anything" });
