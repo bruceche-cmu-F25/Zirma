@@ -187,7 +187,7 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 /* Sidebar: pages, then conversations. Folds away entirely (the top bar has the button). */
 .sidebar[data-visible] { grid-area: nav; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; z-index: 5; background: var(--paper); border-right: 1px solid var(--line-soft); }
 .sidebar:not([data-visible]) { display: contents; }
-.nav { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; gap: 1px; padding: 10px 8px 10px; background: var(--paper); overflow-y: auto; overflow-x: hidden; }
+.nav { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-8); background: var(--paper); overflow-y: auto; overflow-x: hidden; }
 /* A page with its own side column (PageDef.side, Notes) slides it in where the pages list was; the list slides out
    to the left. Two views of one column, not a mode: leaving the page slides the list back. */
 .side-views { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; }
@@ -200,7 +200,7 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .side-page { transform: translateX(28px); }
 .side-views[data-swap] .side-nav { transform: translateX(-28px); }
 .side-views[data-swap] .side-page { transform: none; opacity: 1; visibility: visible; transition-duration: 220ms, 160ms, 0s; transition-delay: 0s, 70ms, 0s; }
-.side-back { flex: none; display: flex; align-items: center; gap: 6px; height: 32px; margin: 10px 8px 2px; padding: 0 8px 0 4px; border-radius: 8px; color: var(--ink); font-size: .875rem; font-weight: 600; text-align: left; }
+.side-back { flex: none; display: flex; align-items: center; gap: var(--s-6); height: 32px; margin: var(--s-8) var(--s-8) var(--s-2); padding: 0 var(--s-8) 0 var(--s-4); border-radius: 8px; color: var(--ink); font-size: .875rem; font-weight: 600; text-align: left; }
 @media (hover: hover) { .side-back:hover { background: var(--wash); } }
 .side-back svg { width: 16px; height: 16px; color: var(--muted); }
 .side-back span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -209,9 +209,14 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
   .side-view, .side-views[data-swap] .side-nav, .side-page { transform: none; transition: opacity 120ms ease, visibility 0s linear 120ms; }
   .side-views[data-swap] .side-page, .side-views:not([data-swap]) .side-nav { transition: opacity 120ms ease, visibility 0s linear 0s; }
 }
-.nav-top { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 4px 0 10px; }
-.nav-group { display: flex; flex-direction: column; gap: 1px; }
-.nav-label { padding: 12px 9px 4px; color: var(--muted); font-size: .75rem; }
+.nav-top { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-4); padding: var(--s-4) 0 var(--s-8); }
+.nav-group { display: flex; flex-direction: column; gap: var(--s-2); }
+/* A group's name belongs to the rows under it (docs/design/style.md §7.2): 24 over it and 4 under, so it is about
+   twice as far from the group before as from its own first row, and further than two rows are from each other. One
+   that starts the list has the column's own padding over it. The 9px at its sides is the rows' (.nav-item, .conv),
+   which the Code sidebar's rows are tuned to: not a step, left as it is for now. */
+.nav-label { padding: var(--s-24) 9px var(--s-4); color: var(--muted); font-size: .75rem; }
+.nav > .nav-group:first-child .nav-label { padding-top: var(--s-12); }
 .nav-item { position: relative; width: 100%; height: 32px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 9px; border-radius: 8px; color: var(--copy); font-size: .875rem; text-align: left; white-space: nowrap; }
 @media (hover: hover) { .nav-item:hover { background: var(--wash); } }
 .nav-item[aria-current="page"] { background: var(--wash); color: var(--ink); font-weight: 500; }
@@ -220,7 +225,7 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .nav-item .count { margin-left: auto; }
 .nav-item .nav-fresh { flex: none; margin-left: auto; }
 .nav-item .nav-fresh + .count { margin-left: 6px; }
-.nav-spacer { flex: 1; min-height: 12px; }
+.nav-spacer { flex: 1; min-height: var(--s-12); }
 .conv-list { display: flex; flex-direction: column; gap: 1px; margin-bottom: 6px; }
 .conv-list li { position: relative; display: flex; align-items: center; }
 .conv { width: 100%; height: 32px; display: flex; align-items: center; gap: 9px; padding: 0 9px; border-radius: 8px; color: var(--copy); font-size: .8125rem; text-align: left; }
@@ -233,10 +238,10 @@ main.page[data-held] > .page-body { overflow: visible; } /* over `.page[data-bar
 .conv-list li:hover .archive, .archive:focus-visible { opacity: 1; }
 .conv-list li:hover .time { visibility: hidden; }
 /* Settings, under whichever list the sidebar shows; no line over it. */
-.side-foot { flex: none; padding: 6px 8px 8px; }
+.side-foot { flex: none; padding: var(--s-6) var(--s-8) var(--s-8); }
 .side-foot .connection { min-width: 0; margin: 0 0 0 auto; padding: 0; }
 .side-foot .connection b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.nav-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 2px 0 0; }
+.nav-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-6); padding: var(--s-6) var(--s-2) 0 0; }
 .connection { display: flex; align-items: center; gap: 7px; padding: 0 9px; color: var(--muted); font-size: .75rem; }
 .view-btns { flex: none; display: flex; align-items: center; gap: 2px; }
 .view-btns .scheme svg { width: 16px; height: 16px; }
@@ -1484,12 +1489,13 @@ svg[data-box="24"] { stroke-width: 1.92; }
    match, the section names and the foot one step up too. Wider, so a longer name still fits beside its icon. */
 @media (max-width: 700px) {
   .sidebar[data-visible] { width: min(340px, 88vw); }
-  .sidebar .nav { padding: 6px 12px 12px; gap: 2px; }
-  .sidebar .nav-top { padding: 2px 0 6px; }
+  .sidebar .nav { padding: var(--s-6) var(--s-12) var(--s-12); gap: var(--s-2); }
+  .sidebar .nav-top { padding: var(--s-2) 0 var(--s-6); }
   .sidebar .nav-top .icon-btn { width: 44px; height: 44px; margin-right: -6px; }
   .sidebar .nav-top .icon-btn svg { width: 22px; height: 22px; }
-  .sidebar .nav-group { gap: 2px; }
-  .sidebar .nav-label { padding: 14px 12px 4px; font-size: .8125rem; }
+  .sidebar .nav-group { gap: var(--s-2); }
+  .sidebar .nav-label { padding: var(--s-32) var(--s-12) var(--s-4); font-size: .8125rem; }
+  .sidebar .nav > .nav-group:first-child .nav-label { padding-top: var(--s-12); }
   .sidebar .nav-item { height: 48px; gap: 14px; padding: 0 12px; border-radius: 12px; font-size: 1.0625rem; }
   .sidebar .nav-item svg { flex: none; width: 22px; height: 22px; }
   .sidebar .nav-item .count { font-size: .875rem; }
@@ -1497,7 +1503,7 @@ svg[data-box="24"] { stroke-width: 1.92; }
   .sidebar .conv .time { font-size: .75rem; }
   .sidebar .nav-project-name { font-size: .8125rem; }
   .sidebar .nav-project .conv { height: 44px; padding-left: 28px; }
-  .sidebar .nav-foot { padding: 10px 0 4px; }
+  .sidebar .nav-foot { padding: var(--s-8) 0 var(--s-4); }
   .sidebar .connection { padding: 0 12px; font-size: .875rem; gap: 8px; }
   .sidebar .nav-foot .scheme { width: 44px; height: 44px; border-radius: 10px; }
   .sidebar .nav-foot .scheme svg { width: 20px; height: 20px; }
