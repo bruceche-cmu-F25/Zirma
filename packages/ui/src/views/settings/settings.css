@@ -9,6 +9,23 @@
    scrolls sideways instead of wrapping or squeezing a name. */
 .set-tabs { flex: none; display: flex; gap: 4px; margin-inline: var(--set-inset); padding-top: 8px; border-bottom: 1px solid var(--line-soft); overflow-x: auto; scrollbar-width: none; }
 .set-tabs::-webkit-scrollbar { display: none; }
+/* Where the row goes on past an edge it fades out there, so a name the edge cuts reads as more to scroll to and not as
+   a broken one. The fade follows the scrolling (a scroll timeline, which is idle while everything fits); a browser
+   without one keeps the plain cut. */
+@property --set-tabs-before { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --set-tabs-after { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  .set-tabs {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--set-tabs-before), #000 calc(100% - var(--set-tabs-after)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--set-tabs-before), #000 calc(100% - var(--set-tabs-after)), transparent);
+    animation: set-tabs-more linear both; animation-timeline: scroll(self inline);
+  }
+}
+@keyframes set-tabs-more {
+  from { --set-tabs-before: 0px; --set-tabs-after: 32px; }
+  12%, 88% { --set-tabs-before: 32px; --set-tabs-after: 32px; }
+  to { --set-tabs-before: 32px; --set-tabs-after: 0px; }
+}
 .set-tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 9px; color: var(--muted); font-size: .875rem; white-space: nowrap; }
 .set-tab svg { width: 16px; height: 16px; }
 @media (hover: hover) { .set-tab:hover { color: var(--ink); } }
