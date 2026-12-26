@@ -2,13 +2,14 @@
  * to go on, and goes by the world's clock. So these tests let time pass by moving the clock, and never write the
  * core's tables. The engine is a stand-in that waits until it is stopped, or asks the user. */
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  claimNextRun, CORE_MIGRATIONS, createRunDrain, getRun, heartbeatRun, openWorld, requestCancel, RUN_LEASE_MS, runState, submitRun, sweepRuns,
-  type EnginePort, type RunProfile, type RunTool, type World,
+  addProject, claimNextRun, CORE_MIGRATIONS, createRunDrain, GATE_TELL, getRun, heartbeatRun, openWorld, requestCancel, RUN_LEASE_MS, runState, startSession,
+  submitRun, sweepRuns, trustProject,
+  type EnginePort, type EngineRequest, type RunProfile, type RunTool, type World,
 } from "../src/index.ts";
 
 /** A world whose clock stands still until the test moves it on: `later(ms)` lets that much time pass. */
@@ -134,4 +135,80 @@ test("a run asks before it reads Zirma's own data, though nobody passed the fold
   // Nobody is there, so what would ask is refused; no protectedDirs are given.
   await createRunDrain(w, engine, { owner: "home", profiles: { away: { instructions: "", tools: [], unattended: true } }, scratch: [scratch] }).kick();
   assert.deepEqual(went, [false, true], "the world asks (and so is refused); the rest of the temporary folder is free");
+});
+
+/** A development session in a project of one file, and the profiles a home node would give: one that may hand
+ * lookups over, and an everyday one that says so by mistake. */
+function session(t: { after(fn: () => void): void }) {
+  const { w } = clocked();
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "zirma-delegate-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src", "app.ts"), "x\n");
+  const project = trustProject(w, addProject(w, { path: dir }).id);
+  const told = { instructions: "You are looking something up for another assistant." };
+  const both: Record<string, RunProfile> = {
+    developer: { instructions: "", tools: [], workspace: true, delegate: told },
+    chat: { instructions: "", tools: [], delegate: told },
+  };
+  return { w, dir, both, told, conversationId: startSession(w, { title: "Review", projectId: project.id }).id };
+}
+const stepsOf = (w: World, runId: string) => getRun(w, runId).events.filter((event) => event.kind === "run.step").map((event) => event.payload);
+
+test("a development session's turn may hand a lookup over: the request says so, and the steps keep the delegation and what was done in it (subagents.md §4.3)", { timeout: 10_000 }, async (t) => {
+  const { w, dir, both, told, conversationId } = session(t);
+  const given: Record<string, EngineRequest["delegate"]> = {};
+  const went: Record<string, unknown> = {};
+  const engine: EnginePort = {
+    submit: async (request) => {
+      given[request.goal] = request.delegate;
+      const hand = await request.external.before({ kind: "delegate", title: "Where it starts", brief: "Find the entry point.", name: "delegate" });
+      went[request.goal] = hand.go ? true : hand.tell;
+      if (!hand.go) return { reply: "ok" };
+      const read = await request.external.before({ kind: "look", how: "read", path: join(dir, "src", "app.ts"), name: "read", under: hand.step });
+      request.external.after(read.step, { ok: true });
+      request.external.after(hand.step, { ok: true, conclusion: "src/app.ts:1", spent: { model: "provider/small", input: 900, output: 40, cost: 0.002 } });
+      return { reply: "ok" };
+    },
+  };
+  const asked = submitRun(w, { requestId: "r1", conversationId, goal: "session", profile: "developer" }).run;
+  const everyday = submitRun(w, { requestId: "r2", goal: "everyday", profile: "chat" }).run;
+  await createRunDrain(w, engine, { owner: "home", profiles: both }).kick();
+  assert.deepEqual(given, { session: told, everyday: undefined }, "only a development session is told it may");
+  assert.deepEqual(went, { session: true, everyday: GATE_TELL.noDelegate }, "and the gate refuses it anywhere else");
+
+  const steps = stepsOf(w, asked.id);
+  const hand = String(steps[0].step);
+  assert.deepEqual(steps.map(({ step, ms, ...rest }) => ({ ...rest, own: step === hand, timed: typeof ms === "number" })), [
+    { tool: "delegate", kind: "delegate", label: "Look into", about: "Where it starts", status: "started", brief: "Find the entry point.", own: true, timed: false },
+    { tool: "read", kind: "look", label: "Read file", about: join("src", "app.ts"), status: "started", under: hand, own: false, timed: false },
+    { tool: "read", kind: "look", label: "Read file", about: join("src", "app.ts"), status: "done", under: hand, own: false, timed: false },
+    {
+      tool: "delegate", kind: "delegate", label: "Look into", about: "Where it starts", status: "done", own: true, timed: true,
+      conclusion: "src/app.ts:1", spent: { model: "provider/small", input: 900, output: 40, cost: 0.002 },
+    },
+  ]);
+  assert.deepEqual(stepsOf(w, everyday.id).map((step) => [step.kind, step.status]), [["delegate", "declined"]]);
+});
+
+test("a turn cancelled while a delegation is open: the delegation and the call running in it end as interrupted (engine-seam.md §3.1.1)", { timeout: 10_000 }, async (t) => {
+  const { w, dir, both, conversationId } = session(t);
+  let reading = false;
+  const engine: EnginePort = {
+    submit: async (request, signal) => {
+      const hand = await request.external.before({ kind: "delegate", title: "Where it starts", brief: "Find the entry point." });
+      await request.external.before({ kind: "look", how: "read", path: join(dir, "src", "app.ts"), under: hand.step });
+      reading = true;
+      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    },
+  };
+  const { run } = submitRun(w, { requestId: "r1", conversationId, goal: "look around", profile: "developer" });
+  const done = createRunDrain(w, engine, { owner: "home", profiles: both, heartbeatMs: 1e9 }).kick();
+  await until(() => reading);
+  requestCancel(w, run.id);
+  await done;
+  assert.equal(runState(w, run.id), "cancelled");
+  assert.deepEqual(stepsOf(w, run.id).map((step) => [step.kind, step.status, typeof step.under]), [
+    ["delegate", "started", "undefined"], ["look", "started", "string"], ["delegate", "interrupted", "undefined"], ["look", "interrupted", "string"],
+  ]);
 });

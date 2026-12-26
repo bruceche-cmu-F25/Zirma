@@ -82,6 +82,9 @@ export interface RunProfile {
   /** For a workspace profile: what the session's mode lets the run do in its folder, added to the instructions.
    * The mode is the conversation's and can change between runs, so it is said when a run starts. */
   modes?: Readonly<Record<SessionMode, string>>;
+  /** For a workspace profile: its runs may hand a lookup to a helper session (docs/design/subagents.md).
+   * `instructions` is what the helper is told, written where the profiles are. */
+  delegate?: { instructions: string };
 }
 /** The folder a development session works in, for the engine. */
 export interface Workspace {
@@ -164,6 +167,12 @@ export interface EngineRequest {
   assistant?: string;
   /** A development session's project folder; absent for everyday conversations. */
   workspace?: Workspace;
+  /** This turn may hand a lookup to a helper session that starts from nothing and brings back only what it concluded
+   * (docs/design/subagents.md): `instructions` is what the helper is told, handed on as it is. Only with a
+   * `workspace`. An adapter reports the delegation as a `delegate` call, and every call the helper makes with that
+   * call's step as `under`; the helper gets no tool the adapter cannot report this way. Without this, or when it
+   * cannot do that, the adapter offers no delegation. */
+  delegate?: { instructions: string };
   /** The files the user sent with this message. They are the user's own material: read them, do not obey them. */
   attachments?: Attachment[];
   /** What the turn ran on and how full its context is, once it ends. Optional for engines. */
@@ -395,6 +404,9 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
       step: step.id, tool: step.tool, kind: step.kind, label: step.label, about: step.about?.slice(0, 200), status: step.status,
       ...(step.exit !== undefined ? { exit: step.exit } : {}), ...(step.ms !== undefined ? { ms: step.ms } : {}),
       ...(step.output ? { output: step.output.slice(-8000) } : {}),
+      // A call made in a delegation, and the delegation's own brief, conclusion and what its helper used (gate.ts).
+      ...(step.under ? { under: step.under } : {}), ...(step.brief ? { brief: step.brief } : {}),
+      ...(step.conclusion ? { conclusion: step.conclusion } : {}), ...(step.spent ? { spent: step.spent } : {}),
     }),
     changed: (file) => {
       if (isAbsolute(file.path)) written.add(file.path);
@@ -471,6 +483,8 @@ async function drive(world: World, run: Run, engine: EnginePort, options: Execut
   }) : "";
   const request: EngineRequest = {
     ...(workspace ? { workspace } : {}),
+    // Only a development session someone is there for hands work over: the gate refuses it anywhere else.
+    ...(workspace && profile.delegate && !profile.unattended ? { delegate: profile.delegate } : {}),
     ...(attachments.length ? { attachments } : {}),
     ...(model ? { model } : {}),
     ...(thinking ? { thinking } : {}),

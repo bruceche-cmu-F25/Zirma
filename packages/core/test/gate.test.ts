@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  createExternalGate, decideCall, englishGateWords, GATE_TELL, readOnlyByHints, realPath, sensitivePath,
+  createExternalGate, decideCall, DELEGATE_LIMITS, englishGateWords, GATE_TELL, readOnlyByHints, realPath, sensitivePath,
   type ExternalCall, type GateDeps, type GateRequest, type GateStep, type SessionMode, type Situation,
 } from "../src/index.ts";
 
@@ -168,6 +168,30 @@ test("「以后都允许」: a connector's tool offers its name as the grant, an
   assert.equal(verdict(save, situation(null, { tools: ["notes/save_note"], unattended: true })), "free", "the user said always");
   assert.equal(verdict({ kind: "tool", tool: "delete_note", server: "notes" }, situation(null, { tools: ["notes/save_note"] })), "ask", "only that tool");
   assert.equal(verdict({ kind: "tool", tool: "save_note", server: "other" }, situation(null, { tools: ["notes/save_note"] })), "ask", "only on that server");
+});
+
+test("handing a lookup over (subagents.md §4.3): free in a development session in any mode, refused anywhere else and from inside a delegation", () => {
+  const hand: ExternalCall = { kind: "delegate", title: "Where sign-in lives", brief: "Find where a sign-in is checked." };
+  for (const mode of ["plan", "ask", "edits"] as const) assert.deepEqual(decideCall(hand, situation(mode)), { verdict: "free" }, mode);
+  const refused = { verdict: "refuse", tell: GATE_TELL.noDelegate };
+  assert.deepEqual(decideCall(hand, situation(null)), refused, "an everyday conversation");
+  assert.deepEqual(decideCall(hand, situation(null, { unattended: true })), refused, "an automation's run");
+  assert.deepEqual(decideCall(hand, situation("edits", { unattended: true })), refused, "nobody there, even in a project");
+  assert.deepEqual(decideCall({ ...hand, under: "step-1" }, situation("edits")), refused, "a helper hands nothing on");
+});
+
+test("a call made in a delegation is decided as the session's own: `under` changes no verdict", () => {
+  const calls: ExternalCall[] = [
+    look(join(root, "src", "app.ts")), look(join(base, "secrets", "key.txt")), look(join(home, ".ssh", "config")), look(base, "search"),
+    { kind: "change", how: "edit", path: join(root, "src", "app.ts") }, { kind: "change", how: "write", path: join(base, "away.txt") },
+    { kind: "command", command: "npm test" },
+    { kind: "tool", tool: "save", server: "notes" }, { kind: "tool", tool: "lookup", server: "notes", hints: { readOnly: true } },
+    { kind: "resource", how: "read", uri: "note://today" },
+  ];
+  const situations = [situation(null), situation(null, { unattended: true }), situation("plan"), situation("ask"), situation("edits")];
+  for (const call of calls) for (const s of situations) {
+    assert.deepEqual(decideCall({ ...call, under: "step-1" }, s), decideCall(call, s), `${call.kind} in ${s.project?.mode ?? "everyday"}`);
+  }
 });
 
 /** A run's gate with stand-ins: what it asked, recorded and kept. `answers` are given in turn, or held open. */
@@ -335,4 +359,103 @@ test("a background command a Zirma tool starts is decided like the engine's own 
   assert.equal(await harness(null).gate.command("?", "npm run dev"), "deny");
   assert.equal(await harness("ask", { unattended: true }).gate.command("?", "npm run dev"), "deny");
   assert.deepEqual(run.steps, []);
+});
+
+test("a delegation: its step keeps the title and the brief, the calls made in it name it, and its end keeps what came back and what it used", async () => {
+  const run = harness("plan");
+  const hand = await run.gate.before({ kind: "delegate", title: "  Where sign-in lives ", brief: "Find where a sign-in is checked.", name: "delegate" });
+  assert.equal(hand.go, true);
+  const inside = await run.gate.before({ kind: "look", how: "read", path: join(root, "src", "app.ts"), name: "read", under: hand.step });
+  run.gate.after(inside.step, { ok: true });
+  // The session's own call, made while the delegation is open, names no delegation.
+  const own = await run.gate.before({ kind: "look", how: "list", path: root, name: "ls" });
+  run.gate.after(own.step, { ok: true });
+  run.gate.after(hand.step, { ok: true, conclusion: "It is checked in src/app.ts:1.", spent: { model: "provider/small", input: 1200, output: 300, cacheRead: 0, cost: 0.004 } });
+  assert.deepEqual(run.asked, [], "handing over asks nobody");
+  assert.deepEqual(run.receipts, [], "and leaves no receipt: it changed nothing");
+  assert.deepEqual(run.steps, [
+    { id: hand.step, tool: "delegate", kind: "delegate", label: "Look into", about: "Where sign-in lives", brief: "Find where a sign-in is checked.", status: "started" },
+    { id: inside.step, tool: "read", kind: "look", label: "Read file", about: join("src", "app.ts"), under: hand.step, status: "started" },
+    { id: inside.step, tool: "read", kind: "look", label: "Read file", about: join("src", "app.ts"), under: hand.step, status: "done" },
+    { id: own.step, tool: "ls", kind: "look", label: "List folder", about: ".", status: "started" },
+    { id: own.step, tool: "ls", kind: "look", label: "List folder", about: ".", status: "done" },
+    {
+      id: hand.step, tool: "delegate", kind: "delegate", label: "Look into", about: "Where sign-in lives", status: "done", ms: 0,
+      conclusion: "It is checked in src/app.ts:1.", spent: { model: "provider/small", input: 1200, output: 300, cacheRead: 0, cost: 0.004 },
+    },
+  ]);
+});
+
+test("a call in a delegation still asks, one question at a time; a refused delegation is declined with its brief and opens nothing", async () => {
+  const run = harness("ask", { answers: ["deny"] });
+  const hand = await run.gate.before({ kind: "delegate", title: "Keys", brief: "Read the key." });
+  const read = await run.gate.before({ kind: "look", how: "read", path: join(base, "secrets", "key.txt"), under: hand.step });
+  assert.deepEqual(read, { step: read.step, go: false, tell: GATE_TELL.denied });
+  assert.equal(run.asked.length, 1, "a helper's read outside the project asks like any other");
+  assert.deepEqual(run.steps.at(-1), { id: read.step, tool: "read", kind: "look", label: "Read file", about: join(base, "secrets", "key.txt"), under: hand.step, status: "declined" });
+
+  const everyday = harness(null);
+  const refused = await everyday.gate.before({ kind: "delegate", title: "Keys", brief: "Read the key." });
+  assert.deepEqual(refused, { step: refused.step, go: false, tell: GATE_TELL.noDelegate });
+  assert.deepEqual(everyday.steps, [{ id: refused.step, tool: "delegate", kind: "delegate", label: "Look into", about: "Keys", brief: "Read the key.", status: "declined" }]);
+  everyday.gate.after(refused.step, { ok: true, conclusion: "made up" });
+  assert.equal(everyday.steps.length, 1, "a report for a delegation that never went on is ignored");
+});
+
+test("`under` is kept only while this run has that delegation open: an unknown step, a step that is no delegation and an ended one are not", async () => {
+  const run = harness("edits");
+  const hand = await run.gate.before({ kind: "delegate", title: "Layout", brief: "How is src laid out?" });
+  const command = await run.gate.before({ kind: "command", command: "ls" });
+  const reads = async (under: string) => {
+    const verdict = await run.gate.before({ kind: "look", how: "read", path: join(root, "src", "app.ts"), under });
+    assert.equal(verdict.go, true, "the call goes on either way");
+    return run.steps.find((step) => step.id === verdict.step)?.under;
+  };
+  assert.equal(await reads(hand.step), hand.step);
+  assert.equal(await reads("not-a-step"), undefined);
+  assert.equal(await reads(command.step), undefined, "a command is no delegation");
+  run.gate.after(hand.step, { ok: true, conclusion: "Flat." });
+  assert.equal(await reads(hand.step), undefined, "the delegation has ended");
+});
+
+test("a delegation's brief and conclusion are cut to their limits as an event stores them, and what the helper used is kept only as real numbers", async () => {
+  const run = harness("plan");
+  // Line breaks take two characters each once stored: the cut is by the stored size, so the event always fits.
+  const hand = await run.gate.before({ kind: "delegate", title: "t".repeat(300), brief: "b\n".repeat(4000) });
+  run.gate.after(hand.step, {
+    ok: false, conclusion: `${"c".repeat(11_000)}${"\n".repeat(5000)}`,
+    spent: { model: "provider/small", input: 10, output: Number.NaN, cacheRead: -1, cacheWrite: "7" as unknown as number, cost: 0 },
+  });
+  const [started, ended] = run.steps;
+  assert.equal(started.about?.length, 200);
+  assert.equal(JSON.stringify(started.brief).length - 2, DELEGATE_LIMITS.brief);
+  assert.ok(started.brief?.startsWith("b\nb\n"));
+  assert.equal(ended.status, "failed", "a helper that failed still brings back what it had said");
+  assert.equal(JSON.stringify(ended.conclusion).length - 2, DELEGATE_LIMITS.conclusion);
+  assert.equal(ended.conclusion, `${"c".repeat(11_000)}${"\n".repeat(500)}`);
+  assert.deepEqual(ended.spent, { model: "provider/small", input: 10, cost: 0 });
+  assert.equal(ended.brief, undefined, "the brief is recorded once, when the step is first written");
+
+  const quiet = harness("plan");
+  const bare = await quiet.gate.before({ kind: "delegate", title: "Layout", brief: "How is src laid out?" });
+  quiet.gate.after(bare.step, { ok: true, spent: {} });
+  assert.deepEqual(quiet.steps[1], { id: bare.step, tool: "delegate", kind: "delegate", label: "Look into", about: "Layout", status: "done", ms: 0 });
+});
+
+test("a run that ends with a delegation open: the delegation and the calls still running in it are closed as interrupted", async () => {
+  const run = harness("plan");
+  const hand = await run.gate.before({ kind: "delegate", title: "Layout", brief: "How is src laid out?" });
+  const done = await run.gate.before({ kind: "look", how: "read", path: join(root, "src", "app.ts"), under: hand.step });
+  run.gate.after(done.step, { ok: true });
+  const reading = await run.gate.before({ kind: "look", how: "list", path: root, under: hand.step });
+  run.gate.settle();
+  assert.deepEqual(run.steps.slice(-2), [
+    { id: hand.step, tool: "delegate", kind: "delegate", label: "Look into", about: "Layout", status: "interrupted" },
+    { id: reading.step, tool: "list", kind: "look", label: "List folder", about: ".", under: hand.step, status: "interrupted" },
+  ]);
+  run.gate.after(hand.step, { ok: true, conclusion: "late" });
+  assert.equal(run.steps.filter((step) => step.id === hand.step).length, 2, "a report after the run ended is ignored");
+  // Stopped before the hand-over: nothing is recorded.
+  run.state.live = false;
+  assert.deepEqual(await run.gate.before({ kind: "delegate", title: "More", brief: "…" }), { step: "", go: false, tell: GATE_TELL.ended });
 });

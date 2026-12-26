@@ -62,8 +62,8 @@ export {
   type EnginePort, type EngineRequest, type EngineTool, type ExecuteOptions, type TurnFacts, type TurnPlace, type TurnPrompt, type RunDrain, type TurnUsage, type LiveUpdate, type RunProfile, type RunTool, type RunToolContext, type Workspace, type Attachment,
 } from "./executor.ts";
 export {
-  createExternalGate, decideCall, readOnlyByHints, realPath, insideOf, sensitivePath, englishGateWords, GATE_TELL,
-  type CallDecision, type ExternalCall, type ExternalGate, type ExternalResult, type ExternalVerdict, type GateDeps, type GateQuestion,
+  createExternalGate, decideCall, readOnlyByHints, realPath, insideOf, sensitivePath, englishGateWords, GATE_TELL, DELEGATE_LIMITS,
+  type CallDecision, type DelegateSpent, type ExternalCall, type ExternalGate, type ExternalResult, type ExternalVerdict, type GateDeps, type GateQuestion,
   type GateRequest, type GateStep, type GateWords, type Situation, type ToolHints,
 } from "./gate.ts";
 export { keepRunSources, readRunSources, splitAnswer, SOURCE_LIMITS, type SourceEntry, type ToolAnswer, type ToolSources } from "./run-sources.ts";

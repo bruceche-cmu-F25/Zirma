@@ -28,15 +28,31 @@ export type ExternalCall = (
   | { kind: "command"; command: string }
   | { kind: "tool"; tool: string; server?: string; hints?: ToolHints; input?: unknown }
   | { kind: "resource"; how: "list" | "templates" | "read"; server?: string; uri?: string }
+  /** The session hands a lookup to a helper session that starts from nothing and brings back only what it concluded
+   * (docs/design/subagents.md). The delegation reads and changes nothing itself: every call its helper makes is
+   * reported on its own, with `under`. */
+  | { kind: "delegate"; title: string; brief: string }
 ) & {
   /** The engine's own name for the tool (`read`, `bash`, `mcp__notes__save_note`), kept with the step and a receipt
    * for the log. It never decides anything. */
   name?: string;
+  /** The delegation this call was made in: the step of that `delegate` call. Absent for the session's own calls.
+   * Kept with the step, so a device can show the call under its delegation. It never decides whether a call that
+   * reads or changes something goes on: that is the same whoever makes it. */
+  under?: string;
 };
 
+/** What a delegation's helper session used: the model it ran on, tokens in and out, cache reads and writes, and the
+ * cost in dollars. */
+export interface DelegateSpent { model?: string; input?: number; output?: number; cacheRead?: number; cacheWrite?: number; cost?: number }
+
 /** How a call went, as the engine saw it. A command adds its exit code (null when it was killed) and the end of what
- * it printed; a file change, the lines it added and removed. */
-export interface ExternalResult { ok: boolean; exit?: number | null; output?: string; added?: number; removed?: number }
+ * it printed; a file change, the lines it added and removed; a delegation, what its helper concluded (also what it
+ * had said when it failed or was cut off) and what it used. */
+export interface ExternalResult {
+  ok: boolean; exit?: number | null; output?: string; added?: number; removed?: number;
+  conclusion?: string; spent?: DelegateSpent;
+}
 
 /** The answer to `before`: go on, or not, with the words the model is told instead (the same for every engine). */
 export type ExternalVerdict = { step: string; go: true } | { step: string; go: false; tell: string };
@@ -56,6 +72,7 @@ export const GATE_TELL = {
   denied: "The user did not allow this call. Nothing was done; do not try it another way.",
   noChanges: "This session cannot change files.",
   noCommands: "This session cannot run commands.",
+  noDelegate: "This session cannot hand work to a helper. Look it up yourself.",
   ended: "This turn has ended. Nothing was done.",
 } as const;
 
@@ -214,6 +231,10 @@ export function decideCall(call: ExternalCall, situation: Situation): CallDecisi
       // Reading a resource names the server the user connected; listing spans only the servers the adapter connected.
       if (call.how === "read" && call.server === undefined) return ask();
       return FREE;
+    case "delegate":
+      // Only a development session someone is there for hands work over, and a helper hands none on (one level).
+      // Handing over allows nothing by itself: each call the helper makes is decided on its own, by the rows above.
+      return project && !situation.unattended && call.under === undefined ? FREE : refuse(GATE_TELL.noDelegate);
     default:
       return ask();
   }
@@ -249,12 +270,19 @@ export interface GateRequest {
   grant?: string;
 }
 
-/** A step as it is recorded. `kind` lets a device tell a command from other steps whatever the engine calls it. */
+/** A step as it is recorded. `kind` lets a device tell a command from other steps whatever the engine calls it.
+ * `under` is the delegation's step, on a call made in one. A delegation's own step carries its `brief` when it is
+ * first recorded, and when it ends how long it took, what came back (`conclusion`) and what the helper used. */
 export interface GateStep {
   id: string; tool: string; kind: ExternalCall["kind"]; label: string; about?: string;
   status: "started" | "done" | "failed" | "declined" | "interrupted";
   exit?: number | null; ms?: number; output?: string;
+  under?: string; brief?: string; conclusion?: string; spent?: DelegateSpent;
 }
+
+/** The most a delegation's step keeps of its brief and of what came back, in characters as they are stored. An
+ * adapter that shortens a conclusion for the model (its start and its end, subagents.md §4.5) aims at the same size. */
+export const DELEGATE_LIMITS = { brief: 4000, conclusion: 12_000 } as const;
 
 /** What a run's gate is given by the executor that owns the run. */
 export interface GateDeps {
@@ -288,6 +316,28 @@ const short = (input: unknown): string | undefined => {
   return text === "{}" ? undefined : text.length > 200 ? `${text.slice(0, 199)}…` : text;
 };
 
+/** The start of `text` that takes at most `max` characters as an event stores it: JSON, where a line break or a
+ * quote takes two. An event's payload has a size it may not pass (events.ts), and a step's end must not be lost to it. */
+function stored(text: string, max: number): string {
+  const size = (end: number) => JSON.stringify(text.slice(0, end)).length - 2;
+  let end = Math.min(text.length, max);
+  // A character takes six at most (`\u0000`), so each pass cuts no more than it must.
+  for (let over = size(end) - max; over > 0; over = size(end) - max) end -= Math.ceil(over / 6);
+  return text.slice(0, end);
+}
+
+/** What a helper used, as it is kept: the counts that are real numbers, and the model's name. */
+function spentOf(spent: DelegateSpent | undefined): DelegateSpent | undefined {
+  if (!spent || typeof spent !== "object") return undefined;
+  const kept: DelegateSpent = {};
+  if (typeof spent.model === "string" && spent.model) kept.model = spent.model.slice(0, 200);
+  for (const key of ["input", "output", "cacheRead", "cacheWrite", "cost"] as const) {
+    const value = spent[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) kept[key] = value;
+  }
+  return Object.keys(kept).length ? kept : undefined;
+}
+
 /** The call with its paths resolved: a symlink inside the project to a file outside it counts as outside. */
 function resolved(call: ExternalCall): ExternalCall {
   return call.kind === "look" || call.kind === "change" ? { ...call, path: realPath(call.path) } : call;
@@ -308,6 +358,7 @@ function shown(call: ExternalCall, root: string | null): { tool: string; label: 
       const what = call.uri ?? (call.how === "templates" ? "resource templates" : "resources");
       return { tool: call.name ?? `resource_${call.how}`, label: call.server ? `${call.server} · ${what}` : what };
     }
+    case "delegate": return { tool: call.name ?? "delegate", label: "Look into", about: call.title.trim().slice(0, 200) };
   }
 }
 
@@ -319,7 +370,8 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
   settle(): void;
 } {
   const now = deps.now ?? Date.now;
-  const open = new Map<string, { call: ExternalCall; shown: ReturnType<typeof shown>; created: boolean; started: number }>();
+  /** The calls let through and not yet reported on, each with its step as it was recorded. */
+  const open = new Map<string, { call: ExternalCall; step: Omit<GateStep, "status">; created: boolean; started: number }>();
   /** Questions wait here for the one before them: a run has one open request at a time. */
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -356,6 +408,8 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
       case "command": return { question: say({ kind: "command" }), detail: call.command, detailKind: "command" };
       case "tool": return { question: `${say({ kind: "call", tool: call.tool, ...(call.server ? { server: call.server } : {}) })}${about ? `\n${about}` : ""}`, detailKind: "tool" };
       case "resource": return { question: say({ kind: "call", tool: call.uri ?? "resources", ...(call.server ? { server: call.server } : {}) }) };
+      // The rule runs a delegation or refuses it; were it ever to ask, it asks by the delegation's name.
+      case "delegate": return { question: say({ kind: "call", tool: call.title }) };
     }
   };
 
@@ -375,13 +429,18 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
       }
       // Stopped while it waited: nothing is recorded, nothing runs.
       if (!deps.live()) return { step: id, go: false, tell: GATE_TELL.ended };
-      const step = { id, tool: names.tool, kind: call.kind, label: names.label, ...(names.about ? { about: names.about } : {}) };
+      // Under its delegation only while this run has that delegation open: any other id is an engine's mistake, and
+      // the call is recorded as the session's own.
+      const under = call.under !== undefined && open.get(call.under)?.call.kind === "delegate" ? call.under : undefined;
+      const step = { id, tool: names.tool, kind: call.kind, label: names.label, ...(names.about ? { about: names.about } : {}), ...(under ? { under } : {}) };
+      const brief = call.kind === "delegate" ? stored(call.brief, DELEGATE_LIMITS.brief) : "";
+      const first = brief ? { ...step, brief } : step;
       if (!verdict.go) {
-        deps.step({ ...step, status: "declined" });
+        deps.step({ ...first, status: "declined" });
         return { step: id, go: false, tell: verdict.tell };
       }
-      deps.step({ ...step, status: "started" });
-      open.set(id, { call, shown: names, created, started: now() });
+      deps.step({ ...first, status: "started" });
+      open.set(id, { call, step, created, started: now() });
       return { step: id, go: true };
     },
 
@@ -390,8 +449,13 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
       // A second report, or one for a step this run never let through: an engine's mistake, not the user's record.
       if (!entry) return;
       open.delete(id);
-      const { call, shown: names } = entry;
-      const step = { id, tool: names.tool, kind: call.kind, label: names.label, ...(names.about ? { about: names.about } : {}) };
+      const { call, step } = entry;
+      if (call.kind === "delegate") {
+        const conclusion = typeof result.conclusion === "string" ? stored(result.conclusion, DELEGATE_LIMITS.conclusion) : "";
+        const spent = spentOf(result.spent);
+        deps.step({ ...step, status: result.ok ? "done" : "failed", ms: now() - entry.started, ...(conclusion ? { conclusion } : {}), ...(spent ? { spent } : {}) });
+        return;
+      }
       if (call.kind === "command") {
         const ok = result.ok && (result.exit === undefined || result.exit === 0);
         deps.step({ ...step, status: ok ? "done" : "failed", exit: result.exit ?? (result.ok ? 0 : null), ms: now() - entry.started, ...(result.output ? { output: result.output } : {}) });
@@ -399,8 +463,8 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
       }
       deps.step({ ...step, status: result.ok ? "done" : "failed" });
       if (!result.ok) return;
-      if (call.kind === "change") deps.changed({ path: names.about ?? call.path, added: result.added ?? 0, removed: result.removed ?? 0, created: entry.created });
-      if (call.kind === "tool" && !(call.server !== undefined && readOnlyByHints(call.hints))) deps.receipt({ tool: names.tool, label: names.label, ...(names.about ? { about: names.about } : {}) });
+      if (call.kind === "change") deps.changed({ path: step.about ?? call.path, added: result.added ?? 0, removed: result.removed ?? 0, created: entry.created });
+      if (call.kind === "tool" && !(call.server !== undefined && readOnlyByHints(call.hints))) deps.receipt({ tool: step.tool, label: step.label, ...(step.about ? { about: step.about } : {}) });
     },
 
     async command(text, command) {
@@ -412,9 +476,7 @@ export function createExternalGate(deps: GateDeps): ExternalGate & {
     },
 
     settle() {
-      for (const [id, entry] of open) {
-        deps.step({ id, tool: entry.shown.tool, kind: entry.call.kind, label: entry.shown.label, ...(entry.shown.about ? { about: entry.shown.about } : {}), status: "interrupted" });
-      }
+      for (const entry of open.values()) deps.step({ ...entry.step, status: "interrupted" });
       open.clear();
     },
   };
