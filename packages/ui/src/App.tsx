@@ -65,6 +65,7 @@ import { useSheetLeaving } from "./workspace/useSheetLeaving.ts";
 import { useShortcuts } from "./workspace/useShortcuts.ts";
 import { useTalk } from "./workspace/useTalk.ts";
 import { quietly } from "./failure.ts";
+import { pageMoves } from "./pages/note/pageMoves.ts";
 import { useHeldEdits } from "./pages/note/useHeldEdits.ts";
 
 if (desktop) document.documentElement.classList.add("desktop");
@@ -151,6 +152,8 @@ function Workspace({ state, zirma }: { state: StateResponse; zirma: Zirma }) {
 
   // Words of a notes page not saved when it closed are saved later, from wherever the user is: the bottom line says so.
   useHeldEdits(tell, (id) => goTo("note.list", id));
+  // A page renamed or moved, in this window or another: what is held here by its id follows it.
+  useEffect(() => onEvent((event) => pageMoves.heard(event)), [onEvent]);
   // A fact taken back, put back or answered, here or on another device: the lines about it under replies follow.
   useEffect(() => onEvent((event) => { if (event.kind.startsWith("note.")) refreshMemory(api); }), [onEvent]);
   // The Mac app: a notification was clicked, or the hotkey brought the window up.

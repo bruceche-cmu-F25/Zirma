@@ -193,7 +193,7 @@ export function SheetDoc({ sheet, head, connectBar }: { sheet: Sheet; head?: Pag
       {!detail.zirma && <StudyBar text={detail.text} onlyMine={study.onlyMine} onToggle={() => study.setOnlyMine(!study.onlyMine)} />}
       <div className="nt-study-wrap" data-only-mine={study.onlyMine || undefined} data-blank={startsHere || undefined}
         style={startsHere ? { "--nt-hint": JSON.stringify(t("notes.start.hint")) } as CSSProperties : undefined}>
-      <NoteEditor key={`${detail.library}:${detail.id}`} detail={detail} readOnly={detail.zirma} handle={editor}
+      <NoteEditor key={`${detail.library}:${open.opening}`} detail={detail} readOnly={detail.zirma} handle={editor}
         save={{ onState: open.onSave, onMerged: () => tell.say({ text: t("notes.merged") }) }}
         onEdit={() => { fresh.touched.add(detail.id); answer.edited(); }}
         onBlank={(empty) => sheet.setBlank(empty ? detail.id : null)}

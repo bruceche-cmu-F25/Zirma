@@ -10,6 +10,7 @@
     "./markdown": "./src/markdown/index.ts",
     "./types": "./src/types.ts",
     "./media": "./src/media.ts",
+    "./moves": "./src/moves.ts",
     "./snapshot-patch": "./src/snapshot-patch.ts"
   },
   "dependencies": {
