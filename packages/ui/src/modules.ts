@@ -6,7 +6,7 @@
  * themselves (packages/server/test/module-types.test.ts); each module's `snapshot()` is declared with its type.
  */
 import type { CalendarOp, CalendarSnapshot } from "@zirma/module-calendar/types";
-import { MAIN_CHAT, type GoalOp, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
+import { MAIN_THREAD, type GoalOp, type GoalsSnapshot, type GoalSummary } from "@zirma/module-goals/types";
 import type { LinkOp, LinksSnapshot } from "@zirma/module-links/types";
 import type { MailOp, MailSnapshot } from "@zirma/module-mail/types";
 import { isBenchName, type NoteOp, type NotesSnapshot } from "@zirma/module-notes/types";
@@ -141,7 +141,7 @@ export const isWeb = (thing: string): boolean => /^https?:\/\//i.test(thing);
 export const talkThing = (conversationId: string): string => `talk:${conversationId}`;
 export const isTalk = (thing: string): boolean => thing.startsWith("talk:") && thing.length > 5;
 /** A thing's main thread, whichever conversation that is by then (desk.md §17.3): a page of its own in the thing's side. */
-export const MAIN_TALK = talkThing(MAIN_CHAT);
+export const MAIN_TALK = talkThing(MAIN_THREAD);
 /** The conversation a thing out on a desk is, if it is one. */
 export const talkOf = (thing: string): string | null => (isTalk(thing) ? thing.slice(5) : null);
 

@@ -1,6 +1,6 @@
-/** A thing's workbenches as pages under its cover, each a name for two things, and the thing's own two lists on the cover
+/** A goal's workbenches as pages under its overview, each a name for two things, and the goal's own two lists on the overview
  * (docs/design/desk.md §17.4, §17.7, §17.8): changed one thing at a time; read back from the files alone, whatever
- * another app did to them; and kept out of what lists the thing's pages.
+ * another app did to them; and kept out of what lists the goal's pages.
  * Every library is a temporary folder of made-up goals. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { CORE_MIGRATIONS, openWorld, type World } from "@zirma/core";
 import { invokeOp, Refused, runQuery } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
-import { createGoalsModule, deskOf, indexGoals, type BenchItem, type GoalBench, type GoalThings, type GoalsSnapshot } from "../src/index.ts";
+import { createGoalsModule, readingOf, indexGoals, type BenchItem, type GoalBench, type GoalItems, type GoalsSnapshot } from "../src/index.ts";
 
 function setup(locale: "zh" | "en" = "zh") {
   const root = mkdtempSync(join(tmpdir(), "zirma-goal-benches-test-"));
@@ -28,7 +28,7 @@ function setup(locale: "zh" | "en" = "zh") {
     root, world, notes, module, library, op, goal, folder, benches,
     names: () => benches().map((bench) => bench.name),
     items: (bench: string) => benches().find((one) => one.id === bench)!.items,
-    things: () => runQuery([module], world, "goal.things", { id: goal }) as GoalThings,
+    things: () => runQuery([module], world, "goal.items", { id: goal }) as GoalItems,
     path: (page: string) => join(root, `${page}.md`),
     file: (page: string) => readFileSync(join(root, `${page}.md`), "utf8"),
     page: (title: string) => { op("note.create", { parent: folder, title }); return `${folder}/${title}`; },
@@ -36,7 +36,7 @@ function setup(locale: "zh" | "en" = "zh") {
   };
 }
 
-test("a bench is a page under the cover: what is on it and its place are in the files, and nowhere else", () => {
+test("a bench is a page under the overview: what is on it and its place are in the files, and nowhere else", () => {
   const { op, goal, folder, benches, items, things, file, page, world, index } = setup();
   page("反向传播");
   const on: BenchItem[] = [{ kind: "chat", id: "8f2c" }, { kind: "web", url: "https://course.example.edu/lecture-9?a=1#p" }];
@@ -45,7 +45,7 @@ test("a bench is a page under the cover: what is on it and its place are in the 
   assert.match(file(`${folder}/工作台/推一遍反向传播`), /^---\nzirma-bench: b1\ncreated: \d{4}-\d\d-\d\d\n---\n```zirma\nwidget: links\n- zirma:\/\/chat\/8f2c\n- https:\/\/course\.example\.edu\/lecture-9\?a=1#p\n```\n$/);
   assert.match(file(`${folder}/工作台`), /^---\n(?:.*\n)*?benches: b1\n---\n\n```zirma\nwidget: links\n- zirma/);
   assert.deepEqual(items("b1"), on);
-  // What is on it is the thing's too: what is not in its folder is on its own list.
+  // What is on it is the goal's too: what is not in its folder is on its own list.
   assert.deepEqual(things(), { kept: on, hand: [] });
   // The index thrown away and built again from the files says the same.
   world.db.prepare("DELETE FROM goal_goals").run();
@@ -62,7 +62,7 @@ test("two of a name, a name no file can have, one with quotes, and none: each sh
   assert.deepEqual(names(), ["同名", "同名", "A/B: 对照?", "说「\"好\"」\\n", "???", "工作台"]);
   assert.equal(new Set(benches().map((bench) => bench.page)).size, said.length);
   assert.equal(benches()[1].page, `${folder}/工作台/同名 2`);
-  // One whose page has the cover's name is a bench all the same: the cover is the page one level up.
+  // One whose page has the overview's name is a bench all the same: the overview is the page one level up.
   assert.equal(benches()[4].page, `${folder}/工作台/工作台`);
   // Given the name its page has already, or one like it: the page is not moved about for nothing.
   op("goal.bench_change", { id: goal, bench: "b1", name: "同名 2" });
@@ -88,7 +88,7 @@ test("renamed, archived and put in order: the id and what is on it stay", () => 
   assert.throws(() => op("goal.bench_change", { id: goal, bench: "gone", name: "x" }), (error: unknown) => error instanceof Refused && error.code === "missing");
 });
 
-test("a side of a bench changed: it holds exactly the new two, and what it held stays the thing's", () => {
+test("a side of a bench changed: it holds exactly the new two, and what it held stays the goal's", () => {
   const { op, goal, folder, items, things, path, file, page, notes, world } = setup();
   const a = page("甲"), b = page("乙");
   op("note.create", { parent: null, title: "别处" });
@@ -100,19 +100,19 @@ test("a side of a bench changed: it holds exactly the new two, and what it held 
   assert.deepEqual(items("one"), [far, A], "left and right as they were given");
   assert.deepEqual(things().kept, [site, far], "the one it no longer has is still the thing's, and the one new to the thing is too");
   assert.match(file(`${folder}/工作台/一`), /- mailto:someone\n```[\s\S]*别动这一行。/);
-  // Taken back: the two before, and nothing of the thing's gone or twice.
+  // Taken back: the two before, and nothing of the goal's gone or twice.
   op("goal.bench_hold", { id: goal, bench: "one", items: [A, { kind: "web", url: "https://example.org/x/../x" }] });
   assert.deepEqual([items("one")[0], things().kept], [A, [site, far]], "the same address written another way is the one it has");
   op("goal.bench_hold", { id: goal, bench: "one", items: [B, { kind: "chat", id: "main" }] });
   assert.deepEqual([items("one"), things().kept], [[B, { kind: "chat", id: "main" }], [site, far]], "the main thread is no thing of a list");
   assert.match(file(`${folder}/工作台/一`), /- zirma:\/\/chat\/main\n/);
-  // A page renamed, and the thing itself renamed: the bench still leads there.
+  // A page renamed, and the goal itself renamed: the bench still leads there.
   notes.move(world, { id: b, title: "乙之二" });
   op("goal.update", { id: goal, name: "机器学习" });
   assert.deepEqual(items("one")[0], { kind: "page", page: "目标/机器学习/乙之二" });
 });
 
-test("one another app wrote more than two on: its first two are on it, and the rest is the thing's before it goes, halfway through too", () => {
+test("one another app wrote more than two on: its first two are on it, and the rest is the goal's before it goes, halfway through too", () => {
   const { op, goal, folder, items, things, path, file, page, notes, world } = setup();
   const a = page("甲");
   op("note.create", { parent: null, title: "别处" });
@@ -122,14 +122,14 @@ test("one another app wrote more than two on: its first two are on it, and the r
   writeFileSync(at, file(`${folder}/工作台/旧的`).replace("widget: links\n", "widget: links\n- 甲.md\n- https://example.org/1\n- 别处.md\n- zirma://chat/c1\n- 第二个 | https://example.org/2\n"));
   assert.deepEqual([op("goal.bench_change", { id: goal, bench: "old", archived: false }) && items("old"), things().kept], [all.slice(0, 2), []]);
   const two = [all[4], all[0]];
-  const cover = path(`${folder}/工作台`), before = [readFileSync(cover, "utf8"), readFileSync(at, "utf8")];
+  const overview = path(`${folder}/工作台`), before = [readFileSync(overview, "utf8"), readFileSync(at, "utf8")];
   // Stopped as the bench is about to be written: neither page is changed.
   const save = notes.save;
   notes.save = (w, input) => { if (input.id.endsWith("/旧的")) throw new Error("the power went"); return save(w, input); };
   assert.throws(() => op("goal.bench_hold", { id: goal, bench: "old", items: two }), /the power went/);
   notes.save = save;
-  assert.deepEqual([readFileSync(cover, "utf8"), readFileSync(at, "utf8")], before);
-  // Stopped between the two files: the thing has it all, and the bench still says what it said.
+  assert.deepEqual([readFileSync(overview, "utf8"), readFileSync(at, "utf8")], before);
+  // Stopped between the two files: the goal has it all, and the bench still says what it said.
   op("goal.list_add", { id: goal, list: "kept", items: all.slice(1, 3) });
   // Done again: all of it, and nothing twice.
   op("goal.bench_hold", { id: goal, bench: "old", items: two });
@@ -158,11 +158,11 @@ test("a bench whose page is in another's folder is one of them all; one copied i
   assert.equal(benches()[2].id, copy.id, "the id it was given is kept in its page");
 });
 
-test("Zirma's view of the desk lists no bench among the pages; a folder whose cover was deleted gets one with the next bench", () => {
+test("Zirma's reading of the goal lists no bench among the pages; a folder whose overview was deleted gets one with the next bench", () => {
   const { op, goal, folder, world, library, page, benches, path } = setup();
   page("笔记");
   op("goal.bench_make", { id: goal, bench: "one", name: "一" });
-  assert.deepEqual(deskOf(world, { library }, goal).pages.filter((one) => one.includes("工作台")), []);
+  assert.deepEqual(readingOf(world, { library }, goal).pages.filter((one) => one.includes("工作台")), []);
   rmSync(path(`${folder}/工作台`));
   op("goal.bench_make", { id: goal, bench: "two", name: "二" });
   assert.ok(existsSync(path(`${folder}/工作台`)));
@@ -190,25 +190,25 @@ test("a bench let go: only the name goes, a bench of before kept under it stays,
   assert.match(file(`${folder}/工作台`), /\nbenches: "up, low, last"\n/);
 });
 
-test("the cover's list as it was before: pages of the folder are at hand, web pages and pages from elsewhere are the thing's, pinned ones at hand too (§17.8)", () => {
+test("the overview's list as it was before: pages of the folder are at hand, web pages and pages from elsewhere are the goal's, pinned ones at hand too (§17.8)", () => {
   const { op, goal, folder, things, path, file, page } = setup();
-  const a = page("甲"), cover = path(`${folder}/工作台`);
+  const a = page("甲"), overview = path(`${folder}/工作台`);
   op("note.create", { parent: null, title: "别处" });
   const written = "\n我写的一句。\n\n```zirma\nwidget: links\n- https://a.example.org\n- 题库 | https://b.example.org | pin\n- 甲.md\n- 别处.md | pin\n- https://found.example.org | found | 讲的就是这个\n- zirma://chat/c1\n```\n";
-  writeFileSync(cover, readFileSync(cover, "utf8") + written);
+  writeFileSync(overview, readFileSync(overview, "utf8") + written);
   const [A, B, one, far, talk]: BenchItem[] = [{ kind: "web", url: "https://a.example.org" }, { kind: "web", url: "https://b.example.org", name: "题库" }, { kind: "page", page: a }, { kind: "page", page: "别处" }, { kind: "chat", id: "c1" }];
   assert.deepEqual(things(), { kept: [A, B, far, talk], hand: [B, one, far] });
   assert.ok(file(`${folder}/工作台`).endsWith(written), "reading it writes nothing");
-  // No longer at hand: a page of the folder needs no row, the others are still the thing's.
+  // No longer at hand: a page of the folder needs no row, the others are still the goal's.
   op("goal.list_take", { id: goal, list: "hand", items: [B, one, { kind: "chat", id: "nobody" }] });
   assert.deepEqual(things(), { kept: [A, B, far, talk], hand: [far] });
-  // Off the thing: not at hand either.
+  // Off the goal: not at hand either.
   op("goal.list_take", { id: goal, list: "kept", items: [far, talk] });
   assert.deepEqual(things(), { kept: [A, B], hand: [] });
   assert.match(file(`${folder}/工作台`), /我写的一句。\n\n```zirma\nwidget: links\n- https:\/\/a\.example\.org\n- 题库 \| https:\/\/b\.example\.org\n- https:\/\/found\.example\.org \| found \| 讲的就是这个\n```\n$/, "what Zirma found is not the user's yet, and stays in the file");
 });
 
-test("what is at hand and what the thing has are two orders: putting one in order leaves the other", () => {
+test("what is at hand and what the goal has are two orders: putting one in order leaves the other", () => {
   const { op, goal, folder, things, file, page, notes, world } = setup();
   const a = page("甲");
   const webs = ["a", "b", "c", "d"].map((one): BenchItem => ({ kind: "web", url: `https://${one}.example.org` })), one: BenchItem = { kind: "page", page: a };
@@ -238,7 +238,7 @@ test("what is at hand and what the thing has are two orders: putting one in orde
   assert.deepEqual([pages(things().kept), pages(things().hand)], [["另一处"], [`${folder}/乙`, "另一处"]]);
   notes.trash(world, "另一处");
   assert.deepEqual([things().kept.length, things().hand.length], [5, 5]);
-  // A folder whose cover was deleted gets one with the first thing it is given.
+  // A folder whose overview was deleted gets one with the first item it is given.
   rmSync(join(notes.library(world).library.file(`${folder}/工作台`)));
   assert.deepEqual(things(), { kept: [], hand: [] });
   op("goal.list_add", { id: goal, list: "hand", items: [webs[0]] });
@@ -275,7 +275,7 @@ test("a workbench that is gone says so, a goal that is not there does not", () =
   assert.deepEqual(refusal("goal.list_add", { id: "gnone", list: "kept", items: [{ kind: "web", url: "https://example.org" }] }), ["missing", undefined]);
 });
 
-test("a link the user took off the thing does not come back when a workbench that still has it changes its other side", () => {
+test("a link the user took off the goal does not come back when a workbench that still has it changes its other side", () => {
   const { op, goal, things, items, page } = setup();
   const [a, b] = ["甲", "乙"].map((title): BenchItem => ({ kind: "page", page: page(title) })), web: BenchItem = { kind: "web", url: "https://example.org/x" };
   op("goal.bench_make", { id: goal, bench: "one", name: "一", items: [a, web] });
@@ -284,17 +284,17 @@ test("a link the user took off the thing does not come back when a workbench tha
   assert.deepEqual([things().kept, items("one")], [[], [b, a]]);
 });
 
-test("put straight at hand, a link is in the thing's own order too, and so is one a cover from before only marked: the two never move each other", () => {
+test("put straight at hand, a link is in the goal's own order too, and so is one an overview from before only marked: the two never move each other", () => {
   const { op, goal, folder, things, path } = setup();
   const [one, two, three] = ["1", "2", "3"].map((n): BenchItem => ({ kind: "web", url: `https://${n}.example.org` }));
   op("goal.list_add", { id: goal, list: "hand", items: [one, two, three] });
   op("goal.list_sort", { id: goal, list: "kept", items: [three, one, two] });
   assert.deepEqual(things(), { kept: [three, one, two], hand: [one, two, three] });
-  const cover = path(`${folder}/工作台`);
-  writeFileSync(cover, "```zirma\nwidget: links\n- https://1.example.org | pin\n- 二 | https://2.example.org | pin\n- https://3.example.org | pin\n```\n");
-  const named = { ...two, name: "二" }, was = readFileSync(cover, "utf8");
+  const overview = path(`${folder}/工作台`);
+  writeFileSync(overview, "```zirma\nwidget: links\n- https://1.example.org | pin\n- 二 | https://2.example.org | pin\n- https://3.example.org | pin\n```\n");
+  const named = { ...two, name: "二" }, was = readFileSync(overview, "utf8");
   op("goal.list_sort", { id: goal, list: "hand", items: [one, named, three] });
-  assert.equal(readFileSync(cover, "utf8"), was, "in that order already");
+  assert.equal(readFileSync(overview, "utf8"), was, "in that order already");
   op("goal.list_sort", { id: goal, list: "hand", items: [three, one, named] });
   assert.deepEqual(things(), { kept: [one, named, three], hand: [three, one, named] });
 });

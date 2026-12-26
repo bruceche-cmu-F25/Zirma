@@ -34,13 +34,13 @@ export interface GoalFile {
   color: string | null;
   /** `group:` as the user wrote it: the group its folder stands in on the shelf. */
   group: string | null;
-  /** `reads:`: the sites the user let Zirma read on this thing's desk (docs/design/workbench.md §16.6), each a host
+  /** `reads:`: the sites the user let Zirma read for this goal (docs/design/desk.md §17.6), each a host
    * as `siteOf` writes it. Empty when the file says none. */
   reads: string[];
   /** `created:`: the day the folder was made, `YYYY-MM-DD` (a time written after the day is left out); null when the
    * file says none. */
   created: string | null;
-  /** Whether its desk is tidied by itself (tidy.ts): false only when the user wrote `tidy: off` (or `false`, `no`). */
+  /** Whether it is tidied by itself (tidy.ts): false only when the user wrote `tidy: off` (or `false`, `no`). */
   tidy: boolean;
 }
 

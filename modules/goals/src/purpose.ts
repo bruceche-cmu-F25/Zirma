@@ -37,7 +37,7 @@ export function exactWords(said: Pick<SaidHere, "words"> | null, quote: string):
 }
 
 /** Puts the user's own words at the top of the goal's overview. Answers what the model reads back. */
-export function keepPurpose(world: World, notes: NotesPages, lang: Lang, goal: GoalSummary, quote: string): string {
+export function writePurpose(world: World, notes: NotesPages, lang: Lang, goal: GoalSummary, quote: string): string {
   const said = saidHere(world), words = said?.asked ? exactWords(said, quote)?.replace(/\s+/g, " ").trim() : null;
   if (!words) return "Not kept: these are not the user's own words. Copy the part of their message that says what this is for, exactly as they wrote it.";
   if (words.length > SENTENCE_MAX) return "Not kept: too long for one line. Copy only the sentence that says what this is for.";

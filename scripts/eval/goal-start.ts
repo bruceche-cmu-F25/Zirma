@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { getRun, listAutomations, listOpenProposals, listRunReceipts, partsOf, submitRun, updateSettings, withCoreContext, type World } from "@zirma/core";
 import { createPiEngine } from "@zirma/engine-pi";
-import { createGoal, createGoalsModule, goalDetail, listGoals, type FoundThing, type LinkLike } from "@zirma/module-goals";
+import { createGoal, createGoalsModule, goalDetail, listGoals, type FoundItem, type LinkLike } from "@zirma/module-goals";
 import { createNotesModule, createPage } from "@zirma/module-notes";
 import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
 import { openHome } from "@zirma/server";
@@ -58,7 +58,7 @@ const EN: Mine[] = [
   { name: "App icon grid", text: "Sizes for every store", url: "https://design.example.com/icons", topic: "Work" }, { name: "Three apps to plan a week", text: "Compared", url: "https://apps.example.com/week", topic: "Work" },
 ];
 
-interface Outcome { state: string; reply: string; tools: string[]; sentence: string; found: FoundThing[] | null; next: string[]; todos: Array<{ title: string; due?: string; on: boolean }>; automations: Array<{ goal: string; on: boolean }>; ms: number }
+interface Outcome { state: string; reply: string; tools: string[]; sentence: string; found: FoundItem[] | null; next: string[]; todos: Array<{ title: string; due?: string; on: boolean }>; automations: Array<{ goal: string; on: boolean }>; ms: number }
 interface Scenario { id: string; locale: "zh" | "en"; name: string; has: Mine[]; fits?: string; says: string[]; check(turns: Outcome[]): string[] }
 
 const wants = (ok: boolean, problem: string) => (ok ? [] : [problem]);
@@ -137,7 +137,7 @@ async function run(scenario: Scenario, options: { root: string; model?: string; 
       const started = Date.now();
       const run = withCoreContext({ actor: "user" }, () => submitRun(world, {
         requestId: `eval-${turns.length}`, goal: words, profile: "assistant",
-        ...(conversationId ? { conversationId } : { context: { view: "goal.home", open: { id: goalDetail(world, library, goal).pages.bench! }, things: "note" } }),
+        ...(conversationId ? { conversationId } : { context: { view: "goal.home", open: { id: goalDetail(world, library, goal).pages.overview! }, things: "note" } }),
       })).run;
       conversationId = run.conversationId;
       home.kick();
@@ -162,7 +162,7 @@ async function ended(world: World, id: string, goal: string, given: ReadonlySet<
       state: over ? run.state : "timeout", reply: run.outcome?.reply ?? run.outcome?.error ?? "",
       tools: events.flatMap((event) => { const payload = event.payload as Record<string, unknown>; return event.kind === "run.step" && payload.status === "started" ? [`${payload.tool}${payload.about ? `(${String(payload.about).slice(0, 60)})` : ""}`] : []; }),
       sentence: listGoals(world).find((one) => one.id === goal)?.sentence ?? "",
-      found: found ? found.payload.items as FoundThing[] : null,
+      found: found ? found.payload.items as FoundItem[] : null,
       next: listOpenProposals(world).filter((one) => one.runId === id && one.steps[0]?.op === "goal.next_add").flatMap((one) => one.steps.map((step) => step.preview)),
       todos: listTodos(world).map((todo) => ({ title: todo.title, ...(todo.due ? { due: todo.due } : {}), on: on.has(`todo:${todo.id}`) })),
       automations: listAutomations(world).filter((one) => !given.has(one.id)).map((one) => ({ goal: one.goal, on: on.has(`automation:${one.id}`) })),

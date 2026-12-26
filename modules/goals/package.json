@@ -2,7 +2,7 @@
   "name": "@zirma/module-goals",
   "version": "0.0.0",
   "private": true,
-  "description": "Goals module: a long-term goal as a folder in the notes, with its big picture and its route (docs/design/goals.md).",
+  "description": "Goals module: a long-term goal as a folder in the notes, with its overview, its workbenches and its main thread (docs/design/desk.md §17).",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {

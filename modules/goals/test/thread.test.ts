@@ -1,4 +1,4 @@
-/** A long-term thing's main thread (docs/design/desk.md §4, §4.1): the conversation that began on its main thread page;
+/** A long-term goal's main thread (docs/design/desk.md §4, §4.1): the conversation that began on its main thread page;
  * the words Zirma is told there and nowhere else; its drafts of the two pages, which wait quietly for the user's yes
  * and are written only then, over nothing the user wrote meanwhile. The goals are made up, in a temporary folder. */
 import { test } from "node:test";
@@ -22,10 +22,10 @@ function setup(locale: "zh" | "en" = "en") {
   const op = (name: string, input: unknown) => invokeOp(world, [notes, module], { op: name, requestId: `r${++n}`, input }).result as Record<string, unknown>;
   const goal = (sentence: string, name: string) => (op("goal.create", { sentence, name }) as { id: string }).id;
   const detail = (id: string) => runQuery([module], world, "goal.detail", { id }) as GoalDetail;
-  /** A question asked on a thing's Home (its context names the thing's cover, as the Home's does), or elsewhere. */
+  /** A question asked from a goal's overview or main thread (its context names the overview page), or elsewhere. */
   const ask = (words: string, context?: { view: string; open: { id: string }; things: string }, conversationId?: string) =>
     submitRun(world, { requestId: `ask-${++n}`, goal: words, profile: "assistant", ...(context ? { context } : {}), ...(conversationId ? { conversationId } : {}) }).run;
-  const onThread = (id: string) => ({ view: "goal.home", open: { id: detail(id).pages.bench! }, things: "note" });
+  const onThread = (id: string) => ({ view: "goal.home", open: { id: detail(id).pages.overview! }, things: "note" });
   /** A tool of the module, called in a turn of `run`, taken up as the executor takes one (it holds the run's lease). */
   const tool = async (run: { id: string }, name: string, params: Record<string, unknown>) => {
     const found = runTools(world, [module]).find((one) => one.name === name);
@@ -38,23 +38,23 @@ function setup(locale: "zh" | "en" = "en") {
   return { world, module, library, libraryId, op, goal, detail, ask, onThread, tool, accept, said };
 }
 
-test("a thing's main thread is the conversation about it last going on from its Home; before the first, none", async () => {
+test("a goal's main thread is the conversation about it last going on from its overview; before the first, none", async () => {
   const { goal, detail, ask, onThread } = setup();
   const id = goal("Understand transformers well enough to explain them", "Transformers");
   const other = goal("Ship a small podcast tool", "Podcast tool");
   // A new folder: no thread yet, and neither page.
   assert.equal(detail(id).thread, null);
   assert.deepEqual([detail(id).pages.picture, detail(id).pages.route], [null, null]);
-  // A question elsewhere, even on the thing's pages, starts no thread.
+  // A question elsewhere, even on the goal's pages, starts no thread.
   ask("what is this?", { view: "goal.home", open: { id: `${detail(id).folder}/Big picture` }, things: "note" });
   assert.equal(detail(id).thread, null);
   const first = ask("I keep meeting large models at work", onThread(id));
   assert.equal(detail(id).thread, first.conversationId);
-  // Going on with it keeps it; the other thing has none.
+  // Going on with it keeps it; the other goal has none.
   ask("and I want to build a small one", undefined, first.conversationId);
   assert.equal(detail(id).thread, first.conversationId);
   assert.equal(detail(other).thread, null);
-  // A new conversation begun on the Home (its 「对话」 +) takes the place of the old one; going on with the old one
+  // A new conversation begun on the overview (its 「对话」 +) takes the place of the old one; going on with the old one
   // brings it back.
   // (A moment apart, as two questions are: which is the newer is by when each was last going on.)
   const later = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -69,7 +69,7 @@ test("a thing's main thread is the conversation about it last going on from its 
 test("a goal's conversations are the ones begun on its overview or a page of its folder, the latest first", async () => {
   const { world, module, op, goal, ask, onThread } = setup();
   const id = goal("Understand transformers well enough to explain them", "Transformers"), other = goal("", "Podcast tool");
-  const talks = () => (runQuery([module], world, "goal.talks", { id }) as { id: string }[]).map((one) => one.id);
+  const talks = () => (runQuery([module], world, "goal.chats", { id }) as { id: string }[]).map((one) => one.id);
   assert.deepEqual(talks(), []);
   const about = { view: "goal.home", things: "note" };
   const main = ask("where do I begin", onThread(id));
@@ -80,13 +80,13 @@ test("a goal's conversations are the ones begun on its overview or a page of its
   assert.deepEqual(talks(), [page.conversationId, main.conversationId]);
 });
 
-test("Zirma is told what the thread is for there, and only there, with the thing as its files say it now", () => {
+test("Zirma is told what the thread is for there, and only there, with the goal as its files say it now", () => {
   const { goal, detail, ask, onThread, said } = setup();
   const id = goal("Understand transformers well enough to explain them", "Transformers");
   const thread = ask("why I want it", onThread(id)).conversationId;
   const elsewhere = ask("what's on today?").conversationId;
   const words = said(thread);
-  assert.match(words, /main thread of one of the user's long-term things, “Transformers”/);
+  assert.match(words, /main thread of one of the user's long-term goals, “Transformers”/);
   assert.match(words, /Understand transformers well enough to explain them/);
   assert.match(words, /one question at a time/i);
   assert.match(words, /The big picture: none\. That is fine/);
@@ -172,7 +172,7 @@ test("a draft made before its page was there is not written over a page the user
   assert.doesNotMatch(library.read(page)!.text, /为什么能工作/);
 });
 
-test("a thing renamed keeps its main thread: the conversation was asked on its cover, which went with the folder", () => {
+test("a goal renamed keeps its main thread: the conversation was asked on its overview, which went with the folder", () => {
   const { op, goal, detail, ask, onThread } = setup();
   const id = goal("Explain attention clearly by March", "Transformers");
   const first = ask("where does this stand?", onThread(id));
@@ -180,5 +180,5 @@ test("a thing renamed keeps its main thread: the conversation was asked on its c
 
   op("goal.update", { id, name: "Attention" });
   assert.equal(detail(id).folder, "Goals/Attention");
-  assert.equal(detail(id).thread, first.conversationId, "no file and no table says which conversation it is: it is found by the cover, wherever that is now");
+  assert.equal(detail(id).thread, first.conversationId, "no file and no table says which conversation it is: it is found by the overview, wherever that is now");
 });

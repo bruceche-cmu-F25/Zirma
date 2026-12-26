@@ -173,7 +173,7 @@ for (const locale of ["zh", "en"]) {
       await field.press("Enter");
       const first = await got(1);
       assert.ok(first.context.open.id.startsWith(`${folder}/`), JSON.stringify(first.context.open));
-      assert.match(first.instructions, /main thread of one of the user's long-term things/);
+      assert.match(first.instructions, /main thread of one of the user's long-term goals/);
       assert.match(first.instructions, /The method, as it stands:\n## /);
       assert.match(first.instructions, /The big picture: none\./);
       assert.match(first.instructions, /Do not interview them/);

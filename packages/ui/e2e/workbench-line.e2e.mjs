@@ -77,7 +77,7 @@ async function open(t, locale, width, height = 800) {
   const w = WORDS[locale];
   const asked = [];
   const { home, base, op } = await serve({ modules: [todoModule, notes, goals], engine: { submit: async (request, signal) => {
-    const desk = await request.tools.find((tool) => tool.name === "goal_desk").execute({}, signal);
+    const desk = await request.tools.find((tool) => tool.name === "goal_read").execute({}, signal);
     asked.push({ goal: request.goal, context: request.context, thread: request.thread, desk: String(desk) });
     return { reply: w.reply };
   } } });

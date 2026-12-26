@@ -27,10 +27,10 @@ const intoGroup = (world: World, notes: NotesPages, id: string, group: string | 
 /** The groups in the user's order. One only a folder's file names (a folder brought from elsewhere) comes last, and is
  * not there while every folder that names it is put away. */
 export function listGroups(world: World): string[] {
-  const kept = world.db.prepare("SELECT name FROM goal_groups ORDER BY place").all().map((row) => row.name as string);
-  return [...new Set([...kept, ...listGoals(world).flatMap((goal) => (goal.group && goal.state === "active" ? [goal.group] : []))])];
+  const placed = world.db.prepare("SELECT name FROM goal_groups ORDER BY place").all().map((row) => row.name as string);
+  return [...new Set([...placed, ...listGoals(world).flatMap((goal) => (goal.group && goal.state === "active" ? [goal.group] : []))])];
 }
-function keepGroups(world: World, names: readonly string[]): void {
+function writeGroups(world: World, names: readonly string[]): void {
   world.db.prepare("DELETE FROM goal_groups").run();
   names.forEach((name, place) => world.db.prepare("INSERT INTO goal_groups (name, place) VALUES (?, ?)").run(name, place));
 }
@@ -52,7 +52,7 @@ export function placeGoals(world: World, notes: NotesPages, input: { ids: readon
   const { ids, into } = input;
   return changing(world, notes, "placed", () => {
     // One only its folders' files name is a group like the others from now on: it stays when the last of them is dragged out.
-    keepGroups(world, listGroups(world));
+    writeGroups(world, listGroups(world));
     const order = inOrder(listGoals(world).map((goal) => goal.id), ids);
     world.db.prepare("DELETE FROM goal_places").run();
     order.forEach((id, place) => world.db.prepare("INSERT INTO goal_places (id, place) VALUES (?, ?)").run(id, place));
@@ -66,7 +66,7 @@ export function placeGoals(world: World, notes: NotesPages, input: { ids: readon
 export function makeGroup(world: World, notes: NotesPages, input: { name: string; at?: number; goals?: readonly string[] }): { name: string } {
   const now = listGroups(world), name = groupName(input.name, now);
   return changing(world, notes, "grouped", () => {
-    keepGroups(world, now.includes(name) ? now : now.toSpliced(input.at ?? now.length, 0, name));
+    writeGroups(world, now.includes(name) ? now : now.toSpliced(input.at ?? now.length, 0, name));
     // One deleted since the group was taken away is passed over.
     const there = new Set(listGoals(world).map((goal) => goal.id));
     for (const id of input.goals ?? []) if (there.has(id)) intoGroup(world, notes, id, name);
@@ -82,14 +82,14 @@ export function renameGroup(world: World, notes: NotesPages, input: { name: stri
   if (now.includes(to)) throw new Refused("invalid", "There is a group of that name already");
   return changing(world, notes, "grouped", () => {
     for (const goal of listGoals(world)) if (goal.group === input.name) intoGroup(world, notes, goal.id, to);
-    keepGroups(world, now.map((one) => (one === input.name ? to : one)));
+    writeGroups(world, now.map((one) => (one === input.name ? to : one)));
     return { name: to };
   });
 }
 
 /** The groups put in this order. */
 export const orderGroups = (world: World, notes: NotesPages, names: readonly string[]): { ok: true } =>
-  changing(world, notes, "grouped", () => { keepGroups(world, inOrder(listGroups(world), names)); return { ok: true }; });
+  changing(world, notes, "grouped", () => { writeGroups(world, inOrder(listGroups(world), names)); return { ok: true }; });
 
 /** A group let go: its folders stay, in no group. What it answers makes it again (`makeGroup`). */
 export function removeGroup(world: World, notes: NotesPages, name: string): { at: number; goals: string[] } {
@@ -98,7 +98,7 @@ export function removeGroup(world: World, notes: NotesPages, name: string): { at
   return changing(world, notes, "grouped", () => {
     const goals = listGoals(world).filter((goal) => goal.group === name).map((goal) => goal.id);
     for (const id of goals) intoGroup(world, notes, id, null);
-    keepGroups(world, now.filter((one) => one !== name));
+    writeGroups(world, now.filter((one) => one !== name));
     return { at, goals };
   });
 }

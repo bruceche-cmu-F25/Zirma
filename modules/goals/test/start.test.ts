@@ -11,7 +11,7 @@ import { acceptProposal, CORE_MIGRATIONS, createAutomation, getProposal, listOpe
 import { applyStep, invokeOp, moduleTalkGuidance, runQuery, runTools } from "@zirma/module-kit";
 import { createNotesModule } from "@zirma/module-notes";
 import { addTodo, deleteTodo, listTodos, todoModule } from "@zirma/module-todo";
-import { createGoalsModule, type FoundThing, type GoalDetail, type GoalResult, type LinkLike } from "../src/index.ts";
+import { createGoalsModule, type FoundItem, type GoalDetail, type GoalResult, type LinkLike } from "../src/index.ts";
 import { exactWords } from "../src/purpose.ts";
 
 const LINKS: LinkLike[] = [
@@ -36,7 +36,7 @@ function setup(locale: "zh" | "en" = "en", links: LinkLike[] = LINKS) {
   const id = (op("goal.create", { name: locale === "zh" ? "学机器学习" : "Machine learning" }) as { id: string }).id;
   const detail = () => query<GoalDetail>("goal.detail", { id });
   const say = (words: string, conversationId?: string) => submitRun(world, {
-    requestId: `ask-${++n}`, goal: words, profile: "assistant", ...(conversationId ? { conversationId } : { context: { view: "goal.home", open: { id: detail().pages.bench! }, things: "note" } }),
+    requestId: `ask-${++n}`, goal: words, profile: "assistant", ...(conversationId ? { conversationId } : { context: { view: "goal.home", open: { id: detail().pages.overview! }, things: "note" } }),
   }).run;
   const tool = async (run: { id: string }, name: string, params: Record<string, unknown>) => {
     const found = runTools(world, modules).find((one) => one.name === name);
@@ -65,13 +65,13 @@ test("the user's words are copied from their message, whatever the model made of
 test("what a goal is for is kept in the user's own words, only from its main thread, and says what stood there before", async () => {
   const { id, detail, say, tool, receipts, op, told } = setup();
   const run = say("To explain attention to a friend, by March. What do I have on it?");
-  assert.match(told(run.conversationId), /This is a new thing\. The page has just asked the user/);
+  assert.match(told(run.conversationId), /This is a new goal\. The page has just asked the user/);
   assert.match(await tool(run, "goal_purpose", { words: "Understanding attention deeply" }), /not the user's own words/);
   assert.equal(detail().sentence, "");
   assert.match(await tool(run, "goal_purpose", { words: "to explain attention to a friend by March" }), /^Kept/);
   assert.equal(detail().sentence, "To explain attention to a friend, by March");
   assert.deepEqual(receipts(run, "goal.worded").map((one) => [one.goal, one.sentence, one.was]), [[id, "To explain attention to a friend, by March", ""]]);
-  assert.doesNotMatch(told(run.conversationId), /This is a new thing/);
+  assert.doesNotMatch(told(run.conversationId), /This is a new goal/);
   // Taken back: as it was.
   op("goal.update", { id, sentence: "" });
   assert.equal(detail().sentence, "");
@@ -93,8 +93,8 @@ test("one look through the user's own notes and links: what fits is shown, nothi
   assert.match(await tool(run, "goal_offer", { items: ["https://nowhere.example.com/"] }), /None of these/);
   assert.match(await tool(run, "goal_offer", { items: [`page:${derive}`, "https://course.example.edu/zero-to-hero", own, `[[${derive}]]`] }), /Shown under your reply, 2,/);
   const [offered] = receipts(run, "goal.found");
-  assert.deepEqual(offered.items, [{ ref: derive, name: "Deriving backpropagation", at: "" }, { ref: "https://course.example.edu/zero-to-hero", name: "Networks from scratch", at: "course.example.edu" }] satisfies FoundThing[]);
-  assert.deepEqual((query<{ kept: unknown[] }>("goal.things", { id })).kept, []);
+  assert.deepEqual(offered.items, [{ ref: derive, name: "Deriving backpropagation", at: "" }, { ref: "https://course.example.edu/zero-to-hero", name: "Networks from scratch", at: "course.example.edu" }] satisfies FoundItem[]);
+  assert.deepEqual((query<{ kept: unknown[] }>("goal.items", { id })).kept, []);
   assert.match(told(run.conversationId), /You looked through their notes and links for it on \d{4}-\d\d-\d\d\. Do not look again/);
   // Taken by the user, it is the goal's, and is not found another time.
   op("goal.list_add", { id, list: "kept", items: [{ kind: "page", page: derive }] });
@@ -111,7 +111,7 @@ test("with no model, the goal's name and the user's words are looked for by the 
   const derive = page("反向传播的推导", "从零写出来之前，先在纸上推一遍。\n"), about = page("机器学习笔记", "损失函数\n");
   page("买菜", "自己做饭，鸡蛋两个\n");
   for (let n = 0; n < 15; n++) page(`读书摘抄 ${n}`, "一段话\n");
-  const look = (said: string) => query<FoundThing[]>("goal.look", { id, said }).map((one) => one.name);
+  const look = (said: string) => query<FoundItem[]>("goal.look", { id, said }).map((one) => one.name);
   const found = look("能自己推一遍，再从零写出来");
   assert.deepEqual(new Set(found.slice(0, 2)), new Set(["机器学习入门课", "机器学习笔记"]));
   assert.ok(found.includes("反向传播的推导"));

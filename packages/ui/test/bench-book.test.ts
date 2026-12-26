@@ -2,7 +2,7 @@
  * here and not sent yet, which is not lost and not done twice. */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import type { GoalBench, GoalThings } from "@zirma/module-goals/types";
+import type { GoalBench, GoalItems } from "@zirma/module-goals/types";
 import { after, benchesNow, doHere, listed, listsAfter, listsNow, listsRead, movedBeside, NO_LISTS, nextOwed, settle, type Bench, type Done } from "../src/pages/goal/benchBook.ts";
 import { newId } from "../src/pages/goal/desks.ts";
 import { unsaved } from "../src/pages/goal/deskStore.ts";
@@ -27,7 +27,7 @@ function storage(t: TestContext) {
 }
 
 /** The home node: a goal's workbenches and lists. `cut`: the answer to the next call is lost after it is done. */
-function home(id: string, start: Bench[] = [], lists: GoalThings = NO_LISTS) {
+function home(id: string, start: Bench[] = [], lists: GoalItems = NO_LISTS) {
   let rows: readonly Bench[] = start, things = lists, cut = false, down = false;
   const calls: Done["op"][] = [];
   const benches = (): GoalBench[] => rows.map((row) => ({ ...row, page: `g/工作台/${row.id}` }));
@@ -49,7 +49,7 @@ function home(id: string, start: Bench[] = [], lists: GoalThings = NO_LISTS) {
 }
 const never = (error: unknown) => { throw error; };
 const bench = (id: string, things: string[] = [], more: Partial<Bench> = {}): Bench => ({ id, name: id, archived: false, items: itemsOf(things), ...more });
-const said = ({ kept, hand }: GoalThings) => [kept.map(thingOf), hand.map(thingOf)];
+const said = ({ kept, hand }: GoalItems) => [kept.map(thingOf), hand.map(thingOf)];
 const holds = (rows: readonly Bench[]) => Object.fromEntries(rows.map((row) => [row.id, row.items.map(thingOf)]));
 const WEB = "https://example.org/a", WEB2 = "https://example.org/b";
 

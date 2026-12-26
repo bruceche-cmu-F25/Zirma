@@ -1,9 +1,9 @@
 /** A goal's workbenches and its two lists as this device shows them (docs/design/desk.md §17.7). Both are the home
- * node's: the workbenches with the goal (`GoalSummary.benches`), the lists read when it is open (`goal.things`). What was
+ * node's: the workbenches with the goal (`GoalSummary.benches`), the lists read when it is open (`goal.items`). What was
  * done to them here that the home node has not written yet is kept on this device (`owed`): it shows at once, and is sent
  * in the order it was done (useBenches.ts). So what is done with no connection, or in a window closed before the answer,
  * is not lost and is not done twice: a workbench is made by the id it was given here. */
-import { isOwn, MAIN_CHAT, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalThings } from "@zirma/module-goals/types";
+import { isOwn, MAIN_THREAD, sameItem, type BenchItem, type GoalBench, type GoalSummary, type GoalItems } from "@zirma/module-goals/types";
 import { readValue, writeValue } from "./deskStore.ts";
 import { MAIN_TALK, talkThing, thingOf } from "./onDesk.ts";
 
@@ -11,7 +11,7 @@ export type GoalBenches = Pick<GoalSummary, "id" | "folder" | "benches">;
 /** A workbench as this device lists it. */
 export type Bench = Pick<GoalBench, "id" | "name" | "archived" | "items">;
 /** Which of a goal's lists: what it has from outside its folder, or what is at hand. */
-export type ListOf = keyof GoalThings;
+export type ListOf = keyof GoalItems;
 
 /** One thing done to a goal's workbenches or lists, as the operation that does it there (modules/goals benches.ts). */
 export type Done =
@@ -55,7 +55,7 @@ const withMore = (list: readonly BenchItem[], items: readonly BenchItem[], befor
 };
 const without = (list: readonly BenchItem[], items: readonly BenchItem[]): BenchItem[] => list.filter((one) => !has(items, one));
 /** The ones named in the order they are named, in the places they have there now; the rest stays where it is, as the home
- * node does it (modules/goals bench-page.ts `withThingsInOrder`). */
+ * node does it (modules/goals bench-page.ts `withItemsInOrder`). */
 function inOrder(list: readonly BenchItem[], named: readonly BenchItem[]): BenchItem[] {
   const wanted = named.flatMap((item) => list.find((one) => sameItem(one, item)) ?? []);
   let next = 0;
@@ -83,7 +83,7 @@ export function after(rows: readonly Bench[], done: Done): readonly Bench[] {
 }
 /** The goal's lists after one thing was done. What is put on a workbench or at hand is the goal's too; taken off the goal,
  * it is not at hand either. */
-export function listsAfter({ kept, hand }: GoalThings, done: Done, folder: string): GoalThings {
+export function listsAfter({ kept, hand }: GoalItems, done: Done, folder: string): GoalItems {
   const outside = (items: readonly BenchItem[] = []) => items.filter((item) => !isOwn(item, folder));
   switch (done.op) {
     case "goal.bench_make": case "goal.bench_hold":
@@ -112,10 +112,10 @@ const sinceIn = (goal: string): Done[] =>
 /** A goal's workbenches, archived ones too, in the user's order. */
 export const benchesNow = (goal: GoalBenches): readonly Bench[] => sinceIn(goal.id).reduce(after, rowsOf(goal));
 /** Its two lists, by what the home node said last; undefined while they are not read. */
-export const listsNow = (goal: GoalBenches, read: GoalThings | undefined): GoalThings | undefined =>
+export const listsNow = (goal: GoalBenches, read: GoalItems | undefined): GoalItems | undefined =>
   read && sinceIn(goal.id).reduce((lists, done) => listsAfter(lists, done, goal.folder), read);
 /** What this device can say of a goal's lists while they cannot be read. */
-export const NO_LISTS: GoalThings = { kept: [], hand: [] };
+export const NO_LISTS: GoalItems = { kept: [], hand: [] };
 
 /** Done here: it shows at once, and is owed to the home node. */
 export function doHere(goal: string, ...done: Done[]): void {
@@ -138,7 +138,7 @@ export const asMain = (thread: string | null) => (thing: string): string => (thr
 /** The workbenches as the desk names their things: a chat item that is the main thread by now is the main thread's. */
 export const withMain = (rows: readonly Bench[], thread: string | null): readonly Bench[] => {
   if (thread === null) return rows;
-  const main = asMain(thread), named = (item: BenchItem): BenchItem => (main(thingOf(item)) === thingOf(item) ? item : { kind: "chat", id: MAIN_CHAT });
+  const main = asMain(thread), named = (item: BenchItem): BenchItem => (main(thingOf(item)) === thingOf(item) ? item : { kind: "chat", id: MAIN_THREAD });
   return rows.map((row) => (row.items.some((item) => named(item) !== item) ? { ...row, items: row.items.map(named) } : row));
 };
 
@@ -190,8 +190,8 @@ export function listed(goal: GoalBenches): void {
   letGo(goal.id, (done) => !ofList(done), (done) => same(plain(done.reduce(after, rows)), plain(rows)));
 }
 /** Its two lists came. */
-export function listsRead(goal: GoalBenches, lists: GoalThings): void {
-  const names = (one: GoalThings) => [one.kept.map(thingOf), one.hand.map(thingOf)];
+export function listsRead(goal: GoalBenches, lists: GoalItems): void {
+  const names = (one: GoalItems) => [one.kept.map(thingOf), one.hand.map(thingOf)];
   letGo(goal.id, ofList, (done) => same(names(done.reduce((was, one) => listsAfter(was, one, goal.folder), lists)), names(lists)));
 }
 

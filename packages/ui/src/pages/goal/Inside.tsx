@@ -3,7 +3,7 @@
  * is called, its workbenches, its main thread, and where a question in the ask bar goes. Another theme is another one of
  * these; within one, nothing is drawn anew that stays open. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MAIN_CHAT, sameUrl, siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
+import { MAIN_THREAD, sameUrl, siteOf, type GoalDetail, type GoalSummary } from "@zirma/module-goals/types";
 import type { NotePage, NotesSnapshot } from "@zirma/module-notes/types";
 import type { Conversation } from "@zirma/protocol";
 import { t } from "../../i18n/index.ts";
@@ -194,18 +194,18 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
   ])].filter((one) => !isPage(one) || there(one)), [lists, pages, goal, covers, there]);
 
   /* ── Conversations ── */
-  const cover = main?.pages.bench ?? null;
+  const cover = main?.pages.overview ?? null;
   // The main thread is the conversation about the theme's cover: opened in a folder without one, it is given one.
   const coverless = !!main && !cover && (used === MAIN_TALK || other === MAIN_TALK);
-  useEffect(() => { if (coverless) op("goal.page", { id: goal.id, which: "bench" }).then(reread, (error: unknown) => tell.failed(error)); }, [coverless, op, goal.id, reread, tell]);
+  useEffect(() => { if (coverless) op("goal.page", { id: goal.id, which: "overview" }).then(reread, (error: unknown) => tell.failed(error)); }, [coverless, op, goal.id, reread, tell]);
   const idOf = (thing: string) => (thing === MAIN_TALK ? thread : talkOf(thing));
   const begunIn = useTalksIn(goal.id);
   /** The theme's conversations, its main thread first, then the latest: begun in it, or put in it before. */
   const talks = useMemo<PageTalk[]>(() => {
     const at = (id: string) => conversations?.find((one) => one.id === id)?.updatedAt ?? "";
-    const held = [...lists.kept, ...rows.flatMap((row) => row.items)].flatMap((item) => (item.kind === "chat" && item.id !== MAIN_CHAT ? [item.id] : []));
+    const held = [...lists.kept, ...rows.flatMap((row) => row.items)].flatMap((item) => (item.kind === "chat" && item.id !== MAIN_THREAD ? [item.id] : []));
     const others = [...new Set([...begunIn.map((one) => one.id), ...held])].filter((id) => id !== thread);
-    return [{ id: MAIN_CHAT, title: t("theme.main"), how: "asked", updatedAt: (thread && at(thread)) || "" }, ...others.map((id): PageTalk => ({ id, title: things.name(talkThing(id)), how: "asked", updatedAt: begunIn.find((one) => one.id === id)?.updatedAt ?? at(id) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))];
+    return [{ id: MAIN_THREAD, title: t("theme.main"), how: "asked", updatedAt: (thread && at(thread)) || "" }, ...others.map((id): PageTalk => ({ id, title: things.name(talkThing(id)), how: "asked", updatedAt: begunIn.find((one) => one.id === id)?.updatedAt ?? at(id) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))];
   }, [conversations, lists.kept, rows, begunIn, thread, things]);
   const library = notes?.library.id;
   /** Where 「记进笔记」 saves a conversation: as a page of the folder, read with what it was about (a page), else with the
@@ -219,7 +219,7 @@ export function Inside({ actions, refresh, thing: goal, main, reread, problem, w
     return {
       id, keep: keepOf(!isMain && desk.talk?.id === id ? desk.talk?.about ?? null : null),
       talks: talks.length > 1 || (isMain && thread) ? {
-        list: talks, current: isMain ? MAIN_CHAT : id, open: (one) => apply((was) => turned(was, key, talkThing(one))),
+        list: talks, current: isMain ? MAIN_THREAD : id, open: (one) => apply((was) => turned(was, key, talkThing(one))),
         ...(isMain && thread ? { freshName: t("theme.main.anew"), fresh: () => { setBegun({ was: read, id: null }); line?.focus(); } } : {}),
       } : null,
       tools: isMain ? <MainClock goal={goal.id} onChange={() => go("core.automations")} /> : undefined,

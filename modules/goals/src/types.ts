@@ -1,5 +1,5 @@
 /** What devices get from the goals module (StateResponse.modules.goal). No imports, so browser code can use them.
- * docs/design/goals.md §3 has the words: a goal is one long thing the user wants to reach. */
+ * docs/design/goals-before-merge.md §1 has the words: a goal is one long-term thing of the user's, 「主题」 on the pages. */
 
 export interface GoalSummary {
   /** Stable: kept in the goal's own file, so renaming its folder loses nothing. */
@@ -9,7 +9,7 @@ export interface GoalSummary {
   /** The folder itself, as a path in the notes (`目标/学机器学习`): a page in it belongs to this goal. */
   folder: string;
   /** The goal's own file in that folder (its sentence, deadline, colour): kept out of the pages its overview counts and its
-   * folder counts, as its cover is. */
+   * folder counts, as its overview page is. */
   page: string;
   /** The goal in the user's own words. Zirma never rewrites it. */
   sentence: string;
@@ -30,8 +30,8 @@ export interface GoalSummary {
   benches: GoalBench[];
 }
 
-/** One of a thing's workbenches: a name the user gave two things side by side (docs/design/desk.md §17.4). It is a page
- * under the folder's cover (`工作台/推一遍反向传播.md`), so it goes with the folder. How wide a device has them, and
+/** One of a goal's workbenches: a name the user gave two things side by side (docs/design/desk.md §17.4). It is a page
+ * under the folder's overview (`工作台/推一遍反向传播.md`), so it goes with the folder. How wide a device has them, and
  * where each was read to, stays on that device. */
 export interface GoalBench {
   /** Stable: kept in its page, so renaming or moving the page loses nothing. */
@@ -44,28 +44,28 @@ export interface GoalBench {
   page: string;
 }
 
-/** A page of the notes, a web page or a conversation, as a workbench or a thing's own lists name it. A reference: the
- * thing itself stays where it is. `name`: what the user calls it there, when they said. */
+/** A page of the notes, a web page or a conversation, as a workbench or a goal's own lists name it. A reference: what
+ * it names stays where it is. `name`: what the user calls it there, when they said. */
 export type BenchItem = ({ kind: "page"; page: string } | { kind: "web"; url: string } | { kind: "chat"; id: string }) & { name?: string };
 
 /** A web address as a row of a page can say it: a bar or an angle bracket in it would end it there. */
 export const rowUrl = (url: string): string => url.replace(/[|<>]/g, encodeURIComponent);
 
-/** The conversation a workbench names for the thing's main thread, whichever that is by then (docs/design/desk.md
+/** The conversation a workbench names for the goal's main thread, whichever that is by then (docs/design/desk.md
  * §17.7); no conversation has this id. */
-export const MAIN_CHAT = "main";
+export const MAIN_THREAD = "main";
 
 /** Two addresses that open the same page, written two ways: as they are typed, or as a row has them. */
 export const sameUrl = (a: string, b: string): boolean => { try { return rowUrl(new URL(a).href) === rowUrl(new URL(b).href); } catch { return a === b; } };
 export const sameItem = (a: BenchItem, b: BenchItem): boolean =>
   a.kind === "page" ? b.kind === "page" && a.page === b.page : a.kind === "web" ? b.kind === "web" && sameUrl(a.url, b.url) : b.kind === "chat" && a.id === b.id;
-/** Whether an item is the thing's without being on any list: a page of its folder, or its main thread. */
-export const isOwn = (item: BenchItem, folder: string): boolean => (item.kind === "page" ? item.page.startsWith(`${folder}/`) : item.kind === "chat" && item.id === MAIN_CHAT);
+/** Whether an item is the goal's without being on any list: a page of its folder, or its main thread. */
+export const isOwn = (item: BenchItem, folder: string): boolean => (item.kind === "page" ? item.page.startsWith(`${folder}/`) : item.kind === "chat" && item.id === MAIN_THREAD);
 
-/** What a thing's cover lists (docs/design/desk.md §17.7), each in the user's order: what the thing has that is not a
+/** What a goal's overview lists (docs/design/desk.md §17.7), each in the user's order: what the goal has that is not a
  * page of its folder (web pages, pages of the notes from elsewhere, conversations begun elsewhere), and what the user
  * keeps at hand (「手边」). */
-export interface GoalThings { kept: BenchItem[]; hand: BenchItem[] }
+export interface GoalItems { kept: BenchItem[]; hand: BenchItem[] }
 /** The first of the two of every goal, by the goal's id (the query `goal.kept`). */
 export type GoalsKept = Record<string, BenchItem[]>;
 
@@ -92,14 +92,14 @@ export interface GoalPages {
   goal: string;
   picture: string | null;
   route: string | null;
-  /** The folder's cover, its workbench (docs/design/workbench.md §4.1): null while the folder has none. */
-  bench: string | null;
+  /** The page the goal opens on, which lists what it has (docs/design/desk.md §17.7): null while the folder has none. */
+  overview: string | null;
 }
 
 export interface GoalDetail extends GoalSummary {
   /** Why the user wants it: theirs to write, never Zirma's. */
   why: string;
-  /** The sites Zirma may read on this thing's desk (docs/design/workbench.md §16.6): the user let it, one by one, with
+  /** The sites Zirma may read for this goal (docs/design/desk.md §17.6): the user let it, one by one, with
    * 「让 Zirma 看这个网站」 on the page's bar; kept in the goal's file (`reads:`). */
   reads: string[];
   pages: GoalPages;
@@ -123,7 +123,7 @@ export interface GoalListed { id: string; n: number; runId: string | null; at: s
 
 /** One of the user's own notes or saved links, found for a goal (look.ts): a page by its id or a link by its address, what
  * it is called, and where it is (the page it is under, the site it is on). */
-export interface FoundThing { ref: string; name: string; at: string }
+export interface FoundItem { ref: string; name: string; at: string }
 /** What one of a goal's automations came back with (results.ts): the run, the automation's name, the conversation it is
  * in, when, and the first line of it. */
 export interface GoalResult { id: string; title: string; conversation: string; at: string; failed: boolean; line: string }
@@ -141,14 +141,14 @@ export interface GoalHands {
   /** Zirma's: the automations on the goal that are on, with when each next runs and how its last run went. */
   zirma: Array<{ ref: string; id: string; title: string; nextAt: string | null; lastAt: string | null; lastState: string | null }>;
   /** In nobody's hands any more: how many of the goal's todos were finished this week (the user's local week, from
-   * Monday). What a desk's progress row counts (docs/design/workbench.md §16.5). */
+   * Monday). */
   doneThisWeek: number;
 }
 
 export const GOAL_OPS = ["goal.create", "goal.update", "goal.page", "goal.write", "goal.remove", "goal.restore", "goal.attach", "goal.detach", "goal.tidy", "goal.place", "goal.archive", "goal.unarchive", "goal.group_make", "goal.group_rename", "goal.group_order", "goal.group_remove", "goal.bench_make", "goal.bench_change", "goal.bench_order", "goal.bench_hold", "goal.bench_remove", "goal.bench_restore", "goal.list_add", "goal.list_take", "goal.list_sort", "goal.next_add", "goal.next_take"] as const;
 export type GoalOp = (typeof GOAL_OPS)[number];
 
-/** A web address's site as a desk keeps it for 「让 Zirma 看这个网站」: its host, lower-cased, without `www.`; null
+/** A web address's site as a goal keeps it for 「让 Zirma 看这个网站」: its host, lower-cased, without `www.`; null
  * for anything that is not an http or https address. */
 export function siteOf(url: string): string | null {
   try {

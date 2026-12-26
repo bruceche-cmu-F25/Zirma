@@ -175,12 +175,12 @@ test("A theme just made (en): two names and a line to write on, a link pasted at
 test("Lists that cannot be read (zh): said where they would stand, the rest of the overview as it is, and tried again", { concurrency: true }, async (t) => {
   const world = await goalWorld(t, { locale: "zh", width: 1280, shots: "overview" });
   const { page, w } = world;
-  for (const query of ["goal.things", "goal.hands"]) await page.route(`**/api/queries/${query}`, (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+  for (const query of ["goal.items", "goal.hands"]) await page.route(`**/api/queries/${query}`, (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
   await world.go();
   await world.becomes(() => page.locator(".ov .read-failed").count(), 2);
   assert.deepEqual(await world.pictures(), [w.benches.first, w.benches.second]);
   await world.tidy("two lists not read");
-  for (const query of ["goal.things", "goal.hands"]) await page.unroute(`**/api/queries/${query}`);
+  for (const query of ["goal.items", "goal.hands"]) await page.unroute(`**/api/queries/${query}`);
   await page.locator(".ov .read-failed button").first().click();
   await page.locator(".ov .read-failed button").last().click().catch(() => undefined);
   await world.becomes(world.hand, [w.derive, w.outside, w.links[0]]);

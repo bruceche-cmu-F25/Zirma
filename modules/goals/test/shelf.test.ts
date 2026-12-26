@@ -1,4 +1,4 @@
-/** The shelf of long-term things (docs/design/desk.md §17.1): a folder's colour, the groups it can stand in, and what
+/** The shelf of goals (docs/design/desk.md §17.1): a folder's colour, the groups it can stand in, and what
  * putting it away stops and leaves. Every library is a temporary folder of made-up goals. */
 import { test } from "node:test";
 import assert from "node:assert/strict";

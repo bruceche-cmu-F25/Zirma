@@ -1,6 +1,6 @@
 # 目标模式合回主线之前要整理的事
 
-> 状态：**v0.3 · 2026-12-25 · 第 1、1.1、2、3、5 节已批，第 4 节没批**。起因是 2026-12-25 对 `feat/goals`（`618fe420`）做的一次代码评估，你看过以后说「其他的继续改」。能直接改的已经改了（第 0 节）；这份文档写的是要先定下做法才能动手的四件事，和一件不做的事。
+> 状态：**v0.4 · 2026-12-25 · 第 1、1.1、2、3、5 节已批，第 4 节没批；第 0 节的修复合并了，第 1 节的后端改名做了**。起因是 2026-12-25 对 `feat/goals`（`618fe420`）做的一次代码评估，你看过以后说「其他的继续改」。能直接改的已经改了（第 0 节）；这份文档写的是要先定下做法才能动手的四件事，和一件不做的事。
 >
 > | 节 | 2026-12-25 定的 |
 > | --- | --- |
@@ -17,8 +17,8 @@
 
 | 问题 | 分支 | 状态 |
 | --- | --- | --- |
-| 整理只读最早的 300 条事件，你还在写的时候就开始整理 | `fix/goals-tidy-news` | PR #495，没合并 |
-| 目标文件的属性有四种读法：`tidy: off` 在 CRLF 的文件里不算数；正文里一行 `created:` 被当成属性 | `fix/goals-review-small` | PR #496，没合并 |
+| 整理只读最早的 300 条事件，你还在写的时候就开始整理 | `fix/goals-tidy-news` | #495，2026-12-25 合并 |
+| 目标文件的属性有四种读法：`tidy: off` 在 CRLF 的文件里不算数；正文里一行 `created:` 被当成属性 | `fix/goals-review-small` | #496，2026-12-25 合并 |
 | 草稿同意以后查「能不能撤回」时把失败吞掉，绕过了检查静默失败的测试 | `fix/goals-review-small` | 同上 |
 
 另外补了一条测试：主题改名以后，主线对话还是原来那一条。
@@ -52,7 +52,33 @@
 
 **怎么做：** 纯改名，不改行为。分三个 PR：后端、界面、浏览器测试的文件名（`workbench-*` 改成 `goal-*`）。挑一个没有别的目标分支开着的时候做，刚同步完主线之后，一天内合完。
 
-**什么时候：** 第 4 步（两个网页并排）现在在两个工作目录里，没提交。改名会动到它改的每一个文件，所以等第 4 步合进 `feat/goals` 以后再改名，不然那两个目录要整个重对一遍。
+**什么时候：** 等第 4 步（两个网页并排）合进 `feat/goals` 以后。它 2026-12-25 合进来了（#498、#499），改名不再被挡着。
+
+**后端改名做了（2026-12-25，分支 `feat/goals-names-backend`）。** 只改名字和注释，行为不变：
+
+| 原来 | 现在 | 在哪 |
+| --- | --- | --- |
+| `which: "bench"`、`GoalPages.bench`、`cover` | `overview` | 操作 `goal.page` 的参数、`goal.detail` 的回答、模块里的变量和注释 |
+| `desk.ts`、`GoalDesk`、`deskOf`、`formatDesk`、`atDesk` | `reading.ts`、`GoalReading`、`readingOf`、`formatReading`、`askedFrom` | 给模型读的整个主题 |
+| `DeskWeb`、`DeskWebs` | `MiddleWeb`、`MiddleWebs` | 中间摆着的网页 |
+| `goal_desk` | `goal_read` | 给模型的工具 |
+| `MAIN_CHAT` | `MAIN_THREAD` | 主线的常量。界面自己的 `MAIN_TALK` 留给界面那个 PR |
+| `GoalThings`、`goalThings`、`thingsOf`、`ThingList`、`addThings` 等 | `GoalItems`、`goalItems`、`overviewItems`、`ItemList`、`addItems` 等 | 主题的两个列表 |
+| `FoundThing` | `FoundItem` | 主线里找到的一样 |
+| 查询 `goal.things`、`goal.talks` | `goal.items`、`goal.chats` | 查询的名字不存在任何地方 |
+| `keepPurpose`、`keepGroups`、`keep`（整理的账） | `writePurpose`、`writeGroups`、`writeBooks` | `keep` 只剩「收进主题」一个意思 |
+
+没改的，和为什么：
+
+- **操作的名字和事件的名字**（`goal.bench_hold`、`goal.list_add`、`goal.benches` 等）：它们记在日志、提议和设备的发件箱里。
+- **视图的编号 `goal.home`、数据库的表和列**：存着的。
+- **磁盘上的名字「工作台.md」**：1.1 那个 PR 的事。
+- **界面里的名字**：下一个 PR。这一个里界面只跟着改了它引用的后端名字（上表里的类型、查询名、`pages.overview`）。
+- 注释里指向 `desks.ts`、`thingAt` 这些界面文件和函数的，等界面改名时一起改。
+
+**写给模型的话也换了词（2026-12-25，你说「提示词也换词」）。** 工具的说明、主线和整理的提示词、工具答的话里，desk 换成 goal（"on this desk" 成了 "for this goal"，"Tidy the desk of the goal" 成了 "Tidy the goal"），指主题的 thing 换成 goal，指两样并排里一样的 thing 换成 item，指待办或自动任务的 thing 写明是 todo or automation。这是改提示词，**没用真的模型评过**。留着没换的是普通英语：「Goals are the user's long-term things」这句解释、"things to be done"、"things were recorded"、"One thing to do"。
+
+注释里引的旧章节：`workbench.md` 第 4、16.5、16.6 节的引用改成了 desk.md 第 17.6、17.7 节或删掉；`goals.md` 第 3 节（旧词汇）改指这份文档第 1 节。还成立的留着：`goals.md` 4.1（文件夹和文件怎么读）、`one-place.md` 第 2、4.1、6 节（在谁手上、收拾）、`workbench.md` 第 14 节第 12 条（计划这一页的名字）。
 
 ### 1.1 总览页搬到「总览.md」（2026-12-25 批了）
 
@@ -173,9 +199,9 @@ export interface OpResponse { result: unknown; replayed: boolean; cursor?: numbe
 
 | # | 做什么 | 在哪 | 还差什么 |
 | --- | --- | --- | --- |
-| 1 | 第 0 节的三个修复 | `feat/goals` | PR #495、#496 开着，等你说合并 |
+| 1 | 第 0 节的三个修复 | `feat/goals` | 合并了（#495、#496） |
 | 2 | 操作的回答带 `cursor`（第 3 节的主节点部分） | `zirma` | 批了；和别的都不冲突，可以先做 |
-| 3 | 词汇（第 1 节），三个改名 PR | `feat/goals` | 批了；等第 4 步（两个网页并排）合进来以后 |
+| 3 | 词汇（第 1 节），三个改名 PR | `feat/goals` | 后端做了；界面、浏览器测试的文件名还没做 |
 | 4 | 总览页搬到「总览.md」（1.1） | `feat/goals` | 批了；排在后端改名之后，先核那三件事 |
 | 5 | 笔记页拆三块（第 2 节的 1–3 步） | `zirma` | 批了；定一个别人不改 `Notes.tsx` 的时间 |
 | 6 | 同步；目标模式改用三块；五处定时换掉 | `feat/goals` | — |
