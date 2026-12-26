@@ -64,6 +64,7 @@
 | [chat.md](chat.md) | 对话页：对话也是一个模块，有自己的侧栏 |
 | [talk-views.md](talk-views.md) | 对话只有一种样子：一眼、旁边、整页三种大小，同一个头、同一种一条条、只剩问话栏一个输入框 |
 | [chat-regenerate.md](chat-regenerate.md) | 重新生成和编辑：一轮对话可以有几个版本 |
+| [thinking.md](thinking.md) | 思考过程：收成一行「想了 12 秒」，点开能读；代码页夹在步骤中间，对话页一轮一行 |
 | [attachments.md](attachments.md) | 跟一句话一起发文件 |
 | [memory.md](memory.md) | 记忆：搜以前的对话，你亲口说的直接记、能撤回 |
 | [align.md](align.md) | 推敲：动手前一次问一个问题，问完得到一份方案 |
