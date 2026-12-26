@@ -84,7 +84,7 @@ export function Recent({ pages, limit, any, side, waiting, firstWaiting, compili
                   <PageGlyph name={one.icon} />
                   <span className="nt-row-name">{path.length > 0 && <span className="nt-row-path">{path.map((part) => <Fragment key={part}>{part}<i>/</i></Fragment>)}</span>}{one.title}</span>
                   {one.zirma && <span className="nt-tag">{t("notes.tag")}</span>}
-                  <span className="nt-row-first">{one.first}</span>
+                  <span className="nt-row-first"><span>{one.first}</span></span>
                   {one.materials && <span className="nt-row-kinds" role="img" aria-label={one.materials.map((kind) => t(`notes.kind.${kind}`)).join(", ")}>
                     {one.materials.map((kind) => <Icon key={kind} name={MARK[kind]} />)}
                   </span>}

@@ -5,7 +5,7 @@
  * that was opened stays mounted while the page is, so a sign-in that is waiting for the browser is not lost by
  * looking at another tab. The tab last looked at is where the page opens next time, on this device.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { RemoteResponse, StateResponse } from "@zirma/protocol";
 import { ApiError } from "../../api.ts";
 import { DEVICES } from "../../coreReads.ts";
@@ -49,6 +49,29 @@ const TABS: Array<{ id: Tab; icon: IconName; home?: true }> = [
 ];
 
 /** `parts`: the modules' own parts of Settings (shell/pages.tsx), each drawn in its tab: the notes module's in 笔记. */
+/** Which sides of a row that scrolls sideways go on past its edge: `start`, `end`, `both`, or null while everything is
+ * in sight. The row's styles fade that side, so a name the edge cuts reads as more to scroll to. Read again when the
+ * row is scrolled, when it or one of its `items` changes size (the window, the language), and when there are more or
+ * fewer of them. */
+function useMoreSides(row: RefObject<HTMLElement | null>, items: number): "start" | "end" | "both" | null {
+  const [more, setMore] = useState<"start" | "end" | "both" | null>(null);
+  useEffect(() => {
+    const element = row.current;
+    if (!element) return;
+    const read = () => {
+      const start = element.scrollLeft > 1, end = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      setMore(start && end ? "both" : start ? "start" : end ? "end" : null);
+    };
+    read();
+    element.addEventListener("scroll", read, { passive: true });
+    const sizes = new ResizeObserver(read);
+    sizes.observe(element);
+    for (const item of element.children) sizes.observe(item);
+    return () => { element.removeEventListener("scroll", read); sizes.disconnect(); };
+  }, [row, items]);
+  return more;
+}
+
 export function Settings({ name, saveName, dockOptions, state, parts }: GeneralProps & { state: StateResponse; parts: SettingsParts }) {
   useLocale();
   // This device and the others (coreReads.ts), read again on each device's event. Null until known; an older home
@@ -66,6 +89,7 @@ export function Settings({ name, saveName, dockOptions, state, parts }: GeneralP
   const tabs = TABS.filter((item) => (local || !item.home) && (item.id !== "devices" || remote !== "old") && (item.id !== "notes" || !!notes));
   // A tab that is the Mac's (asked for from a link) is not this device's to show.
   const shown = tabs.some((item) => item.id === tab) ? tab : "general";
+  const more = useMoreSides(list, tabs.length);
   // In a narrow column the row of tabs scrolls sideways: the one that is open is brought into sight.
   useEffect(() => { list.current?.querySelector(`#set-tab-${shown}`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [shown, tabs.length]);
   const open = (next: Tab) => {
@@ -92,7 +116,7 @@ export function Settings({ name, saveName, dockOptions, state, parts }: GeneralP
 
   return (
     <div className="settings">
-      <div className="set-tabs" role="tablist" aria-label={t("page.settings")} ref={list} onKeyDown={onKey}>
+      <div className="set-tabs" role="tablist" aria-label={t("page.settings")} data-more={more ?? undefined} ref={list} onKeyDown={onKey}>
         {tabs.map((item) => (
           <button type="button" key={item.id} id={`set-tab-${item.id}`} className="set-tab" role="tab" aria-selected={shown === item.id} aria-controls={`set-pane-${item.id}`}
             tabIndex={shown === item.id ? 0 : -1} onClick={() => open(item.id)}>

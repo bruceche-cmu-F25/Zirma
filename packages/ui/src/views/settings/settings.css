@@ -9,6 +9,15 @@
    scrolls sideways instead of wrapping or squeezing a name. */
 .set-tabs { flex: none; display: flex; gap: 4px; margin-inline: var(--set-inset); padding-top: 8px; border-bottom: 1px solid var(--line-soft); overflow-x: auto; scrollbar-width: none; }
 .set-tabs::-webkit-scrollbar { display: none; }
+/* Where the row goes on past an edge it fades out there (`data-more`, Settings.tsx), so a name the edge cuts reads as
+   more to scroll to and not as a broken one. No fade on a side with nothing past it. */
+.set-tabs[data-more] {
+  --set-tabs-fade: 32px;
+  --set-tabs-mask: linear-gradient(to right, transparent, #000 var(--set-tabs-before, 0px), #000 calc(100% - var(--set-tabs-after, 0px)), transparent);
+  -webkit-mask-image: var(--set-tabs-mask); mask-image: var(--set-tabs-mask);
+}
+.set-tabs:is([data-more="start"], [data-more="both"]) { --set-tabs-before: var(--set-tabs-fade); }
+.set-tabs:is([data-more="end"], [data-more="both"]) { --set-tabs-after: var(--set-tabs-fade); }
 .set-tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 9px; color: var(--muted); font-size: .875rem; white-space: nowrap; }
 .set-tab svg { width: 16px; height: 16px; }
 @media (hover: hover) { .set-tab:hover { color: var(--ink); } }

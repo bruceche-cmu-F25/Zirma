@@ -85,7 +85,9 @@
 .nt-text { position: relative; max-width: var(--nt-text, 680px); }
 /* The width bar on the words' right edge (TextWidth.tsx): a faint line while the pointer is over the words, the app's
    divider look on the bar itself. */
-.nt-width { top: 0; right: -28px; outline-offset: -3px; }
+/* It runs down the whole page, so it stays under the ask bar and the hint above it (z-index 6, shell/ask.css): as
+   high as the app's dividers (.resizer, 8) its line crossed their words. */
+.nt-width { top: 0; right: -28px; z-index: 3; outline-offset: -3px; }
 .nt-text:hover > .nt-width::after { background: var(--line-soft); }
 .nt-text > .nt-width.active::after, .nt-width:focus-visible::after { left: 3px; width: 3px; background: var(--alf); }
 @media (hover: hover) { .nt-text > .nt-width:hover::after { left: 3px; width: 3px; background: var(--alf); } }
@@ -194,7 +196,9 @@
 .nt-row-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); font-size: .875rem; }
 .nt-row-path { color: var(--muted); }
 .nt-row-path i { padding: 0 5px; color: var(--line); font-style: normal; }
-.nt-row-first { flex: 1 1 0; min-width: 0; padding-left: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; }
+.nt-row-first { container: row-first / inline-size; flex: 1 1 0; min-width: 0; padding-left: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .8125rem; }
+/* The page's first words take what the name leaves. Left with room for a letter or two, they say nothing: none then. */
+@container row-first (max-width: 6em) { .nt-row-first > span { display: none; } }
 .nt-row-when { flex: none; margin-left: auto; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* What is put in the page besides words: one small mark a kind, quieter than the words beside it. */
 .nt-row-kinds { flex: none; display: inline-flex; gap: 4px; color: var(--muted); }
@@ -310,8 +314,7 @@
   .nt-top-in { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
   .nt-doc-wrap { padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); }
   .nt-title-static { overflow-wrap: anywhere; }
-  .nt-recent-head { flex-wrap: wrap; gap: 8px; }
-  .nt-recent-head .nt-title-static { flex: 1 0 100%; }
+  .nt-recent-head { gap: 8px; }
   .nt-menu { max-height: calc(var(--vvh, 100dvh) - 58px - var(--nt-safe-top)); overflow-y: auto; }
   .nt-menu > button { flex-shrink: 0; }
   .nt-move { overflow: hidden; }
@@ -489,8 +492,9 @@ dialog.nt-pdf-full::backdrop { background: var(--wash); }
 .nt-move-list svg { width: 16px; height: 16px; color: var(--muted); }
 
 /* Recent: its heading, and a new page from right there (on a phone the tree is in a drawer). */
-.nt-recent-head { display: flex; align-items: center; gap: 12px; }
-.nt-recent-head .nt-title-static { flex: 1; min-width: 0; width: auto; }
+/* The heading is one word and is never broken or squeezed: buttons that do not fit beside it go under it. */
+.nt-recent-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.nt-recent-head .nt-title-static { flex: none; width: auto; overflow-wrap: normal; }
 /* Its own New page only while the tree is folded into the drawer. */
 .nt-recent-head .nt-btn.nt-only-narrow { display: none; }
 @container page (max-width: 720px) { .nt-recent-head .nt-btn.nt-only-narrow { display: inline-flex; } }

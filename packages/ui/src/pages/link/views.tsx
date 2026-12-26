@@ -10,11 +10,15 @@ import { linkItems } from "./model.tsx";
 export function Overview({ board, shelf: shelfOpen }: { board: Board; shelf: { expanded: boolean; toggle(): void } }) {
   const { tree, clips } = board;
   if (!board.items.length) return <p className="quiet empty-list">{t("links.empty")}</p>;
-  const newest = linkItems([], clips.filter((clip) => isRecent(clip)).slice(0, 5));
+  // The newest five; the number beside the name is how many there are, as the tree says, with a way to the rest.
+  const recent = clips.filter((clip) => isRecent(clip));
+  const newest = linkItems([], recent.slice(0, 5));
   const shelf = watchShelf(clips);
   const loose = board.countsAll.get("none") ?? 0;
   return <>
-    {newest.length > 0 && <section className="lk-group"><h3 className="lk-label">{t("links.recent")}<span className="count">{newest.length}</span></h3><ItemRun board={board} list={newest} path /></section>}
+    {newest.length > 0 && <section className="lk-group"><h3 className="lk-label">{t("links.recent")}<span className="count">{recent.length}</span>
+      {recent.length > newest.length && <button type="button" className="lk-see" onClick={() => board.go("recent")}>{t("links.shelf.all")}</button>}
+    </h3><ItemRun board={board} list={newest} path /></section>}
     {board.view === "grid" && shelf.length > 0 && (
       <section className="lk-group">
         <h3 className="lk-label">{t("links.watchLater")}<span className="count">{shelf.length}</span>
